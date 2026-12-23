@@ -11,7 +11,7 @@ async function api(path,body){
     headers:{'Content-Type':'application/json'},
     body:body?JSON.stringify(body):undefined});
   const d=await r.json().catch(()=>({}));
-  if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
+  if(!r.ok) throw new Error(d.message||d.error||('HTTP '+r.status));
   return d;
 }
 let currentUser=null, authProviders={}, profileRefreshedFor=null;
@@ -35,6 +35,7 @@ function renderAuth(){
   if(!u){
     $('authStatus').textContent='未登入：用 Google／Apple／電郵登入，紀錄會永久保存用嚟升 level；或者先訪客試玩，之後先綁定都得，紀錄唔會唔見。';
     $('boundBox').innerHTML=''; $('profileBox').innerHTML='';
+    $('offersBox').classList.add('hidden');
     $('wallet').textContent='登入或者訪客試玩之後，呢度會顯示等級、體力同代幣。';
     return;
   }
@@ -55,9 +56,42 @@ function renderAuth(){
     `<div class="xpbar"><i style="width:${pct}%"></i></div>`+
     `<div>勝 ${u.wins} · 負 ${u.losses} · 和 ${u.draws}</div>`+
     (hist?`<div>最近對局</div><ul class="history">${hist}</ul>`:'<div>未有對局紀錄，打完一局就會記低。</div>');
-  $('wallet').textContent=`Lv ${u.level} · ⚡ ${u.energy}/${u.energyCap} · 🪙 ${u.tokens} 代幣（贏一局 +100）`;
+  $('wallet').textContent=`Lv ${u.level} · ⚡ ${u.energy}/${u.energyCap} · 🪙 ${u.tokens} 代幣（贏一局 +100）`+
+    (u.revealCredits?` · 免費公開手牌 ${u.revealCredits} 次`:'');
+  loadOffers();
   if(u.name&&u.name!=='玩家'&&!$('name').value)$('name').value=u.name;
 }
+
+const OFFER_LABEL={token_grant:'送代幣',energy_grant:'送體力',discount_coupon:'折扣券',
+  free_reveal:'免費公開手牌',special_unlock:'解鎖特別牌'};
+async function loadOffers(){
+  if(!currentUser) return;
+  try{
+    const d=await api('/api/offers');
+    const rows=(d.offers||[]).map(o=>{
+      const detail=o.type==='discount_coupon'
+        ?(o.discountType==='percent'?o.discountValue+'% 折扣':'減 '+o.discountValue)
+        :o.type==='special_unlock'?esc(o.specialId):o.amount;
+      const end=o.endsAt?'｜到期：'+new Date(o.endsAt).toLocaleDateString('zh-Hant'):'';
+      if(o.claimed) return `<div class="wallet">${esc(o.name)}（${OFFER_LABEL[o.type]} ${detail}）— 已領取${o.coupon?'｜折扣券：'+esc(o.coupon.code):''}</div>`;
+      return `<div class="wallet"><b>${esc(o.name)}</b>（${OFFER_LABEL[o.type]} ${detail}）${end}
+        ${o.hasPromoCode?`<input data-promo="${o.id}" placeholder="優惠碼" style="margin-top:6px">`:''}
+        <button class="authbtn" type="button" data-claim="${o.id}" style="margin-top:6px">領取優惠</button></div>`;
+    }).join('');
+    $('offersList').innerHTML=rows||'<div>暫時未有優惠。</div>';
+    $('offersBox').classList.remove('hidden');
+  }catch(e){ /* offers are optional in lobby */ }
+}
+$('offersList').addEventListener('click',async e=>{
+  const btn=e.target.closest('[data-claim]'); if(!btn) return;
+  const input=document.querySelector(`[data-promo="${btn.dataset.claim}"]`);
+  try{
+    const d=await api(`/api/offers/${btn.dataset.claim}/claim`,
+      {code:input?input.value:undefined});
+    currentUser=d.user; renderAuth();
+    $('offersMsg').textContent='優惠領取成功！';
+  }catch(err){ $('offersMsg').textContent='領取唔到：'+err.message; }
+});
 async function refreshWallet(){
   try{ const d=await api('/api/auth/me');
     currentUser=d.user; authProviders=d.providers||{};
