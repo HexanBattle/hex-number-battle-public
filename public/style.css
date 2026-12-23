@@ -86,3 +86,52 @@ dialog{max-width:560px;border-radius:16px;border:2px solid #facc15;background:#0
 .guestbanneractions:empty{display:none}
 #guestGameReminder .authbtn{margin-top:10px}
 @media (max-width:480px){.guestbanner{padding:11px;font-size:15px}}
+
+/* ===== Mobile-game lobby layout: home = play first, rest behind bottom nav ===== */
+body{padding:10px 12px calc(86px + env(safe-area-inset-bottom))}
+.sign{padding:8px;margin-bottom:10px}
+.sign h1{font-size:24px}
+.sign p{font-size:11px;margin-top:3px}
+.panel{padding:14px}
+.view-title{margin:2px 0 10px;font-size:20px;letter-spacing:.15em}
+.playerbar{display:flex;align-items:center;gap:10px;width:100%;text-align:left;cursor:pointer;
+ padding:10px 12px;border-radius:14px;border:2px solid rgba(56,189,248,.7);
+ background:rgba(15,23,42,.75);color:#fff;box-shadow:0 0 12px rgba(56,189,248,.35)}
+.playerbar-main{display:flex;align-items:center;gap:8px;min-width:0}
+.playerbar-main b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:32vw}
+.playerbar-wallet{flex:1;text-align:right;font-size:13px;color:#e2e8f0;line-height:1.45}
+.playerbar-arrow{font-size:22px;color:#fde047}
+.story-line{margin:10px 2px 0;text-align:center;color:#e2e8f0;font-size:14px}
+.mode-tabs{margin:12px 0 4px}
+.mode-tabs .tab{padding:12px 4px;font-size:15px}
+.compact-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.compact-grid label{margin:8px 0 0;font-size:13px}
+.compact-grid select{padding:10px 8px;font-size:15px}
+.playbtn{padding:17px;font-size:21px;margin:14px 0 10px;border-radius:16px}
+.joinrow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:stretch}
+.joinrow input{margin:0;text-align:center;letter-spacing:.2em;font-weight:700}
+.joinbtn{padding:0 18px;border-radius:10px;border:3px solid #fb7185;background:rgba(2,6,23,.5);
+ color:#fff;font-weight:900;font-size:15px;box-shadow:0 0 10px rgba(251,113,133,.7);cursor:pointer;white-space:nowrap}
+.guestbanner.compact{padding:9px 11px;font-size:13px;line-height:1.5;margin:10px 0 0}
+.guestbanner.compact b{display:inline;margin-right:6px}
+.guestbanner.compact .guestbanneractions{flex-direction:row;flex-wrap:wrap;margin-top:7px}
+.guestbanner.compact .authbtn{width:auto;flex:1;padding:8px 10px;font-size:13px}
+.bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;
+ padding:6px 8px calc(6px + env(safe-area-inset-bottom));
+ background:rgba(2,6,23,.92);border-top:2px solid rgba(250,204,21,.55);
+ box-shadow:0 -4px 18px rgba(168,85,247,.35);backdrop-filter:blur(8px)}
+.navbtn{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;
+ padding:7px 2px;border:none;border-radius:12px;background:transparent;color:#94a3b8;
+ font-size:12px;font-weight:700;cursor:pointer;min-height:52px}
+.navbtn span{font-size:21px;line-height:1.15}
+.navbtn.active{color:#fff;background:rgba(56,189,248,.18);
+ box-shadow:inset 0 0 0 2px rgba(56,189,248,.75),0 0 10px rgba(56,189,248,.45)}
+.helpbox{line-height:1.75}
+.helpbox p{margin:8px 0}
+body.in-game{padding-bottom:14px}
+body.in-game .bottomnav{display:none}
+@media (max-width:380px){
+ .playerbar-wallet{font-size:12px}
+ .mode-tabs .tab{font-size:13px}
+ .joinbtn{padding:0 12px}
+}

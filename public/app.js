@@ -18,6 +18,18 @@ let currentUser=null, authProviders={}, profileRefreshedFor=null;
 let leavePromptShown=false, suppressLeavePrompt=false, lastGuestLevel=null;
 const PROVIDER_LABEL={google:'Google',apple:'Apple',email:'電郵',guest:'訪客'};
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+// Bottom-nav views: home is play-first; profile/shop/offers/help are
+// separate screens so the lobby is never one long scroll.
+function showView(name){
+  for(const v of ['home','profile','shop','offers','help'])
+    $('view-'+v).classList.toggle('hidden',v!==name);
+  document.querySelectorAll('#bottomNav .navbtn').forEach(b=>
+    b.classList.toggle('active',b.dataset.view===name));
+  window.scrollTo({top:0});
+}
+document.querySelectorAll('#bottomNav .navbtn').forEach(b=>
+  b.onclick=()=>showView(b.dataset.view));
+$('playerBar').onclick=()=>showView('profile');
 // Player-facing login state: only configured methods get active buttons.
 // Unconfigured methods never appear as grey disabled buttons (players read
 // those as broken); they collapse into one small "即將推出" note.
@@ -88,8 +100,9 @@ window.addEventListener('beforeunload',e=>{
 document.addEventListener('click',e=>{
   if(e.target.closest('[data-bind-link],#googleBtn,#appleBtn'))suppressLeavePrompt=true;
   if(e.target.closest('[data-bind-email]')){
+    showView('profile');
     const input=$('emailInput');
-    if(input){input.scrollIntoView({behavior:'smooth',block:'center'});input.focus();}
+    if(input)setTimeout(()=>input.focus(),60);
   }
 });
 function renderAuth(){
@@ -115,8 +128,11 @@ function renderAuth(){
       :'而家可以即刻訪客試玩，唔使登入。打過嘅紀錄會先幫你留住，之後正式登入推出嗰陣綁定返，等級同紀錄唔會唔見。';
     $('boundBox').innerHTML=''; $('profileBox').innerHTML='';
     updateGuestReminders();
-    $('offersBox').classList.add('hidden'); loadShop();
-    $('wallet').textContent='開始玩之後，呢度會顯示等級、體力同代幣。';
+    $('offersList').innerHTML='<div>登入或者訪客試玩之後，優惠會喺呢度出現。</div>';
+    loadShop();
+    $('playerName').textContent=$('name').value||'玩家';
+    $('playerStatus').textContent='未登入';
+    $('wallet').textContent='撳開波即刻玩';
     return;
   }
   $('authStatus').textContent=(u.guestOnly?'訪客試玩中':'已登入')+'：'+u.name+
@@ -137,8 +153,10 @@ function renderAuth(){
     `<div class="xpbar"><i style="width:${pct}%"></i></div>`+
     `<div>勝 ${u.wins} · 負 ${u.losses} · 和 ${u.draws}</div>`+
     (hist?`<div>最近對局</div><ul class="history">${hist}</ul>`:'<div>未有對局紀錄，打完一局就會記低。</div>');
-  $('wallet').textContent=`Lv ${u.level} · ⚡ ${u.energy}/${u.energyCap} · 🪙 ${u.tokens} 代幣（贏一局 +100）`+
-    (u.revealCredits?` · 免費公開手牌 ${u.revealCredits} 次`:'');
+  $('playerName').textContent=u.name||'玩家';
+  $('playerStatus').textContent=u.guestOnly?'訪客':'已登入';
+  $('wallet').textContent=`Lv ${u.level} · ⚡${u.energy}/${u.energyCap} · 🪙${u.tokens}`+
+    (u.revealCredits?` · 公開手牌×${u.revealCredits}`:'');
   loadOffers(); loadShop();
   updateGuestReminders();
   if(u.name&&u.name!=='玩家'&&!$('name').value)$('name').value=u.name;
@@ -197,8 +215,8 @@ $('shopCurrency').addEventListener('click',e=>{
 });
 $('shopList').addEventListener('click',async e=>{
   const btn=e.target.closest('[data-buy]'); if(!btn||btn.disabled)return;
-  if(!currentUser){$('shopMsg').textContent='請先登入或者訪客試玩，綁定正式帳戶先買到。';window.scrollTo({top:0,behavior:'smooth'});return;}
-  if(currentUser.guestOnly){$('shopMsg').textContent='買之前請先綁定正式帳戶，你訪客嘅紀錄會保留。';window.scrollTo({top:0,behavior:'smooth'});return;}
+  if(!currentUser){$('shopMsg').textContent='請先登入或者訪客試玩，綁定正式帳戶先買到。';showView('profile');return;}
+  if(currentUser.guestOnly){$('shopMsg').textContent='買之前請先綁定正式帳戶，你訪客嘅紀錄會保留。';showView('profile');return;}
   btn.disabled=true; $('shopMsg').textContent='開緊安全付款頁…';
   try{
     const d=await api('/api/shop/checkout',{productId:btn.dataset.buy,
@@ -223,7 +241,6 @@ async function loadOffers(){
         <button class="authbtn" type="button" data-claim="${o.id}" style="margin-top:6px">領取優惠</button></div>`;
     }).join('');
     $('offersList').innerHTML=rows||'<div>暫時未有優惠。</div>';
-    $('offersBox').classList.remove('hidden');
   }catch(e){ /* offers are optional in lobby */ }
 }
 $('offersList').addEventListener('click',async e=>{
@@ -299,16 +316,19 @@ $('emailBtn').onclick=async()=>{
   }
   if(err||ok)history.replaceState(null,'',location.pathname);
 })();
-document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
-  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+document.querySelectorAll('[data-mode]').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('[data-mode]').forEach(x=>x.classList.remove('active'));
   t.classList.add('active'); mode=t.dataset.mode;
   $('joinBox').style.display=mode==='room'?'':'none';
+  $('createBtn').textContent=mode==='room'?'▶ 開波 · 開房':mode==='ai'?'▶ 開波 · 對電腦':'▶ 開波 · 同機雙人';
 });
 $('storyBtn').onclick=()=>$('story').showModal();
+$('storyBtn2').onclick=()=>$('story').showModal();
 
 function enterGame(d){
   session=d; state=d.state; selected=null;
   $('lobby').classList.add('hidden'); $('game').classList.remove('hidden');
+  document.body.classList.add('in-game');
   render(); clearInterval(poll);
   poll=setInterval(async()=>{ try{
     const token=currentToken();
@@ -340,9 +360,9 @@ $('joinBtn').onclick=async()=>{
   }catch(e){ $('lobbyMsg').textContent='加入唔到：'+e.message; }
 };
 $('leaveBtn').onclick=()=>{clearInterval(poll);session=null;state=null;
-  $('game').classList.add('hidden');$('lobby').classList.remove('hidden');refreshWallet();};
-$('guestBindBtn').onclick=()=>{ $('leaveBtn').click();
-  setTimeout(()=>$('authBox').scrollIntoView({behavior:'smooth',block:'start'}),50); };
+  $('game').classList.add('hidden');$('lobby').classList.remove('hidden');
+  document.body.classList.remove('in-game');showView('home');refreshWallet();};
+$('guestBindBtn').onclick=()=>{ $('leaveBtn').click(); showView('profile'); };
 $('rematchBtn').onclick=async()=>{
   const d=await api(`/api/rooms/${session.code}/rematch`,{token:session.token});
   state=d.state;selected=null;render();

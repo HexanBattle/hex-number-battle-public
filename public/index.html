@@ -1,84 +1,136 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>六角數字對戰《藍紅霓虹》</title>
 <link rel="stylesheet" href="/style.css"></head>
 <body>
 <header class="sign"><h1>六角對戰</h1><p>藍 紅 霓 虹</p></header>
 
-<section id="lobby" class="panel">
-  <p class="story-teaser">一條未亮完嘅夜街，兩邊招牌，一藍一紅。師父留低一句規矩：同等嘅力，唔可以互相抹走——同分唔翻，要贏，就要真係出更大嘅力。
-  <button id="storyBtn" class="linkbtn">讀故事</button></p>
-  <div id="authBox" class="authbox">
-    <div id="authStatus">載入登入狀態…</div>
-    <div id="guestBanner" class="guestbanner hidden" role="alert">
-      <b>⚠️ 你而家係訪客，紀錄只暫時留喺呢部機。</b>
-      <span id="guestBannerText">登入綁定帳戶，先可以永久保留等級、經驗同對戰紀錄。離開或者清除瀏覽器資料之前唔綁定，有機會冇晒之前嘅紀錄同經驗值。</span>
+<main id="lobby" class="panel">
+  <!-- ===== 主頁：開局優先，唔使碌 ===== -->
+  <section id="view-home" class="view">
+    <button id="playerBar" class="playerbar" type="button" aria-label="開啟我的檔案">
+      <span class="playerbar-main"><b id="playerName">玩家</b><span id="playerStatus" class="chip">訪客</span></span>
+      <span id="wallet" class="playerbar-wallet">載入中…</span>
+      <span class="playerbar-arrow" aria-hidden="true">›</span>
+    </button>
+
+    <p class="story-line">同分唔翻，要贏就要出更大嘅力。
+      <button id="storyBtn" class="linkbtn" type="button">讀故事</button></p>
+
+    <div id="guestBanner" class="guestbanner compact hidden" role="alert">
+      <b>⚠️ 訪客紀錄未永久保存</b>
+      <span id="guestBannerText"></span>
       <div id="guestBannerActions" class="guestbanneractions"></div>
     </div>
-    <div id="authButtons" class="authbtns">
-      <a id="googleBtn" class="authbtn hidden" href="/auth/google">用 Google 登入</a>
-      <a id="appleBtn" class="authbtn hidden" href="/auth/apple">用 Apple 登入</a>
+
+    <div class="tabs mode-tabs" role="tablist" aria-label="對戰模式">
+      <button data-mode="room" class="tab active" type="button">🏠 房號對戰</button>
+      <button data-mode="ai" class="tab" type="button">🤖 對電腦</button>
+      <button data-mode="local" class="tab" type="button">👥 同機雙人</button>
     </div>
-    <div id="emailBox" class="emailbox hidden">
-      <label for="emailInput">用電郵登入</label>
-      <input id="emailInput" type="email" placeholder="你嘅電郵地址" autocomplete="email">
-      <button id="emailBtn" class="authbtn" type="button">寄登入連結俾我</button>
+
+    <div class="compact-grid">
+      <label>版圖
+        <select id="size"><option value="short">短局 · 20 格</option>
+        <option value="medium">中局 · 36 格</option>
+        <option value="long">長局 · 50 格</option></select></label>
+      <label>特別牌
+        <select id="special"><option value="random">隨機出現</option>
+        <option value="all">全部提供</option>
+        <option value="none">冇特別牌</option></select></label>
     </div>
-    <button id="guestBtn" class="authbtn guestbtn" type="button">即刻玩 · 訪客試玩</button>
-    <p id="guestNote" class="authnote">唔使登入，撳上面就玩得。紀錄會先幫你留住，之後綁定正式帳戶都唔會唔見。</p>
-    <p id="comingSoon" class="comingsoon hidden"></p>
-    <div id="boundBox"></div>
-    <div id="profileBox"></div>
-    <div id="mergeBox" class="hidden">
-      <p>呢個登入方式已經綁定咗另一個帳戶。合併會將你而家帳戶嘅等級、經驗、勝負紀錄、代幣同體力併入嗰個帳戶，之後用嗰個帳戶登入。唔合併嘅話，兩個帳戶會分開保留。</p>
-      <button id="mergeConfirmBtn" class="authbtn" type="button">確認合併</button>
-      <button id="mergeCancelBtn" class="authbtn" type="button">唔合併</button>
+
+    <button id="createBtn" class="bigbtn playbtn" type="button">▶ 開波</button>
+
+    <div id="joinBox" class="joinrow">
+      <input id="joinCode" maxlength="6" placeholder="輸入 6 位房號" aria-label="房號" style="text-transform:uppercase">
+      <button id="joinBtn" class="joinbtn" type="button">加入房間</button>
     </div>
-    <p id="authMsg" class="msg"></p>
-    <button id="logoutBtn" class="linkbtn hidden" type="button">登出</button>
-  </div>
-  <div id="wallet" class="wallet">載入中…</div>
-  <div id="offersBox" class="authbox hidden">
-    <div><b>我的優惠</b></div>
-    <div id="offersList"></div>
-    <p id="offersMsg" class="msg"></p>
-  </div>
-  <div id="shopBox" class="authbox">
-    <div><b>商店</b> <span id="shopMode" class="chip hidden"></span></div>
-    <p id="shopNote" class="authnote">載入商店…</p>
-    <div class="tabs" id="shopCurrency" role="tablist">
-      <button data-cur="hkd" class="tab active" type="button">港幣 HKD</button>
-      <button data-cur="twd" class="tab" type="button">新台幣 TWD</button>
+    <p id="lobbyMsg" class="msg"></p>
+  </section>
+
+  <!-- ===== 我的檔案：登入／綁定／等級／紀錄／設定 ===== -->
+  <section id="view-profile" class="view hidden">
+    <h2 class="view-title">👤 我的檔案</h2>
+    <div id="authBox" class="authbox">
+      <div id="authStatus">載入登入狀態…</div>
+      <div id="authButtons" class="authbtns">
+        <a id="googleBtn" class="authbtn hidden" href="/auth/google">用 Google 登入</a>
+        <a id="appleBtn" class="authbtn hidden" href="/auth/apple">用 Apple 登入</a>
+      </div>
+      <div id="emailBox" class="emailbox hidden">
+        <label for="emailInput">用電郵登入</label>
+        <input id="emailInput" type="email" placeholder="你嘅電郵地址" autocomplete="email">
+        <button id="emailBtn" class="authbtn" type="button">寄登入連結俾我</button>
+      </div>
+      <button id="guestBtn" class="authbtn guestbtn" type="button">即刻玩 · 訪客試玩</button>
+      <p id="guestNote" class="authnote">唔使登入，撳上面就玩得。紀錄會先幫你留住，之後綁定正式帳戶都唔會唔見。</p>
+      <p id="comingSoon" class="comingsoon hidden"></p>
+      <div id="boundBox"></div>
+      <div id="profileBox"></div>
+      <div id="mergeBox" class="hidden">
+        <p>呢個登入方式已經綁定咗另一個帳戶。合併會將你而家帳戶嘅等級、經驗、勝負紀錄、代幣同體力併入嗰個帳戶，之後用嗰個帳戶登入。唔合併嘅話，兩個帳戶會分開保留。</p>
+        <button id="mergeConfirmBtn" class="authbtn" type="button">確認合併</button>
+        <button id="mergeCancelBtn" class="authbtn" type="button">唔合併</button>
+      </div>
+      <p id="authMsg" class="msg"></p>
     </div>
-    <label>折扣券碼（如有）<input id="couponInput" placeholder="例如 CPN-XXXX"></label>
-    <div id="shopList"></div>
-    <p id="shopMsg" class="msg"></p>
-    <div id="myOrders"></div>
-    <p class="authnote">付款由 Stripe 安全處理；買之前請先綁定正式帳戶，買到嘅代幣／體力／Pass 會入去你帳戶。
-    <a href="/terms">條款</a> · <a href="/privacy">私隱</a> · <a href="/refund">退款政策</a></p>
-  </div>
-  <label>玩家名稱 <input id="name" maxlength="24" placeholder="例如：Man"></label>
-  <div class="tabs" role="tablist">
-    <button data-mode="room" class="tab active">房號對戰</button>
-    <button data-mode="ai" class="tab">對電腦</button>
-    <button data-mode="local" class="tab">同機雙人</button>
-  </div>
-  <label>版圖
-    <select id="size"><option value="short">短局 · 20 格</option>
-    <option value="medium">中局 · 36 格</option>
-    <option value="long">長局 · 50 格（約 15–20 分鐘）</option></select></label>
-  <label>特別牌
-    <select id="special"><option value="random">隨機出現</option>
-    <option value="all">全部提供（高難度）</option>
-    <option value="none">冇特別牌</option></select></label>
-  <button id="createBtn" class="bigbtn">開波 · 開房／開始</button>
-  <div id="joinBox">
-    <label>入房號加入 <input id="joinCode" maxlength="6" placeholder="6 位房號" style="text-transform:uppercase"></label>
-    <button id="joinBtn" class="bigbtn alt">加入房間</button>
-  </div>
-  <p id="lobbyMsg" class="msg"></p>
-</section>
+    <div class="authbox">
+      <div><b>⚙️ 設定</b></div>
+      <label>玩家名稱 <input id="name" maxlength="24" placeholder="例如：Man"></label>
+      <button id="logoutBtn" class="authbtn hidden" type="button">登出</button>
+    </div>
+  </section>
+
+  <!-- ===== 商店 ===== -->
+  <section id="view-shop" class="view hidden">
+    <h2 class="view-title">🛒 商店</h2>
+    <div id="shopBox" class="authbox">
+      <div><b>代幣／體力／Pass</b> <span id="shopMode" class="chip hidden"></span></div>
+      <p id="shopNote" class="authnote">載入商店…</p>
+      <div class="tabs" id="shopCurrency" role="tablist">
+        <button data-cur="hkd" class="tab active" type="button">港幣 HKD</button>
+        <button data-cur="twd" class="tab" type="button">新台幣 TWD</button>
+      </div>
+      <label>折扣券碼（如有）<input id="couponInput" placeholder="例如 CPN-XXXX"></label>
+      <div id="shopList"></div>
+      <p id="shopMsg" class="msg"></p>
+      <div id="myOrders"></div>
+      <p class="authnote">付款由安全付款平台處理；買之前請先綁定正式帳戶，買到嘅代幣／體力／Pass 會入去你帳戶。
+      <a href="/terms">條款</a> · <a href="/privacy">私隱</a> · <a href="/refund">退款政策</a></p>
+    </div>
+  </section>
+
+  <!-- ===== 我的優惠 ===== -->
+  <section id="view-offers" class="view hidden">
+    <h2 class="view-title">🎁 我的優惠</h2>
+    <div id="offersBox" class="authbox">
+      <div id="offersList"><div>登入或者訪客試玩之後，優惠會喺呢度出現。</div></div>
+      <p id="offersMsg" class="msg"></p>
+    </div>
+  </section>
+
+  <!-- ===== 玩法／故事 ===== -->
+  <section id="view-help" class="view hidden">
+    <h2 class="view-title">📖 玩法</h2>
+    <div class="authbox helpbox">
+      <p><b>點玩？</b>輪流將手牌數字放上六角棋盤。放低嘅數字大過相鄰對手格，就會翻轉嗰格做你嘅顏色；<b>同分唔翻</b>。打完之後，邊方數字總分高邊方贏。</p>
+      <p><b>手牌：</b>開局 4 張，出牌後抽 1 張，雙方抽牌次序相同，公平對決。</p>
+      <p><b>特別牌（icon）：</b>🔒 鎖住相鄰格 · 💣 炸彈變中立 · ⇄ 反轉藍紅 · ⛔ 封格 · ⬆ 強化 · ⬇ 削弱 · ★ 萬能 · ↺ 多一回合 · ⇋ 交換 · ⧉ 複製 · ✚ 修復。等級越高解鎖越多，但每局雙方牌池以較低等級為準。</p>
+      <p><b>升級：</b>贏 +100 XP、和 +50、輸 +30，500 XP 升一級，最高 Lv 10。</p>
+      <button id="storyBtn2" class="authbtn" type="button">讀《藍紅霓虹》故事</button>
+    </div>
+  </section>
+</main>
+
+<nav id="bottomNav" class="bottomnav" aria-label="主導航">
+  <button data-view="home" class="navbtn active" type="button"><span>🏠</span>主頁</button>
+  <button data-view="profile" class="navbtn" type="button"><span>👤</span>檔案</button>
+  <button data-view="shop" class="navbtn" type="button"><span>🛒</span>商店</button>
+  <button data-view="offers" class="navbtn" type="button"><span>🎁</span>優惠</button>
+  <button data-view="help" class="navbtn" type="button"><span>📖</span>玩法</button>
+</nav>
 
 <section id="game" class="panel hidden">
   <div class="scores">
