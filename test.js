@@ -385,8 +385,9 @@ async function main(){
 
   // player UI: guest banner + beforeunload leave prompt wired up
   const appJs=await (await fetch(base+'/app.js')).text();
+  const i18nJs=await (await fetch(base+'/i18n.js')).text();
   assert.ok(appJs.includes('beforeunload')&&appJs.includes('guestHasProgress'));
-  assert.ok(appJs.includes('離開或者清除瀏覽器資料'));
+  assert.ok(i18nJs.includes('離開或者清除瀏覽器資料'));
   assert.ok(indexHtml.includes('guestBanner')&&indexHtml.includes('guestGameReminder'));
   assert.ok(indexHtml.includes('訪客紀錄未永久保存'));
   // lobby layout: play-first home + bottom-nav views, no long scroll
@@ -402,8 +403,8 @@ async function main(){
   assert.ok(indexHtml.includes('訪客試玩')&&
     indexHtml.includes('開新帳戶登入 · 送 100 代幣'));
   assert.ok(indexHtml.includes('綁定帳戶送 100 代幣'));
-  assert.ok(appJs.includes('綁定成功，送你 100 代幣'));
-  assert.ok(appJs.includes('已領取'));
+  assert.ok(i18nJs.includes('綁定成功，送你 100 代幣'));
+  assert.ok(i18nJs.includes('已領取'));
   assert.ok(appJs.includes('binding_reward'));
   console.log('guest banner + leave prompt UI ok');
   // story 《Hexa Clash：紅藍之境》: script chapters, adjusted to game settings
@@ -424,6 +425,55 @@ async function main(){
     assert.ok((img.headers.get('content-type')||'').includes('image/png'));
   }
   console.log('story 紅藍之境 ok');
+
+  // i18n: 13 languages, selector, persistence, detection, complete core keys
+  {
+    const I18N=require('./public/i18n.js');
+    const codes=['zh-HK','zh-TW','en','ja','ko','zh-CN','es','pt','fr','de','th','vi','id'];
+    assert.deepStrictEqual(I18N.langs.map(l=>l.code),codes,'13 languages in order');
+    assert.deepStrictEqual(I18N.langs.map(l=>l.name),
+      ['廣東話','繁體中文（台灣）','English','日本語','한국어','简体中文','Español',
+       'Português','Français','Deutsch','ไทย','Tiếng Việt','Bahasa Indonesia'],
+      'native language names');
+    assert.strictEqual((indexHtml.match(/class="lang-select"/g)||[]).length,2,
+      'language selector on home header and in settings');
+    assert.ok(indexHtml.indexOf('/i18n.js')<indexHtml.indexOf('/app.js'),
+      'i18n loads before app');
+    assert.ok(i18nJs.includes("localStorage.setItem('hexLang'"),'language persists');
+    assert.ok(i18nJs.includes("localStorage.getItem('hexLang')"),'saved language restored');
+    assert.strictEqual(I18N.detect(['zh-Hant-HK']),'zh-HK');
+    assert.strictEqual(I18N.detect(['zh-TW']),'zh-TW');
+    assert.strictEqual(I18N.detect(['zh-Hans-CN']),'zh-CN');
+    assert.strictEqual(I18N.detect(['ja-JP']),'ja');
+    assert.strictEqual(I18N.detect(['in-ID']),'id');
+    assert.strictEqual(I18N.detect(['xx-YY']),'zh-HK','unknown falls back to Cantonese');
+    const coreKeys=Object.keys(I18N.dict['zh-HK']);
+    assert.ok(coreKeys.length>=150,'core dictionary size '+coreKeys.length);
+    for(const code of codes){
+      assert.deepStrictEqual(Object.keys(I18N.dict[code]).sort(),coreKeys.slice().sort(),
+        code+' has every core key');
+      for(const k of coreKeys)
+        assert.ok(typeof I18N.dict[code][k]==='string'&&I18N.dict[code][k].length>0,
+          code+' missing/empty '+k);
+    }
+    // every data-i18n / t() key used by the UI exists in all languages
+    const used=new Set([...indexHtml.matchAll(/data-i18n(?:-placeholder|-aria|-html)?="([^"]+)"/g)]
+      .map(m=>m[1]));
+    for(const m of appJs.matchAll(/\bt\('([A-Za-z]+)'/g))used.add(m[1]);
+    for(const m of appJs.matchAll(/t\([^)]*\?'([A-Za-z]+)':'([A-Za-z]+)'\)/g)){
+      used.add(m[1]); used.add(m[2]); }
+    for(const k of used)for(const code of codes)
+      assert.ok(I18N.dict[code][k],code+' missing used key '+k);
+    // story: full zh-TW + en chapters, fallback note for other languages
+    for(const code of ['zh-TW','en']){
+      assert.ok(I18N.story[code].includes('/story/image5.png'),code+' story images');
+      assert.ok(I18N.story[code].length>1500,code+' full story');
+    }
+    assert.ok(I18N.story['zh-TW'].includes('最終章：永遠的對手，永遠的朋友'));
+    assert.ok(I18N.story.en.includes('Final Chapter: Forever Rivals, Forever Friends'));
+    for(const code of codes)assert.ok(I18N.dict[code].storyFallback,code+' story fallback note');
+    console.log('i18n 13 languages ok');
+  }
 
 
   // persistence reload: new store instance reads the same data file

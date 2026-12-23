@@ -353,3 +353,14 @@ Webhook 重送唔會重複入帳。訂單喺後台「訂單」分頁查到：
 安全提示：Secret key 同 Webhook secret 只可以放 Render Environment，
 唔好寫入 GitHub、唔好傳俾任何人（包括 Muse）。如果懷疑洩露，
 即刻去 Stripe Dashboard 換 key。
+
+## 語言選擇（13 種）
+
+玩家介面支援廣東話（預設）、繁體中文（台灣）、English、日本語、한국어、
+简体中文、Español、Português、Français、Deutsch、ไทย、Tiếng Việt、
+Bahasa Indonesia。主頁頂部同「檔案 → 設定」都有語言選擇器；第一次入嚟
+會按瀏覽器語言自動配對最接近嘅支援語言，之後選擇會記喺瀏覽器
+（localStorage `hexLang`）。介面、玩法、商店／優惠標籤同遊戲提示會跟住切換；
+故事全文有廣東話、台灣繁中同英文版，其他語言暫時顯示英文故事加提示。
+後台（/admin）維持廣東話。字典喺 `public/i18n.js`，新增文字要同時補齊
+13 種語言，`node test.js` 會檢查有冇漏 key。
