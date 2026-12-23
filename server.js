@@ -1,6 +1,6 @@
 'use strict';
 /*
- * 六角數字對戰《藍紅霓虹》— publicly deployable room server.
+ * 六角數字對戰《Hexa Clash：紅藍之境》— publicly deployable room server.
  *
  * Accounts: guest trial + Google / Apple / email (magic link) login.
  * A guest account can bind (upgrade to) Google/Apple/email, and a logged-in
@@ -1976,7 +1976,7 @@ const server = http.createServer(async (req,res)=>{
       store.save();
       const link=baseUrl(req)+'/auth/email/callback?token='+token;
       if (cfg.emailSmtp){
-        await smtpSend({ to:email, subject:'六角數字對戰《藍紅霓虹》登入連結',
+        await smtpSend({ to:email, subject:'六角數字對戰《Hexa Clash：紅藍之境》登入連結',
           text:'撳呢條連結登入（30 分鐘內有效，只可以用一次）：\n'+link+
                '\n\n如果唔係你要求登入，請忽略呢封電郵。' });
         return send(res,200,{ ok:true, sent:true });

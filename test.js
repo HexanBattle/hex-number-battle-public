@@ -353,6 +353,25 @@ async function main(){
   assert.ok(appJs.includes('已領取'));
   assert.ok(appJs.includes('binding_reward'));
   console.log('guest banner + leave prompt UI ok');
+  // story 《Hexa Clash：紅藍之境》: script chapters, adjusted to game settings
+  for(const txt of ['Hexa Clash：紅藍之境','Rex（赤克斯）','Blu（布魯）','數域大陸','Numeria',
+      '第一章：紅藍之戰','第二章：失去與奪回','第三章：友情的約定','第四章：共同升級',
+      '最終章：永遠的對手，永遠的朋友','大過先翻，同分唔翻','9 大過藍色 7','7 對 7',
+      '贏 +100 XP','和局 +50 XP','輸都有 +30 XP','最高 Lv 10','較低等級',
+      'Compete. Grow. Level Up Together.','互相較量，共同成長，一起升級'])
+    assert.ok(indexHtml.includes(txt),'story missing: '+txt);
+  for(let i=1;i<=5;i++)
+    assert.ok(indexHtml.includes('/story/image'+i+'.png'),'story image '+i+' missing');
+  assert.ok(!indexHtml.includes('師兄')&&!indexHtml.includes('夜街')&&
+    !indexHtml.includes('藍紅霓虹'),'old story removed');
+  assert.ok(appJs.includes('openStory')&&appJs.includes('storyArticle'));
+  for(let i=1;i<=5;i++){
+    const img=await fetch(base+'/story/image'+i+'.png');
+    assert.strictEqual(img.status,200,'story image '+i+' serves');
+    assert.ok((img.headers.get('content-type')||'').includes('image/png'));
+  }
+  console.log('story 紅藍之境 ok');
+
 
   // persistence reload: new store instance reads the same data file
   await store.flush();
