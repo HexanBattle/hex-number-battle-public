@@ -4,19 +4,136 @@
 開房、入房號同朋友網上對打，亦可以對電腦或者同機雙人。
 收費空間已經預留，但**而家未有真收費**，唔會收任何人錢。
 
+公開版：https://hex-number-battle.onrender.com
+GitHub：https://github.com/HexanBattle/hex-number-battle-public
+
 ## 而家有咩玩
 
 - 房號對戰：開房拎 6 位房號，朋友入房號加入，雙方畫面每 1.5 秒同步
 - 對電腦、同機雙人
 - 規則：大過相鄰對手先翻轉，**同分唔翻**；開局 4 張手牌，出牌後抽 1 張；
   雙方抽牌次序完全一樣（公平模式）；對方手牌唔會俾你睇到（伺服器遮住）
-- 版圖：短局 20 格／中局 36 格／長局 50 格
+- 版圖：短局 20 格／中局 36 格／長局 50 格，成幅地圖自動縮放顯示，唔會切邊
 - 11 張功能牌（鎖、炸彈、反轉、封格、強化、削弱、萬能、多一回合、
   交換、複製、修復），牌面用 icon 顯示，按等級逐步解鎖
 - 香港霓虹設計：白色字芯薄光暈、迷幻紫藍粉底色、闊邊六角棋
 - 故事《藍紅霓虹》喺大廳「讀故事」入面
-- 帳戶雛形：體力上限 5、12 分鐘回 1 點、開局用 1 點；
-  代幣新手 300、贏一局 +100；公開手牌要對方同意，同意後提出嗰方扣 200 代幣
+- 體力上限 5、12 分鐘回 1 點、開局用 1 點；代幣新手 300、贏一局 +100；
+  公開手牌要對方同意，同意後提出嗰方扣 200 代幣
+
+## 登入同永久紀錄（Google／Apple／電郵／訪客）
+
+玩家可以四種方式入嚟，紀錄（等級、經驗、勝負、每局歷史、代幣、體力）
+存喺伺服器資料庫，換機登入都搵得返，用嚟升 level（500 XP 一級，最高 Lv 10；
+贏 +100 XP、和 +50、輸 +30）。
+
+- **訪客試玩**：唔使登入即玩，紀錄跟住訪客帳戶。
+- **綁定／升級**：訪客之後隨時可以綁定 Google、Apple 或者電郵，
+  等級同紀錄原封不動保留。
+- **先電郵、後綁其他**：用電郵登入咗嘅帳戶，之後可以再綁 Google 同 Apple；
+  反過嚟 Google／Apple 帳戶亦可以後加電郵。大廳會顯示邊啲已綁定、
+  邊啲未綁定，未綁定嗰啲有綁定掣。
+- **衝突處理**：如果想綁嘅 Google／Apple／電郵已經屬於另一個帳戶，
+  系統**唔會靜靜雞合併**，會彈出確認：撳「確認合併」先會將而家帳戶嘅
+  經驗、勝負、歷史、代幣併入嗰個帳戶；撳「唔合併」就兩個帳戶分開保留，
+  可以登出而家帳戶，再用嗰個方式登入返另一個帳戶。
+  同一帳戶已經綁咗一個 Google，就唔可以再換另一個 Google（要先聯絡管理員處理）。
+
+邊種登入未設定好，畫面會顯示「未設定」，唔會壞機，其他方式照玩。
+
+### 未設定之前，咩用到、咩用唔到
+
+- 未填 Google／Apple／SMTP 任何 key：訪客試玩照玩；Google／Apple／電郵掣
+  顯示「未設定」。
+- 未設定 `DATABASE_URL`：紀錄存喺伺服器本地檔案，喺自己電腦試玩可以保留；
+  但 **Render 嘅檔案系統係暫時性**，重啟／重新部署就會唔見，
+  所以公開版一定要設定 Postgres（見下面），先至係真永久紀錄。
+- 設定好邊樣，嗰樣即刻用到，唔使改程式，填完環境變數重新部署就得。
+
+## 設定登入（要你自己開帳戶攞 key，我唔可以代開）
+
+所有 key 都係填入 Render 後台：入你個 Web Service → **Environment** →
+逐個加下面嘅環境變數。**唔好將真 key 放上 GitHub。**
+完整名單喺 `.env.example`。
+
+### 0. 基本（一定要）
+
+- `APP_BASE_URL` = `https://hex-number-battle.onrender.com`
+- `SESSION_SECRET` = 一串長隨機字（用嚟簽登入 cookie）。
+  `render.yaml` 已經設定自動產生；手動部署就要自己填。
+- `DATABASE_URL` = Postgres 連線字串（見下面「永久紀錄」）。
+
+### 1. Google 登入（免費）
+
+1. 去 https://console.cloud.google.com 開新專案（例如 hex-number-battle）。
+2. **APIs & Services → OAuth consent screen**：揀 External，填 App 名、
+   支援電郵，儲存。
+3. **APIs & Services → Credentials → Create Credentials → OAuth client ID**：
+   Application type 揀 **Web application**。
+4. **Authorized JavaScript origins** 加：`https://hex-number-battle.onrender.com`
+5. **Authorized redirect URIs** 加（要一字不差）：
+   `https://hex-number-battle.onrender.com/auth/google/callback`
+6. 建立後會俾你 Client ID 同 Client Secret，填入 Render 環境變數
+   `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`，重新部署。
+
+費用：Google OAuth 本身免費（以 Google 最新條款為準）。
+
+### 2. Apple 登入（要 Apple Developer 會員）
+
+1. 要先有 Apple Developer Program 會員（年費，金額以 Apple 網站為準，
+   記得自己 check；冇會員就做唔到 Apple 登入，Google／電郵照用）。
+2. 去 https://developer.apple.com → Certificates, Identifiers & Profiles：
+   - **Identifiers → App IDs**：開一個 App ID，勾選 Sign In with Apple。
+   - **Identifiers → Services IDs**：開一個 Services ID
+     （例如 `com.你個名.hexbattle.web`），呢個就係 `APPLE_CLIENT_ID`。
+     勾選 Sign In with Apple → Configure：
+     Primary App ID 揀上面嗰個；Domains 填 `hex-number-battle.onrender.com`；
+     Return URLs 填（要一字不差）：
+     `https://hex-number-battle.onrender.com/auth/apple/callback`
+   - 如果 Apple 要你做 domain verification，會俾你一個
+     `apple-developer-domain-association.txt` 檔案內容：
+     將內容填入 Render 環境變數 `APPLE_DOMAIN_ASSOCIATION`，
+     重新部署後伺服器會自動喺
+     `https://hex-number-battle.onrender.com/.well-known/apple-developer-domain-association.txt`
+     提供嗰個檔案，返去 Apple 後台撳 Verify。
+   - **Keys**：開一條新 key，勾選 Sign In with Apple，下載 `.p8` 檔案
+     （只可以下載一次，保管好）。Key ID 就係 `APPLE_KEY_ID`；
+     `.p8` 檔案內容填入 `APPLE_PRIVATE_KEY`
+     （換行用 `\n` 表示，一行過貼入 Render）。
+   - Team ID 喺 Apple Developer 後台右上角／Membership 頁面搵到，
+     填入 `APPLE_TEAM_ID`。
+3. 四個變數填齊（`APPLE_CLIENT_ID`、`APPLE_TEAM_ID`、`APPLE_KEY_ID`、
+   `APPLE_PRIVATE_KEY`），重新部署。
+
+### 3. 電郵登入（magic link，要 SMTP）
+
+玩家填電郵，系統寄一條 30 分鐘有效、只可以用一次嘅登入連結去嗰個郵箱，
+撳連結就登入，唔使密碼。要一個可以寄信嘅 SMTP 服務，例如：
+
+- Gmail：開兩步驗證之後整 App Password，
+  `SMTP_HOST=smtp.gmail.com`、`SMTP_PORT=587`、
+  `SMTP_USER=你個Gmail`、`SMTP_PASS=App Password`、`SMTP_FROM=你個Gmail`。
+  適合試玩，量大會撞 Gmail 每日限額。
+- 正式用建議 Resend／SendGrid／Mailgun 呢類寄信服務（有免費額度，
+  超出要收費，價錢自己 check），佢哋會俾 SMTP host／user／password，
+  照填入 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASS`、`SMTP_FROM`。
+
+填齊之後重新部署，電郵登入即刻用到。
+
+### 4. 永久紀錄：Render Postgres
+
+`render.yaml` 已經寫好一個免費 Postgres（`hex-number-battle-db`）同自動將
+`DATABASE_URL` 駁去 Web Service。用 Blueprint 部署／同步就會自動建立。
+
+如果想手動：Render 後台 **New → Postgres** 開一個，
+喺資料庫頁面複製 **Internal Database URL**，
+填入 Web Service 環境變數 `DATABASE_URL`，重新部署。
+
+注意：Render 免費 Postgres 嘅條款（例如保留期／到期）會變，
+正式長期用之前自己去 Render 網站 check 最新價錢同條款；
+想穩陣就升級付費 plan，或者用外部 Postgres（例如 Neon／Supabase，
+將佢哋俾嘅連線字串填入 `DATABASE_URL` 就得，
+如果對方要求 SSL，加 `DATABASE_SSL=true`）。
 
 ## 喺自己電腦試玩（唔使部署）
 
@@ -24,77 +141,71 @@
 喺呢個資料夾開 Terminal／命令提示字元，輸入：
 
 ```bash
+npm install
 node server.js
 ```
 
 然後用瀏覽器開 http://localhost:3000 就玩得。撳 Ctrl+C 停止。
-想驗證功能正常，可以行 `node test.js`，見到 `ALL TESTS PASSED` 就係正常。
+本地紀錄存喺 `data.json`（唔會上 GitHub），重啟都保留。
+未設定 SMTP 嗰陣，電郵登入連結會直接喺畫面俾你（開發模式，
+正式環境唔會咁做）。想驗證功能正常，可以行 `node test.js`，
+見到 `ALL TESTS PASSED` 就係正常。
 
-## 公開部署（推薦：Render，免費起步）
+## 公開部署（Render）
 
-你已經有 GitHub 帳戶 HexanBattle，仲差一個 Render 帳戶，要你自己開
-（因為要你自己嘅電郵同同意條款，我唔可以代開）。
-
-1. 將呢個資料夾 `hex-number-battle-public` 嘅內容放上 GitHub：
-   可以開一個新 repo（例如 `hex-number-battle-public`），將入面所有檔案
-   上傳去 repo 根目錄（唔好多一層資料夾）。
+1. 將呢個資料夾內容放上 GitHub repo 根目錄（唔好多一層資料夾）。
 2. 去 https://render.com 用 GitHub 帳戶註冊／登入（免費）。
-3. 撳 **New → Blueprint**，揀啱啱嗰個 repo。Render 會自動讀
-   `render.yaml`，唔使你填指令。
-4. 撳 **Apply／Deploy**，等幾分鐘。完成後 Render 會俾你一條
-   `https://hex-number-battle-xxxx.onrender.com` 嘅 link，
-   嗰條就係公開遊戲 link，send 俾朋友就玩得。
+3. 撳 **New → Blueprint**，揀個 repo。Render 會自動讀 `render.yaml`，
+   建立 Web Service 同 Postgres，唔使你填指令。
+4. 喺 Web Service → **Environment** 填返上面嘅登入 key（想開邊種填邊種）。
 5. 之後更新遊戲：將新檔案再上傳去 GitHub，Render 會自動重新部署。
 
 ### 費用要留意（部署前自己再 check 最新價錢）
 
 - Render 免費 plan：唔使錢，但冇人用嗰陣伺服器會瞓覺，
-  下一個人開 link 要等大約半分鐘至一分鐘先醒。想即開即玩，
-  要升級付費 plan（大約每月幾蚊美金起，以 Render 網站為準）。
-- 域名（例如 hexbattle.com）唔係必須，想買先買，一年大約幾十至幾百港紙。
-- 而家版本用記憶體存房間同帳戶，伺服器重啟後房間同代幣會唔見。
-  免費試玩冇問題，但**收錢之前一定要先加資料庫**（見下面）。
+  下一個人開 link 要等大約半分鐘至一分鐘先醒。
+- Render 免費 Postgres：條款同保留期自己 check，長期用建議付費。
+- Apple Developer 會員年費（做 Apple 登入先要）。
+- SMTP 寄信服務超出免費額度要收費。
+- 域名唔係必須，想買先買。如果之後換域名，要改 `APP_BASE_URL`，
+  同埋去 Google／Apple 後台改返 redirect URI／return URL。
 
 ### 其他部署選擇
 
 - **Fly.io**：`fly.toml` 同 `Dockerfile` 已準備好，要開 Fly 帳戶、
-  裝 flyctl、行 `fly launch` 同 `fly deploy`。通常要綁信用卡，
-  費用按用量計，適合之後想擴展嗰陣用。
-- **Vercel**：適合放靜態網頁，但房間對戰需要長駐伺服器同即時同步，
-  唔建議用 Vercel 做呢個遊戲嘅後端。可以將來用 Vercel 放宣傳頁，
-  遊戲本身放 Render／Fly。
+  裝 flyctl、行 `fly launch` 同 `fly deploy`，同樣要自己設定
+  `DATABASE_URL` 同登入 key。通常要綁信用卡，費用按用量計。
+- **Vercel**：適合放靜態網頁，但房間對戰需要長駐伺服器，唔建議做後端。
 
 ## 收費空間（預留咗，未開通）
 
-已經預留好嘅位：
-
-- 伺服器記帳：體力、代幣、經驗、等級都喺伺服器嗰邊計，
-  唔係存喺玩家部機，冇咁易作弊（`server.js` 入面嘅 account／ledger）
+- 伺服器記帳：體力、代幣、經驗、等級、對局歷史都喺伺服器資料庫，
+  正式登入帳戶跟得實，之後收費先有得跟。
 - 代幣包同月費 Pass 嘅資料結構（`TOKEN_PACKS`）
-- 收費 API 位：`/api/billing/*` 而家會回覆「未開通」，
-  入面寫明之後要做嘅嘢
-- 環境變數範本：`.env.example`（Stripe key 嗰啲位，唔好將真 key 放上 GitHub）
+- 收費 API 位：`/api/billing/*` 而家會回覆「未開通」
+- 環境變數範本：`.env.example`（Stripe key 嗰啲位）
 
-真係要收費嗰陣，順序係：
-
-1. 先加資料庫（例如 Render Postgres），令帳戶同代幣唔會因重啟消失
-2. 你自己開 Stripe 帳戶（要公司／個人資料同銀行戶口，我唔可以代開）
-3. 喺 Stripe 整代幣包價錢，將 key 填入 Render 嘅 Environment 設定
-4. 接 Stripe Checkout 同 webhook，付款成功先入代幣
-5. 加條款、私隱政策、退款政策頁面，先至公開收費
+真係要收費嗰陣，順序係：先確認 Postgres 永久紀錄行緊 →
+你自己開 Stripe 帳戶 → key 填入 Render 環境變數 →
+接 Stripe Checkout 同 webhook，付款成功先入代幣 →
+加條款、私隱政策、退款政策頁面，先至公開收費。
 
 ## 檔案一覽
 
-- `server.js` — 伺服器＋遊戲引擎（驗證每一步、遮住對方手牌）
-- `public/` — 遊戲畫面（index.html／style.css／app.js）
-- `render.yaml` — Render 部署設定（推薦）
+- `server.js` — 伺服器＋遊戲引擎＋登入（Google／Apple／電郵／訪客綁定）
+  ＋永久 store（Postgres／本地 JSON）
+- `public/` — 遊戲畫面（index.html／style.css／app.js），大廳有登入面板、
+  已綁定顯示、等級進度同最近對局
+- `render.yaml` — Render 部署設定（Web Service＋Postgres＋環境變數位）
 - `fly.toml`、`Dockerfile` — Fly.io 部署設定
-- `.env.example` — 之後收費用嘅環境變數範本（唔好填真 key 上 GitHub）
+- `.env.example` — 所有環境變數範本（唔好填真 key 上 GitHub）
 - `test.js` — 自動測試（`node test.js`）
 
 ## 已知限制
 
-- 房間同帳戶存喺記憶體，伺服器重啟會唔見（免費試玩版限制）
-- 帳戶係用裝置編號認人，換機／清瀏覽器資料會變新帳戶
-- 電腦 AI 係貪心演算法，未有分難度學習
-- 互動教學係簡化版教練提示，未有完整逐步引導同新牌練習局
+- 房間本身存喺記憶體，伺服器重啟嗰陣進行中嘅房間會唔見
+  （帳戶同紀錄有資料庫，唔受影響）。
+- 冇設定 `DATABASE_URL` 嗰陣紀錄只存本地檔案，Render 上面會因重啟消失。
+- 同一帳戶唔可以換綁另一個同類登入方式（例如換另一個 Google）。
+- 電腦 AI 係貪心演算法，未有分難度學習。
+- 互動教學係簡化版教練提示，未有完整逐步引導同新牌練習局。
