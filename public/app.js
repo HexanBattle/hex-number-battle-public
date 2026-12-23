@@ -17,33 +17,52 @@ async function api(path,body){
 let currentUser=null, authProviders={}, profileRefreshedFor=null;
 const PROVIDER_LABEL={google:'Google',apple:'Apple',email:'電郵',guest:'訪客'};
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+// Player-facing login state: only configured methods get active buttons.
+// Unconfigured methods never appear as grey disabled buttons (players read
+// those as broken); they collapse into one small "即將推出" note.
+function authUiState(providers,u){
+  const bound=p=>!!(u&&u.providers.includes(p));
+  const show={google:!!providers.google&&!bound('google'),
+    apple:!!providers.apple&&!bound('apple'),
+    email:!!providers.email&&!bound('email')};
+  const anyFormal=show.google||show.apple||show.email;
+  const coming=[['google','Google'],['apple','Apple'],['email','電郵']]
+    .filter(([p])=>!providers[p]&&!bound(p)).map(([,label])=>label);
+  return {show,anyFormal,comingSoon:coming.length?coming.join('／')+' 登入即將推出':'',
+    guest:!u};
+}
 function renderAuth(){
   const u=currentUser;
-  // provider buttons: show 未設定 state instead of dead links
+  const ui=authUiState(authProviders,u);
   for(const [id,key,label] of [['googleBtn','google','Google'],['appleBtn','apple','Apple']]){
-    const el=$(id), configured=authProviders[key];
-    const bound=u&&u.providers.includes(key);
-    el.textContent=bound?label+' 已綁定 ✓'
-      :configured?(u?'綁定 '+label:'用 '+label+' 登入'):label+' 登入（未設定）';
-    el.classList.toggle('disabled',!configured||!!bound);
+    const el=$(id);
+    el.textContent=u?'綁定 '+label+' 帳戶':'用 '+label+' 登入';
+    el.classList.toggle('hidden',!ui.show[key]);
   }
-  $('emailBtn').textContent=u&&u.providers.includes('email')?'電郵已綁定 ✓'
-    :authProviders.email?(u?'綁定電郵（寄連結）':'寄登入連結'):'電郵登入（未設定）';
-  $('emailBtn').disabled=!authProviders.email||!!(u&&u.providers.includes('email'));
-  $('guestBtn').classList.toggle('hidden',!!u);
+  $('authButtons').classList.toggle('hidden',!(ui.show.google||ui.show.apple));
+  $('emailBox').classList.toggle('hidden',!ui.show.email);
+  $('emailBtn').textContent=u?'寄綁定連結俾我':'寄登入連結俾我';
+  $('emailBtn').disabled=false;
+  $('guestBtn').classList.toggle('hidden',!ui.guest);
+  $('guestNote').classList.toggle('hidden',!ui.guest);
+  $('comingSoon').textContent=ui.comingSoon;
+  $('comingSoon').classList.toggle('hidden',!ui.comingSoon);
   $('logoutBtn').classList.toggle('hidden',!u);
   if(!u){
-    $('authStatus').textContent='未登入：用 Google／Apple／電郵登入，紀錄會永久保存用嚟升 level；或者先訪客試玩，之後先綁定都得，紀錄唔會唔見。';
+    $('authStatus').textContent=ui.anyFormal
+      ?'登入後，紀錄會永久保存，用嚟升 level；唔想登入住都可以先訪客試玩，之後綁定返都得。'
+      :'而家可以即刻訪客試玩，唔使登入。打過嘅紀錄會先幫你留住，之後正式登入推出嗰陣綁定返，等級同紀錄唔會唔見。';
     $('boundBox').innerHTML=''; $('profileBox').innerHTML='';
     $('offersBox').classList.add('hidden');
-    $('wallet').textContent='登入或者訪客試玩之後，呢度會顯示等級、體力同代幣。';
+    $('wallet').textContent='開始玩之後，呢度會顯示等級、體力同代幣。';
     return;
   }
-  $('authStatus').textContent=(u.guestOnly?'訪客帳戶':'已登入')+'：'+u.name+
+  $('authStatus').textContent=(u.guestOnly?'訪客試玩中':'已登入')+'：'+u.name+
     (u.email?'（'+u.email+'）':'')+
-    (u.guestOnly?' — 綁定 Google／Apple／電郵之後，換機都搵得返紀錄。':'');
-  $('boundBox').innerHTML=['google','apple','email','guest'].map(p=>
-    `<span class="chip${u.providers.includes(p)?'':' unbound'}">${PROVIDER_LABEL[p]}${u.providers.includes(p)?' 已綁定':' 未綁定'}</span>`).join('');
+    (u.guestOnly?(ui.anyFormal?' — 綁定上面嘅帳戶之後，換機都搵得返紀錄。'
+      :' — 紀錄會先幫你留住，正式登入推出後綁定返就得。'):'');
+  $('boundBox').innerHTML=u.providers.filter(p=>p!=='guest').map(p=>
+    `<span class="chip">${PROVIDER_LABEL[p]} 已綁定 ✓</span>`).join('');
   const pct=u.xpForNextLevel?Math.min(100,Math.round(u.xpIntoLevel/u.xpForNextLevel*100)):100;
   const hist=(u.history||[]).map(h=>{
     const d=new Date(h.at), date=isNaN(d)?'':d.toLocaleDateString('zh-Hant');
@@ -101,7 +120,7 @@ async function refreshWallet(){
 $('guestBtn').onclick=async()=>{
   try{ const d=await api('/api/auth/guest',{name:$('name').value||undefined,deviceId});
     currentUser=d.user; renderAuth();
-    $('authMsg').textContent='訪客模式開始，之後隨時可以綁定 Google／Apple／電郵保留紀錄。';
+    $('authMsg').textContent='訪客模式開始，紀錄會先幫你留住，之後綁定正式帳戶都唔會唔見。';
   }catch(e){ $('authMsg').textContent='訪客登入唔到：'+e.message; }
 };
 $('logoutBtn').onclick=async()=>{
@@ -115,7 +134,7 @@ $('emailBtn').onclick=async()=>{
     if(d.devLink){ $('authMsg').innerHTML='開發模式登入連結：<a href="'+esc(d.devLink)+'">撳呢度登入</a>'; }
     else $('authMsg').textContent='登入連結已經寄去 '+email+'，30 分鐘內撳連結就登入到。';
   }catch(e){ $('authMsg').textContent='寄唔到：'+
-    (e.message==='email_not_configured'?'電郵登入未設定（SMTP 未填）。':
+    (e.message==='email_not_configured'?'電郵登入即將推出，而家可以先訪客試玩。':
      e.message==='provider_already_bound'?'呢個帳戶已經綁定咗另一個電郵。':e.message); }
 };
 // auth redirect results + merge confirmation

@@ -12,14 +12,17 @@
   <div id="authBox" class="authbox">
     <div id="authStatus">載入登入狀態…</div>
     <div id="authButtons" class="authbtns">
-      <a id="googleBtn" class="authbtn" href="/auth/google">用 Google 登入</a>
-      <a id="appleBtn" class="authbtn" href="/auth/apple">用 Apple 登入</a>
-      <button id="guestBtn" class="authbtn" type="button">訪客試玩</button>
+      <a id="googleBtn" class="authbtn hidden" href="/auth/google">用 Google 登入</a>
+      <a id="appleBtn" class="authbtn hidden" href="/auth/apple">用 Apple 登入</a>
     </div>
-    <div id="emailBox" class="emailbox">
-      <input id="emailInput" type="email" placeholder="電郵地址（寄登入連結）" autocomplete="email">
-      <button id="emailBtn" class="authbtn" type="button">寄登入連結</button>
+    <div id="emailBox" class="emailbox hidden">
+      <label for="emailInput">用電郵登入</label>
+      <input id="emailInput" type="email" placeholder="你嘅電郵地址" autocomplete="email">
+      <button id="emailBtn" class="authbtn" type="button">寄登入連結俾我</button>
     </div>
+    <button id="guestBtn" class="authbtn guestbtn" type="button">即刻玩 · 訪客試玩</button>
+    <p id="guestNote" class="authnote">唔使登入，撳上面就玩得。紀錄會先幫你留住，之後綁定正式帳戶都唔會唔見。</p>
+    <p id="comingSoon" class="comingsoon hidden"></p>
     <div id="boundBox"></div>
     <div id="profileBox"></div>
     <div id="mergeBox" class="hidden">

@@ -55,13 +55,19 @@ input,select{width:100%;margin-top:6px;padding:11px;border-radius:10px;border:2p
 .coach{margin:10px 0;padding:10px;border-radius:10px;border:2px solid #facc15;color:#fef9c3;background:rgba(54,40,2,.55)}
 dialog{max-width:560px;border-radius:16px;border:2px solid #facc15;background:#0f172a;color:#e2e8f0;line-height:1.8}
 .authbox{margin:12px 0;padding:12px;border-radius:12px;border:1px solid rgba(56,189,248,.55);background:rgba(15,23,42,.7)}
-.authbtns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
-.authbtn{flex:1;min-width:120px;text-align:center;padding:10px;border-radius:999px;border:2px solid #38bdf8;
- background:rgba(2,6,23,.6);color:#fff;font-weight:700;text-decoration:none;cursor:pointer;font-size:14px}
-.authbtn.disabled{opacity:.45;border-color:#64748b;pointer-events:none}
-.emailbox{display:flex;gap:8px;margin:8px 0}
-.emailbox input{flex:2;margin-top:0}
-.emailbox .authbtn{flex:1}
+#authStatus{line-height:1.7}
+.authbtns{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.authbtn{display:block;width:100%;text-align:center;padding:12px;border-radius:999px;border:2px solid #38bdf8;
+ background:rgba(2,6,23,.6);color:#fff;font-weight:700;text-decoration:none;cursor:pointer;font-size:15px;
+ box-shadow:0 0 10px rgba(56,189,248,.55)}
+.authbtn.guestbtn{margin-top:10px;padding:14px;border:3px solid #4ade80;font-size:17px;font-weight:900;
+ letter-spacing:.12em;box-shadow:0 0 12px rgba(74,222,128,.8),inset 0 0 10px rgba(74,222,128,.3)}
+.authnote{margin:8px 0 0;font-size:13px;line-height:1.6;color:#cbd5e1;text-align:center}
+.comingsoon{margin:10px 0 0;font-size:12px;color:#94a3b8;text-align:center}
+.emailbox{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.emailbox label{margin:0}
+.emailbox input{width:100%;margin-top:0}
+.emailbox .authbtn{width:100%}
 .chip{display:inline-block;margin:3px 4px 3px 0;padding:3px 10px;border-radius:999px;font-size:12px;
  border:1px solid #4ade80;color:#bbf7d0}
 .chip.unbound{border-color:#64748b;color:#cbd5e1}
