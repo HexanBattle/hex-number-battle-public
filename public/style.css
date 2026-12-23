@@ -168,3 +168,18 @@ body.in-game .bottomnav{display:none}
 .story-core{text-align:center;margin-top:18px!important;padding:14px;border-radius:12px;
  border:2px solid rgba(250,204,21,.65);background:rgba(2,6,23,.55);color:#fef9c3;line-height:1.9}
 dialog#story{width:min(92vw,560px);max-height:88vh;overflow:auto}
+
+/* Language selector + long-string wrapping (de/fr etc.) */
+.lang-row{display:flex;align-items:center;justify-content:center;gap:8px;margin:10px auto 2px;
+ font-size:13px;color:#e2e8f0;max-width:100%}
+.lang-row select{width:auto;max-width:min(72vw,300px);margin:0;padding:7px 10px;font-size:14px}
+.lang-row.settings-lang{justify-content:space-between;margin:12px 0}
+.lang-row.settings-lang select{flex:1}
+.tab,.choicebtn,.authbtn,.bigbtn,.joinbtn,.navbtn,.playerbar-wallet,.story-line,
+.authnote,.helpbox,.guestbanner,.wallet{overflow-wrap:anywhere;word-break:break-word}
+.mode-tabs .tab,.choicebtn{white-space:normal;line-height:1.3}
+.navbtn{min-width:0}
+.navbtn span:last-child{max-width:100%;overflow-wrap:anywhere;line-height:1.2}
+.compact-grid select{max-width:100%}
+.story-fallback{text-align:center;color:#fde047;font-weight:700}
+@media (max-width:380px){.lang-row select{max-width:68vw}.sign h1{letter-spacing:.12em}}

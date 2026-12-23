@@ -1,5 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
+const t=(k,v)=>window.I18N.t(k,v);
+window.I18N.init();
 const ICONS={lock:'🔒',bomb:'💣',reverse:'⇄',seal:'⛔',boost:'⬆',weaken:'⬇',wild:'★',extra:'↺',swap:'⇋',copy:'⧉',repair:'✚'};
 let mode='room', session=null, state=null, selected=null, poll=null;
 let deviceId=localStorage.getItem('hexDeviceId');
@@ -16,7 +18,7 @@ async function api(path,body){
 }
 let currentUser=null, authProviders={}, profileRefreshedFor=null;
 let leavePromptShown=false, suppressLeavePrompt=false, lastGuestLevel=null;
-const PROVIDER_LABEL={google:'Google',apple:'Apple',email:'電郵',guest:'訪客'};
+const providerLabel=p=>p==='email'?t('emailWord'):p==='guest'?t('guest'):p==='google'?'Google':'Apple';
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 // Bottom-nav views: home is play-first; profile/shop/offers/help are
 // separate screens so the lobby is never one long scroll.
@@ -39,13 +41,12 @@ function authUiState(providers,u){
     apple:!!providers.apple&&!bound('apple'),
     email:!!providers.email&&!bound('email')};
   const anyFormal=show.google||show.apple||show.email;
-  const coming=[['google','Google'],['apple','Apple'],['email','電郵']]
+  const coming=[['google','Google'],['apple','Apple'],['email',t('emailWord')]]
     .filter(([p])=>!providers[p]&&!bound(p)).map(([,label])=>label);
   const rewardClaimed=!!(u&&u.bindingRewardClaimed);
-  return {show,anyFormal,comingSoon:coming.length?coming.join('／')+' 登入即將推出':'',
+  return {show,anyFormal,comingSoon:coming.length?t('comingSoon',{providers:coming.join('／')}):'',
     guest:!u,rewardClaimed,rewardEligible:!rewardClaimed,rewardTokens:100,
-    rewardText:rewardClaimed?'🎁 綁定帳戶獎勵 100 代幣 · 已領取 ✓'
-      :'🎁 綁定帳戶送 100 代幣（只送一次）'};
+    rewardText:rewardClaimed?t('rewardClaimed'):t('reward')};
 }
 // Guest progress worth protecting: any XP/level/match, or tokens/credits
 // changed from the starter state. Bound accounts and fresh guests: no prompt.
@@ -58,11 +59,9 @@ function guestHasProgress(u){
     (u.unlockedSpecials||[]).length>0;
 }
 function guestProgressText(u){
-  return '你已經累積 Lv '+(u.level||1)+' · '+(u.xp||0)+' XP'+
-    ((u.wins||0)+(u.losses||0)+(u.draws||0)>0
-      ?' · 勝 '+(u.wins||0)+' 負 '+(u.losses||0)+' 和 '+(u.draws||0):'')+
-    '。登入綁定帳戶，先可以永久保留等級、經驗同對戰紀錄；'+
-    '離開或者清除瀏覽器資料之前唔綁定，有機會冇晒之前嘅紀錄同經驗值。';
+  const record=(u.wins||0)+(u.losses||0)+(u.draws||0)>0
+    ?' · '+t('record',{w:u.wins||0,l:u.losses||0,d:u.draws||0}):'';
+  return t('guestProgress',{level:u.level||1,xp:u.xp||0,record});
 }
 function updateGuestReminders(){
   const u=currentUser, show=guestHasProgress(u);
@@ -73,10 +72,10 @@ function updateGuestReminders(){
       $('guestBannerText').textContent=guestProgressText(u);
       const ui=authUiState(authProviders,u);
       const actions=[];
-      if(ui.show.google)actions.push('<a class="authbtn" data-bind-link href="/auth/google">綁定 Google 帳戶，保留紀錄 · 送 100 代幣</a>');
-      if(ui.show.apple)actions.push('<a class="authbtn" data-bind-link href="/auth/apple">綁定 Apple 帳戶，保留紀錄 · 送 100 代幣</a>');
-      if(ui.show.email)actions.push('<button class="authbtn" type="button" data-bind-email>用電郵綁定，保留紀錄 · 送 100 代幣</button>');
-      if(!actions.length)actions.push('<span class="authnote">正式登入即將推出；推出後記得返嚟綁定，唔好清除呢部機嘅瀏覽器資料住。</span>');
+      if(ui.show.google)actions.push('<a class="authbtn" data-bind-link href="/auth/google">'+t('bindGoogleKeep')+'</a>');
+      if(ui.show.apple)actions.push('<a class="authbtn" data-bind-link href="/auth/apple">'+t('bindAppleKeep')+'</a>');
+      if(ui.show.email)actions.push('<button class="authbtn" type="button" data-bind-email>'+t('bindEmailKeep')+'</button>');
+      if(!actions.length)actions.push('<span class="authnote">'+t('formalSoon')+'</span>');
       $('guestBannerActions').innerHTML=actions.join('');
     }
   }
@@ -84,7 +83,7 @@ function updateGuestReminders(){
     const finished=!!(state&&state.gameStatus==='finished');
     gameBox.classList.toggle('hidden',!(show&&finished));
     if(show&&finished)$('guestGameReminderText').textContent=
-      '呢局打完喇。'+guestProgressText(u);
+      t('gameFinishedGuest',{text:guestProgressText(u)});
   }
 }
 // Native leave confirmation for guests with progress. Browsers usually show
@@ -97,7 +96,7 @@ window.addEventListener('beforeunload',e=>{
   if(suppressLeavePrompt||leavePromptShown||!guestHasProgress(currentUser))return;
   leavePromptShown=true;
   e.preventDefault();
-  e.returnValue='你而家係訪客，未登入綁定帳戶。離開或者清除瀏覽器資料，有機會冇晒之前嘅等級、經驗同對戰紀錄。確定要離開？';
+  e.returnValue=t('leavePrompt');
   return e.returnValue;
 });
 document.addEventListener('click',e=>{
@@ -113,16 +112,15 @@ function renderAuth(){
   const ui=authUiState(authProviders,u);
   for(const [id,key,label] of [['googleBtn','google','Google'],['appleBtn','apple','Apple']]){
     const el=$(id);
-    el.textContent=!u?'用 '+label+' 開新帳戶登入':'綁定 '+label+' 帳戶';
+    el.textContent=t(!u?(key==='google'?'googleNew':'appleNew'):(key==='google'?'googleBind':'appleBind'));
     el.classList.toggle('hidden',!ui.show[key]);
   }
   $('authButtons').classList.toggle('hidden',!(ui.show.google||ui.show.apple));
   $('emailBox').classList.toggle('hidden',!ui.show.email);
-  $('emailLabel').textContent=!u?'用電郵開新帳戶登入':'綁定電郵帳戶';
-  $('emailBtn').textContent=u?'寄綁定連結俾我':'寄登入連結俾我';
+  $('emailLabel').textContent=t(!u?'emailNew':'emailBind');
+  $('emailBtn').textContent=t(u?'sendBindLink':'sendLoginLink');
   $('emailBtn').disabled=false;
-  $('newAccountTitle').textContent=!u?'開新帳戶登入'
-    :(u.guestOnly?'綁定正式帳戶':'綁定其他登入方式');
+  $('newAccountTitle').textContent=t(!u?'newAccount':(u.guestOnly?'bindFormal':'bindOther'));
   const rewardBox=$('bindingRewardBox');
   rewardBox.textContent=ui.rewardText;
   rewardBox.classList.toggle('claimed',ui.rewardClaimed);
@@ -135,54 +133,49 @@ function renderAuth(){
   const showChoices=!u||u.guestOnly||ui.rewardEligible;
   choices.classList.toggle('hidden',!showChoices);
   $('homeGuestBtn').classList.toggle('hidden',!!(u&&!u.guestOnly));
-  $('homeGuestBtn').textContent=u&&u.guestOnly?'訪客試玩中':'訪客試玩';
-  $('homeNewAccountBtn').textContent=!u?'開新帳戶登入 · 送 100 代幣'
-    :'綁定帳戶 · 送 100 代幣';
+  $('homeGuestBtn').textContent=t(u&&u.guestOnly?'guestTrying':'guestTry');
+  $('homeNewAccountBtn').textContent=t(!u?'newAccountReward':'bindRewardBtn');
   $('comingSoon').textContent=ui.comingSoon;
   $('comingSoon').classList.toggle('hidden',!ui.comingSoon);
   $('logoutBtn').classList.toggle('hidden',!u);
   if(!u){
-    $('authStatus').textContent=ui.anyFormal
-      ?'揀一個方式開始：開新帳戶登入，紀錄永久保存，第一次綁定送 100 代幣；或者訪客試玩，之後綁定返都得，獎勵照送。'
-      :'而家可以即刻訪客試玩，唔使登入。打過嘅紀錄會先幫你留住，之後開新帳戶綁定返，等級同紀錄唔會唔見，第一次綁定送 100 代幣。';
+    $('authStatus').textContent=t(ui.anyFormal?'authChoose':'authGuestFirst');
     $('boundBox').innerHTML=''; $('profileBox').innerHTML='';
     updateGuestReminders();
-    $('offersList').innerHTML='<div>登入或者訪客試玩之後，優惠會喺呢度出現。</div>';
+    $('offersList').innerHTML='<div>'+t('offersEmptyLogin')+'</div>';
     loadShop();
-    $('playerName').textContent=$('name').value||'玩家';
-    $('playerStatus').textContent='未登入';
-    $('wallet').textContent='撳開波即刻玩';
+    $('playerName').textContent=$('name').value||t('player');
+    $('playerStatus').textContent=t('notLoggedIn');
+    $('wallet').textContent=t('tapPlay');
     return;
   }
-  $('authStatus').textContent=(u.guestOnly?'訪客試玩中':'已登入')+'：'+u.name+
+  $('authStatus').textContent=t(u.guestOnly?'guestPlaying':'loggedIn')+'：'+u.name+
     (u.email?'（'+u.email+'）':'')+
-    (u.guestOnly?(ui.anyFormal?' — 綁定上面嘅帳戶之後，換機都搵得返紀錄，第一次綁定送 100 代幣。'
-      :' — 紀錄會先幫你留住，正式登入推出後綁定返就得，第一次綁定送 100 代幣。'):'');
+    (u.guestOnly?t(ui.anyFormal?'guestBindNote':'guestLaterNote'):'');
   $('boundBox').innerHTML=u.providers.filter(p=>p!=='guest').map(p=>
-    `<span class="chip">${PROVIDER_LABEL[p]} 已綁定 ✓</span>`).join('');
+    `<span class="chip">${t('bound',{provider:providerLabel(p)})}</span>`).join('');
   const pct=u.xpForNextLevel?Math.min(100,Math.round(u.xpIntoLevel/u.xpForNextLevel*100)):100;
   const hist=(u.history||[]).map(h=>{
-    const d=new Date(h.at), date=isNaN(d)?'':d.toLocaleDateString('zh-Hant');
-    const res=h.result==='win'?'勝':h.result==='draw'?'和':'負';
-    const opp=h.opponentType==='ai'?'電腦':h.opponentType==='local'?'同機對手':esc(h.opponentName);
-    return `<li>${date} · ${res} ${h.scoreFor}:${h.scoreAgainst} 對 ${opp}（${h.boardSize} 格）· +${h.xpEarned} XP${h.tokensEarned?' · +'+h.tokensEarned+' 代幣':''}</li>`;
+    const d=new Date(h.at), date=isNaN(d)?'':d.toLocaleDateString(window.I18N.lang);
+    const res=t(h.result==='win'?'win':h.result==='draw'?'drawWord':'loss');
+    const opp=h.opponentType==='ai'?t('computer'):h.opponentType==='local'?t('localOpponent'):esc(h.opponentName);
+    return `<li>${date} · ${res} ${h.scoreFor}:${h.scoreAgainst} ${t('vs')} ${opp} (${h.boardSize}) · +${h.xpEarned} XP${h.tokensEarned?' · +'+h.tokensEarned+' '+t('tokens'):''}</li>`;
   }).join('');
   $('profileBox').innerHTML=
-    `<div>Lv ${u.level} · ${u.xp} XP${u.xpForNextLevel?'（升下一級仲差 '+(u.xpForNextLevel-u.xpIntoLevel)+' XP）':'（已滿級）'}</div>`+
+    `<div>Lv ${u.level} · ${u.xp} XP${u.xpForNextLevel?t('levelProgress',{n:u.xpForNextLevel-u.xpIntoLevel}):t('maxLevel')}</div>`+
     `<div class="xpbar"><i style="width:${pct}%"></i></div>`+
-    `<div>勝 ${u.wins} · 負 ${u.losses} · 和 ${u.draws}</div>`+
-    (hist?`<div>最近對局</div><ul class="history">${hist}</ul>`:'<div>未有對局紀錄，打完一局就會記低。</div>');
-  $('playerName').textContent=u.name||'玩家';
-  $('playerStatus').textContent=u.guestOnly?'訪客':'已登入';
+    `<div>${t('record',{w:u.wins,l:u.losses,d:u.draws})}</div>`+
+    (hist?`<div>${t('recent')}</div><ul class="history">${hist}</ul>`:'<div>'+t('noHistory')+'</div>');
+  $('playerName').textContent=u.name||t('player');
+  $('playerStatus').textContent=t(u.guestOnly?'guest':'loggedIn');
   $('wallet').textContent=`Lv ${u.level} · ⚡${u.energy}/${u.energyCap} · 🪙${u.tokens}`+
-    (u.revealCredits?` · 公開手牌×${u.revealCredits}`:'');
+    (u.revealCredits?' · '+t('revealCredits',{n:u.revealCredits}):'');
   loadOffers(); loadShop();
   updateGuestReminders();
   if(u.name&&u.name!=='玩家'&&!$('name').value)$('name').value=u.name;
 }
 
-const OFFER_LABEL={token_grant:'送代幣',energy_grant:'送體力',discount_coupon:'折扣券',
-  free_reveal:'免費公開手牌',special_unlock:'解鎖特別牌'};
+const offerLabel=type=>t({token_grant:'offerToken',energy_grant:'offerEnergy',discount_coupon:'offerDiscount',free_reveal:'offerReveal',special_unlock:'offerSpecial'}[type]||'offerToken');
 
 let shopCurrency='hkd', shopData=null;
 const fmtPrice=(minor,cur)=>cur==='hkd'?'HK$'+(minor/100).toFixed(2):'NT$'+(minor/100).toFixed(0);
@@ -190,41 +183,41 @@ async function loadShop(){
   try{
     shopData=await api('/api/shop');
     const mode=$('shopMode');
-    if(shopData.testMode){mode.textContent='測試模式 · 唔會真扣款';mode.classList.remove('hidden');}
+    if(shopData.testMode){mode.textContent=t('testMode');mode.classList.remove('hidden');}
     else mode.classList.add('hidden');
     if(!shopData.configured){
-      $('shopNote').textContent='商店即將推出，而家仲未開放付款，你可以先玩同累積紀錄。';
+      $('shopNote').textContent=t('shopSoon');
     } else if(!currentUser){
-      $('shopNote').textContent='登入或者訪客試玩之後，綁定正式帳戶就可以買。';
+      $('shopNote').textContent=t('shopLogin');
     } else if(currentUser.guestOnly){
-      $('shopNote').textContent='你而家係訪客：買之前請先喺上面綁定 Google／Apple／電郵，你嘅等級、經驗同紀錄會保留。';
+      $('shopNote').textContent=t('shopGuest');
     } else {
-      $('shopNote').textContent='揀一件產品，撳購買會去 Stripe 安全付款頁。'+
-        (currentUser.passActive?'你嘅月費 Pass 有效至 '+new Date(currentUser.passUntil).toLocaleDateString('zh-Hant')+'。':'');
+      $('shopNote').textContent=t('shopBuyNote')+
+        (currentUser.passActive?t('passUntil',{date:new Date(currentUser.passUntil).toLocaleDateString(window.I18N.lang)}):'');
     }
     $('shopList').innerHTML=(shopData.products||[]).map(pr=>{
       const price=pr.prices&&pr.prices[shopCurrency];
-      const grants=[pr.tokens?pr.tokens+' 代幣':'',pr.energy?'體力 +'+pr.energy:'',
-        pr.revealCredits?pr.revealCredits+' 次免費公開手牌':'',
-        pr.passDays?'Pass '+pr.passDays+' 日':''].filter(Boolean).join(' · ');
+      const grants=[pr.tokens?pr.tokens+' '+t('tokens'):'',pr.energy?'⚡ +'+pr.energy:'',
+        pr.revealCredits?t('revealCredits',{n:pr.revealCredits}):'',
+        pr.passDays?'Pass '+pr.passDays+'d':''].filter(Boolean).join(' · ');
       const canBuy=shopData.configured&&price;
-      return `<div class="wallet"><b>${esc(pr.name)}</b> — ${price?fmtPrice(price,shopCurrency):'呢種貨幣未有價錢'}
+      return `<div class="wallet"><b>${esc(pr.name)}</b> — ${price?fmtPrice(price,shopCurrency):t('noPrice')}
         <div>${esc(pr.description||'')}</div><div>${esc(grants)}</div>
         <button class="authbtn" type="button" data-buy="${esc(pr.id)}" ${canBuy?'':'disabled'} style="margin-top:6px">
-        ${shopData.configured?'購買':'即將推出'}</button></div>`;
-    }).join('')||'<div>暫時未有產品。</div>';
+        ${shopData.configured?t('buy'):t('comingSoonBtn')}</button></div>`;
+    }).join('')||'<div>'+t('noProducts')+'</div>';
     if(currentUser&&!currentUser.guestOnly){
       try{ const od=await api('/api/shop/orders');
         $('myOrders').innerHTML=(od.orders||[]).length
-          ?'<div><b>我的訂單</b></div>'+od.orders.map(o=>
-            `<div class="wallet">${new Date(o.createdAt).toLocaleDateString('zh-Hant')} · ${esc(o.productName||o.productId)} · ${esc(o.status)} · ${fmtPrice(o.amountTotal||0,o.currency||'hkd')}</div>`).join('')
+          ?'<div><b>'+t('myOrders')+'</b></div>'+od.orders.map(o=>
+            `<div class="wallet">${new Date(o.createdAt).toLocaleDateString(window.I18N.lang)} · ${esc(o.productName||o.productId)} · ${esc(o.status)} · ${fmtPrice(o.amountTotal||0,o.currency||'hkd')}</div>`).join('')
           :'';
       }catch(e){}
     } else $('myOrders').innerHTML='';
     const q=new URLSearchParams(location.search);
-    if(q.get('shop')==='success')$('shopMsg').textContent='付款完成，代幣／體力／Pass 入帳中，重新整理就會見到。';
-    if(q.get('shop')==='cancelled')$('shopMsg').textContent='已取消付款，未扣款。';
-  }catch(e){ $('shopNote').textContent='商店載入唔到，請稍後再試。'; }
+    if(q.get('shop')==='success')$('shopMsg').textContent=t('shopSuccess');
+    if(q.get('shop')==='cancelled')$('shopMsg').textContent=t('shopCancelled');
+  }catch(e){ $('shopNote').textContent=t('shopLoadFail'); }
 }
 $('shopCurrency').addEventListener('click',e=>{
   const b=e.target.closest('[data-cur]'); if(!b)return;
@@ -234,15 +227,15 @@ $('shopCurrency').addEventListener('click',e=>{
 });
 $('shopList').addEventListener('click',async e=>{
   const btn=e.target.closest('[data-buy]'); if(!btn||btn.disabled)return;
-  if(!currentUser){$('shopMsg').textContent='請先登入或者訪客試玩，綁定正式帳戶先買到。';showView('profile');return;}
-  if(currentUser.guestOnly){$('shopMsg').textContent='買之前請先綁定正式帳戶，你訪客嘅紀錄會保留。';showView('profile');return;}
-  btn.disabled=true; $('shopMsg').textContent='開緊安全付款頁…';
+  if(!currentUser){$('shopMsg').textContent=t('buyLogin');showView('profile');return;}
+  if(currentUser.guestOnly){$('shopMsg').textContent=t('buyGuest');showView('profile');return;}
+  btn.disabled=true; $('shopMsg').textContent=t('openingPay');
   try{
     const d=await api('/api/shop/checkout',{productId:btn.dataset.buy,
       currency:shopCurrency,couponCode:$('couponInput').value.trim()||undefined});
     location.href=d.url;
   }catch(err){ btn.disabled=false;
-    $('shopMsg').textContent='買唔到：'+err.message; }
+    $('shopMsg').textContent=t('buyFail',{msg:err.message}); }
 });
 
 async function loadOffers(){
@@ -251,15 +244,15 @@ async function loadOffers(){
     const d=await api('/api/offers');
     const rows=(d.offers||[]).map(o=>{
       const detail=o.type==='discount_coupon'
-        ?(o.discountType==='percent'?o.discountValue+'% 折扣':'減 '+o.discountValue)
+        ?(o.discountType==='percent'?t('discountPercent',{n:o.discountValue}):t('discountOff',{n:o.discountValue}))
         :o.type==='special_unlock'?esc(o.specialId):o.amount;
-      const end=o.endsAt?'｜到期：'+new Date(o.endsAt).toLocaleDateString('zh-Hant'):'';
-      if(o.claimed) return `<div class="wallet">${esc(o.name)}（${OFFER_LABEL[o.type]} ${detail}）— 已領取${o.coupon?'｜折扣券：'+esc(o.coupon.code):''}</div>`;
-      return `<div class="wallet"><b>${esc(o.name)}</b>（${OFFER_LABEL[o.type]} ${detail}）${end}
-        ${o.hasPromoCode?`<input data-promo="${o.id}" placeholder="優惠碼" style="margin-top:6px">`:''}
-        <button class="authbtn" type="button" data-claim="${o.id}" style="margin-top:6px">領取優惠</button></div>`;
+      const end=o.endsAt?t('expires',{date:new Date(o.endsAt).toLocaleDateString(window.I18N.lang)}):'';
+      if(o.claimed) return `<div class="wallet">${esc(o.name)} (${offerLabel(o.type)} ${detail}) — ${t('claimed')}${o.coupon?t('couponLabel',{code:esc(o.coupon.code)}):''}</div>`;
+      return `<div class="wallet"><b>${esc(o.name)}</b> (${offerLabel(o.type)} ${detail})${end}
+        ${o.hasPromoCode?`<input data-promo="${o.id}" placeholder="${t('promoPlaceholder')}" style="margin-top:6px">`:''}
+        <button class="authbtn" type="button" data-claim="${o.id}" style="margin-top:6px">${t('claimOffer')}</button></div>`;
     }).join('');
-    $('offersList').innerHTML=rows||'<div>暫時未有優惠。</div>';
+    $('offersList').innerHTML=rows||'<div>'+t('noOffers')+'</div>';
   }catch(e){ /* offers are optional in lobby */ }
 }
 $('offersList').addEventListener('click',async e=>{
@@ -269,8 +262,8 @@ $('offersList').addEventListener('click',async e=>{
     const d=await api(`/api/offers/${btn.dataset.claim}/claim`,
       {code:input?input.value:undefined});
     currentUser=d.user; renderAuth();
-    $('offersMsg').textContent='優惠領取成功！';
-  }catch(err){ $('offersMsg').textContent='領取唔到：'+err.message; }
+    $('offersMsg').textContent=t('offerClaimedMsg');
+  }catch(err){ $('offersMsg').textContent=t('offerFail',{msg:err.message}); }
 });
 async function refreshWallet(){
   try{ const d=await api('/api/auth/me');
@@ -278,17 +271,17 @@ async function refreshWallet(){
     currentUser=d.user; authProviders=d.providers||{};
     if(currentUser&&currentUser.guestOnly){
       if(prevLevel!==null&&currentUser.level>prevLevel)
-        $('authMsg').textContent='🎉 升到 Lv '+currentUser.level+'！你而家係訪客，記得登入綁定帳戶，先可以永久保留等級同經驗。';
+        $('authMsg').textContent=t('levelUpGuest',{level:currentUser.level});
       lastGuestLevel=currentUser.level;
     } else lastGuestLevel=null;
     renderAuth();
-  }catch(e){ $('wallet').textContent='未能連接伺服器'; }
+  }catch(e){ $('wallet').textContent=t('serverFail'); }
 }
 $('guestBtn').onclick=async()=>{
   try{ const d=await api('/api/auth/guest',{name:$('name').value||undefined,deviceId});
     currentUser=d.user; renderAuth();
-    $('authMsg').textContent='訪客模式開始，紀錄會先幫你留住，之後綁定正式帳戶都唔會唔見。';
-  }catch(e){ $('authMsg').textContent='訪客登入唔到：'+e.message; }
+    $('authMsg').textContent=t('guestStarted');
+  }catch(e){ $('authMsg').textContent=t('guestFail',{msg:e.message}); }
 };
 $('homeGuestBtn').onclick=()=>{
   if(currentUser&&currentUser.guestOnly){ showView('profile'); return; }
@@ -297,53 +290,48 @@ $('homeGuestBtn').onclick=()=>{
 $('homeNewAccountBtn').onclick=()=>showView('profile');
 $('logoutBtn').onclick=async()=>{
   if(guestHasProgress(currentUser)&&
-     !confirm('你而家係訪客，登出之後呢部機未必搵得返你嘅等級、經驗同對戰紀錄。建議先綁定帳戶。確定要登出？'))return;
+     !confirm(t('logoutConfirm')))return;
   suppressLeavePrompt=true;
   await api('/api/auth/logout',{}); currentUser=null; renderAuth();
-  $('authMsg').textContent='已登出。';
+  $('authMsg').textContent=t('loggedOut');
 };
 $('emailBtn').onclick=async()=>{
   const email=$('emailInput').value.trim();
-  if(!email){ $('authMsg').textContent='先填電郵地址。'; return; }
+  if(!email){ $('authMsg').textContent=t('enterEmail'); return; }
   try{ const d=await api('/api/auth/email/request',{email});
-    if(d.devLink){ $('authMsg').innerHTML='開發模式登入連結：<a href="'+esc(d.devLink)+'">撳呢度登入</a>'; }
-    else $('authMsg').textContent='登入連結已經寄去 '+email+'，30 分鐘內撳連結就登入到。';
+    if(d.devLink){ $('authMsg').innerHTML='<a href="'+esc(d.devLink)+'">'+t('devLink')+'</a>'; }
+    else $('authMsg').textContent=t('linkSent',{email});
   }catch(e){ $('authMsg').textContent=
-    e.message==='email_not_configured'?'電郵登入即將推出，而家可以先訪客試玩。':
-    e.message==='provider_already_bound'?'呢個帳戶已經綁定咗另一個電郵。':
-    e.message==='bad_email'?'電郵地址好似唔啱，檢查下再試。':
-    e.message==='too_many_requests'?'寄得太密喇，等一陣再試。':
-    /寄唔到|未設定/.test(e.message)?e.message:
-    '暫時寄唔到登入連結，請等一陣再試，或者先用訪客模式玩。'; }
+    e.message==='email_not_configured'?t('emailSoon'):
+    e.message==='provider_already_bound'?t('alreadyBoundEmail'):
+    e.message==='bad_email'?t('badEmail'):
+    e.message==='too_many_requests'?t('tooMany'):
+    t('emailFail'); }
 };
 // auth redirect results + merge confirmation
 (function(){
   const q=new URLSearchParams(location.search);
   const err=q.get('auth_error'), ok=q.get('auth'), merge=q.get('merge');
-  const msgs={provider_conflict:'呢個登入方式已經綁定咗另一個帳戶，未有自動合併。',
-    provider_already_bound:'呢個帳戶已經綁定咗另一個同類登入方式。',
-    magic_link_expired:'登入連結過期或者已經用過，請再寄一次。',
-    google_cancelled_or_expired:'Google 登入已取消或者過期。',
-    apple_cancelled_or_expired:'Apple 登入已取消或者過期。',
-    google_failed:'Google 登入失敗，請再試。', apple_failed:'Apple 登入失敗，請再試。'};
+  const msgs={provider_conflict:t('providerConflict'),
+    provider_already_bound:t('providerAlready'),
+    magic_link_expired:t('magicExpired'),
+    google_cancelled_or_expired:t('googleCancelled'),
+    apple_cancelled_or_expired:t('appleCancelled'),
+    google_failed:t('googleFailed'), apple_failed:t('appleFailed')};
   if(err&&msgs[err])$('authMsg').textContent=msgs[err];
-  if(ok)$('authMsg').textContent=q.get('binding_reward')
-    ?'綁定成功，送你 100 代幣'
-    :'登入成功，紀錄已經連返你嘅帳戶。';
+  if(ok)$('authMsg').textContent=t(q.get('binding_reward')?'bindSuccessReward':'loginSuccess');
   if(merge){
     $('mergeBox').classList.remove('hidden');
     $('mergeConfirmBtn').onclick=async()=>{
       try{ const d=await api('/api/auth/merge/confirm',{mergeId:merge});
         currentUser=d.user; $('mergeBox').classList.add('hidden'); renderAuth();
-        $('authMsg').textContent=d.bindingReward
-          ?'合併完成，綁定成功，送你 100 代幣'
-          :'合併完成，等級同紀錄已經併入。';
-      }catch(e){ $('authMsg').textContent='合併唔到：'+e.message; }
+        $('authMsg').textContent=t(d.bindingReward?'mergeDoneReward':'mergeDone');
+      }catch(e){ $('authMsg').textContent=t('mergeFail',{msg:e.message}); }
     };
     $('mergeCancelBtn').onclick=async()=>{
       await api('/api/auth/merge/cancel',{mergeId:merge}).catch(()=>{});
       $('mergeBox').classList.add('hidden');
-      $('authMsg').textContent='冇合併，兩個帳戶分開保留。你可以登出而家帳戶，再用嗰個登入方式入返另一個帳戶。';
+      $('authMsg').textContent=t('mergeCancelled');
     };
   }
   if(err||ok||merge){ showView('profile');
@@ -353,7 +341,7 @@ document.querySelectorAll('[data-mode]').forEach(t=>t.onclick=()=>{
   document.querySelectorAll('[data-mode]').forEach(x=>x.classList.remove('active'));
   t.classList.add('active'); mode=t.dataset.mode;
   $('joinBox').style.display=mode==='room'?'':'none';
-  $('createBtn').textContent=mode==='room'?'▶ 開波 · 開房':mode==='ai'?'▶ 開波 · 對電腦':'▶ 開波 · 同機雙人';
+  $('createBtn').textContent=t(mode==='room'?'startRoom':mode==='ai'?'startAI':'startLocal');
 });
 function openStory(){ const body=$('storyDialogBody');
   if(body&&!body.hasChildNodes()){ const clone=$('storyArticle').cloneNode(true);
@@ -386,19 +374,24 @@ $('createBtn').onclick=async()=>{
     const d=await api('/api/rooms',{name:$('name').value,deviceId,mode,
       sizeKey:$('size').value,specialMode:$('special').value});
     enterGame(d);
-    if(mode==='room') $('gameMsg').textContent='房號：'+d.code+'，俾朋友入呢個房號加入。';
-  }catch(e){ $('lobbyMsg').textContent=e.message==='out_of_energy'?'體力唔夠，12 分鐘回 1 點。':'開唔到：'+e.message; }
+    if(mode==='room') $('gameMsg').textContent=t('roomCodeMsg',{code:d.code});
+  }catch(e){ $('lobbyMsg').textContent=e.message==='out_of_energy'?t('outEnergy'):t('startFail',{msg:e.message}); }
 };
 $('joinBtn').onclick=async()=>{
   try{ localStorage.setItem('hexName',$('name').value);
     const code=$('joinCode').value.trim().toUpperCase();
     const d=await api(`/api/rooms/${code}/join`,{name:$('name').value,deviceId});
     enterGame(d);
-  }catch(e){ $('lobbyMsg').textContent='加入唔到：'+e.message; }
+  }catch(e){ $('lobbyMsg').textContent=t('joinFail',{msg:e.message}); }
 };
 $('leaveBtn').onclick=()=>{clearInterval(poll);session=null;state=null;
   $('game').classList.add('hidden');$('lobby').classList.remove('hidden');
-  document.body.classList.remove('in-game');showView('home');refreshWallet();};
+  document.body.classList.remove('in-game');showView('home');window.addEventListener('hex-lang-change',()=>{
+  const active=document.querySelector('[data-mode].active');
+  if(active)$('createBtn').textContent=t(mode==='room'?'startRoom':mode==='ai'?'startAI':'startLocal');
+  renderAuth(); if(state)render();
+});
+refreshWallet();};
 $('guestBindBtn').onclick=()=>{ $('leaveBtn').click(); showView('profile'); };
 $('rematchBtn').onclick=async()=>{
   const d=await api(`/api/rooms/${session.code}/rematch`,{token:session.token});
@@ -411,7 +404,7 @@ $('revealBtn').onclick=async()=>{
     else if(state.reveal.status==='requested') op='cancel';
     const d=await api(`/api/rooms/${session.code}/reveal`,{token:currentToken(),op});
     state=d.state;render();
-  }catch(e){$('gameMsg').textContent='公開手牌：'+e.message;}
+  }catch(e){$('gameMsg').textContent=t('revealFail',{msg:e.message});}
 };
 
 function hexPoints(cx,cy,size){
@@ -441,16 +434,16 @@ function boardViewBox(cells,size){
 }
 function render(){
   if(!state)return;
-  $('blueName').textContent=(state.players.blue?.name||'藍方')+' · 藍';
-  $('redName').textContent=(state.players.red?.name||'等待加入…')+' · 紅';
+  $('blueName').textContent=(state.players.blue?.name||t('blue'))+' · '+t('blue');
+  $('redName').textContent=(state.players.red?.name||t('waitingJoin'))+' · '+t('red');
   $('blueScore').textContent=state.scores.blue;
   $('redScore').textContent=state.scores.red;
-  $('roomInfo').textContent=state.mode==='room'?('房號 '+state.code):state.mode==='ai'?'對電腦':'同機雙人';
+  $('roomInfo').textContent=state.mode==='room'?t('room',{code:state.code}):t(state.mode==='ai'?'modeAI':'modeLocal');
   const mine=myColor();
   $('turnInfo').textContent=state.gameStatus==='finished'
-    ?(state.winner==='draw'?'打和':(state.winner==='blue'?'藍方勝':'紅方勝'))
-    :state.status==='waiting'?'等朋友加入…'
-    :(state.turn===mine?'輪到你':'輪到對方')+' · 牌堆 藍'+state.deckCounts.blue+'/紅'+state.deckCounts.red;
+    ?t(state.winner==='draw'?'draw':state.winner==='blue'?'blueWins':'redWins')
+    :state.status==='waiting'?t('waitingJoin')
+    :t(state.turn===mine?'yourTurn':'oppTurn')+' · '+t('deck',{blue:state.deckCounts.blue,red:state.deckCounts.red});
   $('rematchBtn').classList.toggle('hidden',state.gameStatus!=='finished');
   if(state.gameStatus==='finished'){
     const key=state.code+':'+state.moveNo;
@@ -461,8 +454,7 @@ function render(){
   const coach=$('coach');
   if(!localStorage.getItem('hexTutorialDone')&&state.gameStatus==='playing'){
     coach.classList.remove('hidden');
-    coach.textContent=selected?'好，而家撳棋盤上面一個空格放低佢。大過相鄰對手先會翻轉，同分唔翻。'
-      :'第一次玩：先撳下面一張手牌。';
+    coach.textContent=t(selected?'coachSelected':'coachFirst');
   } else coach.classList.add('hidden');
 
   const size=state.size>36?27:state.size>20?32:38;
@@ -496,17 +488,15 @@ function render(){
     $('hand').appendChild(b);
   });
   if(state.reveal.status==='requested')
-    $('gameMsg').textContent=state.reveal.requestedBy===mine
-      ?'已提出公開手牌，等對方同意（同意後扣你 200 代幣）。'
-      :'對方提出公開手牌，撳「公開手牌」同意，雙方手牌會公開。';
+    $('gameMsg').textContent=t(state.reveal.requestedBy===mine?'revealWaiting':'revealOpponent');
 }
 async function place(q,r){
-  if(!selected){$('gameMsg').textContent='先揀一張手牌。';return;}
+  if(!selected){$('gameMsg').textContent=t('pickCard');return;}
   const mine=myColor();
   const card=(state.hands[mine]||[]).find(c=>c.id===selected);
   let wildValue;
   if(card&&card.special==='wild'){
-    wildValue=parseInt(prompt('萬能牌變幾多？（1–10）','10'))||10;
+    wildValue=parseInt(prompt(t('wildPrompt'),'10'))||10;
   }
   try{
     const d=await api(`/api/rooms/${session.code}/move`,
@@ -514,6 +504,6 @@ async function place(q,r){
     state=d.state;selected=null;
     localStorage.setItem('hexTutorialDone','1');
     $('gameMsg').textContent='';render();
-  }catch(e){$('gameMsg').textContent='放唔到：'+e.message;}
+  }catch(e){$('gameMsg').textContent=t('placeFail',{msg:e.message});}
 }
 refreshWallet();
