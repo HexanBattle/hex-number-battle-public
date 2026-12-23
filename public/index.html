@@ -9,6 +9,27 @@
 <section id="lobby" class="panel">
   <p class="story-teaser">一條未亮完嘅夜街，兩邊招牌，一藍一紅。師父留低一句規矩：同等嘅力，唔可以互相抹走——同分唔翻，要贏，就要真係出更大嘅力。
   <button id="storyBtn" class="linkbtn">讀故事</button></p>
+  <div id="authBox" class="authbox">
+    <div id="authStatus">載入登入狀態…</div>
+    <div id="authButtons" class="authbtns">
+      <a id="googleBtn" class="authbtn" href="/auth/google">用 Google 登入</a>
+      <a id="appleBtn" class="authbtn" href="/auth/apple">用 Apple 登入</a>
+      <button id="guestBtn" class="authbtn" type="button">訪客試玩</button>
+    </div>
+    <div id="emailBox" class="emailbox">
+      <input id="emailInput" type="email" placeholder="電郵地址（寄登入連結）" autocomplete="email">
+      <button id="emailBtn" class="authbtn" type="button">寄登入連結</button>
+    </div>
+    <div id="boundBox"></div>
+    <div id="profileBox"></div>
+    <div id="mergeBox" class="hidden">
+      <p>呢個登入方式已經綁定咗另一個帳戶。合併會將你而家帳戶嘅等級、經驗、勝負紀錄、代幣同體力併入嗰個帳戶，之後用嗰個帳戶登入。唔合併嘅話，兩個帳戶會分開保留。</p>
+      <button id="mergeConfirmBtn" class="authbtn" type="button">確認合併</button>
+      <button id="mergeCancelBtn" class="authbtn" type="button">唔合併</button>
+    </div>
+    <p id="authMsg" class="msg"></p>
+    <button id="logoutBtn" class="linkbtn hidden" type="button">登出</button>
+  </div>
   <div id="wallet" class="wallet">載入中…</div>
   <label>玩家名稱 <input id="name" maxlength="24" placeholder="例如：Man"></label>
   <div class="tabs" role="tablist">

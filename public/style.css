@@ -54,3 +54,20 @@ input,select{width:100%;margin-top:6px;padding:11px;border-radius:10px;border:2p
 .actions button{flex:1;padding:10px;border-radius:999px;border:2px solid #94a3b8;background:rgba(2,6,23,.6);color:#fff;font-weight:700}
 .coach{margin:10px 0;padding:10px;border-radius:10px;border:2px solid #facc15;color:#fef9c3;background:rgba(54,40,2,.55)}
 dialog{max-width:560px;border-radius:16px;border:2px solid #facc15;background:#0f172a;color:#e2e8f0;line-height:1.8}
+.authbox{margin:12px 0;padding:12px;border-radius:12px;border:1px solid rgba(56,189,248,.55);background:rgba(15,23,42,.7)}
+.authbtns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.authbtn{flex:1;min-width:120px;text-align:center;padding:10px;border-radius:999px;border:2px solid #38bdf8;
+ background:rgba(2,6,23,.6);color:#fff;font-weight:700;text-decoration:none;cursor:pointer;font-size:14px}
+.authbtn.disabled{opacity:.45;border-color:#64748b;pointer-events:none}
+.emailbox{display:flex;gap:8px;margin:8px 0}
+.emailbox input{flex:2;margin-top:0}
+.emailbox .authbtn{flex:1}
+.chip{display:inline-block;margin:3px 4px 3px 0;padding:3px 10px;border-radius:999px;font-size:12px;
+ border:1px solid #4ade80;color:#bbf7d0}
+.chip.unbound{border-color:#64748b;color:#cbd5e1}
+.xpbar{height:10px;border-radius:999px;background:rgba(100,116,139,.4);overflow:hidden;margin:6px 0}
+.xpbar i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#e879f9);
+ box-shadow:0 0 8px rgba(232,121,249,.8)}
+.history{margin:8px 0;padding:0;list-style:none;font-size:13px;color:#e2e8f0}
+.history li{padding:6px 0;border-bottom:1px solid rgba(100,116,139,.35)}
+#mergeBox{margin:10px 0;padding:10px;border-radius:10px;border:2px solid #facc15;color:#fef9c3}

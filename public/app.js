@@ -7,18 +7,111 @@ if(!deviceId){deviceId=Math.random().toString(36).slice(2)+Date.now();localStora
 $('name').value=localStorage.getItem('hexName')||'';
 
 async function api(path,body){
-  const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},
+  const r=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',
+    headers:{'Content-Type':'application/json'},
     body:body?JSON.stringify(body):undefined});
   const d=await r.json().catch(()=>({}));
   if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
   return d;
 }
+let currentUser=null, authProviders={}, profileRefreshedFor=null;
+const PROVIDER_LABEL={google:'Google',apple:'Apple',email:'電郵',guest:'訪客'};
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function renderAuth(){
+  const u=currentUser;
+  // provider buttons: show 未設定 state instead of dead links
+  for(const [id,key,label] of [['googleBtn','google','Google'],['appleBtn','apple','Apple']]){
+    const el=$(id), configured=authProviders[key];
+    const bound=u&&u.providers.includes(key);
+    el.textContent=bound?label+' 已綁定 ✓'
+      :configured?(u?'綁定 '+label:'用 '+label+' 登入'):label+' 登入（未設定）';
+    el.classList.toggle('disabled',!configured||!!bound);
+  }
+  $('emailBtn').textContent=u&&u.providers.includes('email')?'電郵已綁定 ✓'
+    :authProviders.email?(u?'綁定電郵（寄連結）':'寄登入連結'):'電郵登入（未設定）';
+  $('emailBtn').disabled=!authProviders.email||!!(u&&u.providers.includes('email'));
+  $('guestBtn').classList.toggle('hidden',!!u);
+  $('logoutBtn').classList.toggle('hidden',!u);
+  if(!u){
+    $('authStatus').textContent='未登入：用 Google／Apple／電郵登入，紀錄會永久保存用嚟升 level；或者先訪客試玩，之後先綁定都得，紀錄唔會唔見。';
+    $('boundBox').innerHTML=''; $('profileBox').innerHTML='';
+    $('wallet').textContent='登入或者訪客試玩之後，呢度會顯示等級、體力同代幣。';
+    return;
+  }
+  $('authStatus').textContent=(u.guestOnly?'訪客帳戶':'已登入')+'：'+u.name+
+    (u.email?'（'+u.email+'）':'')+
+    (u.guestOnly?' — 綁定 Google／Apple／電郵之後，換機都搵得返紀錄。':'');
+  $('boundBox').innerHTML=['google','apple','email','guest'].map(p=>
+    `<span class="chip${u.providers.includes(p)?'':' unbound'}">${PROVIDER_LABEL[p]}${u.providers.includes(p)?' 已綁定':' 未綁定'}</span>`).join('');
+  const pct=u.xpForNextLevel?Math.min(100,Math.round(u.xpIntoLevel/u.xpForNextLevel*100)):100;
+  const hist=(u.history||[]).map(h=>{
+    const d=new Date(h.at), date=isNaN(d)?'':d.toLocaleDateString('zh-Hant');
+    const res=h.result==='win'?'勝':h.result==='draw'?'和':'負';
+    const opp=h.opponentType==='ai'?'電腦':h.opponentType==='local'?'同機對手':esc(h.opponentName);
+    return `<li>${date} · ${res} ${h.scoreFor}:${h.scoreAgainst} 對 ${opp}（${h.boardSize} 格）· +${h.xpEarned} XP${h.tokensEarned?' · +'+h.tokensEarned+' 代幣':''}</li>`;
+  }).join('');
+  $('profileBox').innerHTML=
+    `<div>Lv ${u.level} · ${u.xp} XP${u.xpForNextLevel?'（升下一級仲差 '+(u.xpForNextLevel-u.xpIntoLevel)+' XP）':'（已滿級）'}</div>`+
+    `<div class="xpbar"><i style="width:${pct}%"></i></div>`+
+    `<div>勝 ${u.wins} · 負 ${u.losses} · 和 ${u.draws}</div>`+
+    (hist?`<div>最近對局</div><ul class="history">${hist}</ul>`:'<div>未有對局紀錄，打完一局就會記低。</div>');
+  $('wallet').textContent=`Lv ${u.level} · ⚡ ${u.energy}/${u.energyCap} · 🪙 ${u.tokens} 代幣（贏一局 +100）`;
+  if(u.name&&u.name!=='玩家'&&!$('name').value)$('name').value=u.name;
+}
 async function refreshWallet(){
-  try{ const d=await api('/api/account',{name:$('name').value||undefined,deviceId});
-    const a=d.account;
-    $('wallet').textContent=`Lv ${a.level} · ⚡ ${a.energy}/${a.energyCap} · 🪙 ${a.tokens} 代幣（贏一局 +100）`;
+  try{ const d=await api('/api/auth/me');
+    currentUser=d.user; authProviders=d.providers||{};
+    renderAuth();
   }catch(e){ $('wallet').textContent='未能連接伺服器'; }
 }
+$('guestBtn').onclick=async()=>{
+  try{ const d=await api('/api/auth/guest',{name:$('name').value||undefined,deviceId});
+    currentUser=d.user; renderAuth();
+    $('authMsg').textContent='訪客模式開始，之後隨時可以綁定 Google／Apple／電郵保留紀錄。';
+  }catch(e){ $('authMsg').textContent='訪客登入唔到：'+e.message; }
+};
+$('logoutBtn').onclick=async()=>{
+  await api('/api/auth/logout',{}); currentUser=null; renderAuth();
+  $('authMsg').textContent='已登出。';
+};
+$('emailBtn').onclick=async()=>{
+  const email=$('emailInput').value.trim();
+  if(!email){ $('authMsg').textContent='先填電郵地址。'; return; }
+  try{ const d=await api('/api/auth/email/request',{email});
+    if(d.devLink){ $('authMsg').innerHTML='開發模式登入連結：<a href="'+esc(d.devLink)+'">撳呢度登入</a>'; }
+    else $('authMsg').textContent='登入連結已經寄去 '+email+'，30 分鐘內撳連結就登入到。';
+  }catch(e){ $('authMsg').textContent='寄唔到：'+
+    (e.message==='email_not_configured'?'電郵登入未設定（SMTP 未填）。':
+     e.message==='provider_already_bound'?'呢個帳戶已經綁定咗另一個電郵。':e.message); }
+};
+// auth redirect results + merge confirmation
+(function(){
+  const q=new URLSearchParams(location.search);
+  const err=q.get('auth_error'), ok=q.get('auth'), merge=q.get('merge');
+  const msgs={provider_conflict:'呢個登入方式已經綁定咗另一個帳戶，未有自動合併。',
+    provider_already_bound:'呢個帳戶已經綁定咗另一個同類登入方式。',
+    magic_link_expired:'登入連結過期或者已經用過，請再寄一次。',
+    google_cancelled_or_expired:'Google 登入已取消或者過期。',
+    apple_cancelled_or_expired:'Apple 登入已取消或者過期。',
+    google_failed:'Google 登入失敗，請再試。', apple_failed:'Apple 登入失敗，請再試。'};
+  if(err&&msgs[err])$('authMsg').textContent=msgs[err];
+  if(ok)$('authMsg').textContent='登入成功，紀錄已經連返你嘅帳戶。';
+  if(merge){
+    $('mergeBox').classList.remove('hidden');
+    $('mergeConfirmBtn').onclick=async()=>{
+      try{ const d=await api('/api/auth/merge/confirm',{mergeId:merge});
+        currentUser=d.user; $('mergeBox').classList.add('hidden'); renderAuth();
+        $('authMsg').textContent='合併完成，等級同紀錄已經併入。';
+      }catch(e){ $('authMsg').textContent='合併唔到：'+e.message; }
+    };
+    $('mergeCancelBtn').onclick=async()=>{
+      await api('/api/auth/merge/cancel',{mergeId:merge}).catch(()=>{});
+      $('mergeBox').classList.add('hidden');
+      $('authMsg').textContent='冇合併，兩個帳戶分開保留。你可以登出而家帳戶，再用嗰個登入方式入返另一個帳戶。';
+    };
+  }
+  if(err||ok)history.replaceState(null,'',location.pathname);
+})();
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
   document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
   t.classList.add('active'); mode=t.dataset.mode;
@@ -113,6 +206,10 @@ function render(){
     :state.status==='waiting'?'等朋友加入…'
     :(state.turn===mine?'輪到你':'輪到對方')+' · 牌堆 藍'+state.deckCounts.blue+'/紅'+state.deckCounts.red;
   $('rematchBtn').classList.toggle('hidden',state.gameStatus!=='finished');
+  if(state.gameStatus==='finished'){
+    const key=state.code+':'+state.moveNo;
+    if(profileRefreshedFor!==key){ profileRefreshedFor=key; refreshWallet(); }
+  }
   // first-time coach (interactive tutorial hint, dismissible by playing)
   const coach=$('coach');
   if(!localStorage.getItem('hexTutorialDone')&&state.gameStatus==='playing'){
