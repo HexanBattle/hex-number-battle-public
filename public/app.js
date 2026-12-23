@@ -308,9 +308,13 @@ $('emailBtn').onclick=async()=>{
   try{ const d=await api('/api/auth/email/request',{email});
     if(d.devLink){ $('authMsg').innerHTML='開發模式登入連結：<a href="'+esc(d.devLink)+'">撳呢度登入</a>'; }
     else $('authMsg').textContent='登入連結已經寄去 '+email+'，30 分鐘內撳連結就登入到。';
-  }catch(e){ $('authMsg').textContent='寄唔到：'+
-    (e.message==='email_not_configured'?'電郵登入即將推出，而家可以先訪客試玩。':
-     e.message==='provider_already_bound'?'呢個帳戶已經綁定咗另一個電郵。':e.message); }
+  }catch(e){ $('authMsg').textContent=
+    e.message==='email_not_configured'?'電郵登入即將推出，而家可以先訪客試玩。':
+    e.message==='provider_already_bound'?'呢個帳戶已經綁定咗另一個電郵。':
+    e.message==='bad_email'?'電郵地址好似唔啱，檢查下再試。':
+    e.message==='too_many_requests'?'寄得太密喇，等一陣再試。':
+    /寄唔到|未設定/.test(e.message)?e.message:
+    '暫時寄唔到登入連結，請等一陣再試，或者先用訪客模式玩。'; }
 };
 // auth redirect results + merge confirmation
 (function(){
