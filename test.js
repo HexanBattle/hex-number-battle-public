@@ -233,7 +233,13 @@ async function main(){
   assert.ok(appJs.includes('beforeunload')&&appJs.includes('guestHasProgress'));
   assert.ok(appJs.includes('離開或者清除瀏覽器資料'));
   assert.ok(indexHtml.includes('guestBanner')&&indexHtml.includes('guestGameReminder'));
-  assert.ok(indexHtml.includes('你而家係訪客，紀錄只暫時留喺呢部機'));
+  assert.ok(indexHtml.includes('訪客紀錄未永久保存'));
+  // lobby layout: play-first home + bottom-nav views, no long scroll
+  for(const id of ['view-home','view-profile','view-shop','view-offers','view-help','bottomNav','playerBar'])
+    assert.ok(indexHtml.includes(id),'missing layout id '+id);
+  assert.ok(indexHtml.indexOf('id="createBtn"')<indexHtml.indexOf('id="view-profile"'),
+    'play button is on home view before secondary views');
+  assert.ok(appJs.includes('function showView'));
   console.log('guest banner + leave prompt UI ok');
 
   // persistence reload: new store instance reads the same data file
