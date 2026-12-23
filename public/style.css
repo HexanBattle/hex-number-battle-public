@@ -152,3 +152,19 @@ body.in-game .bottomnav{display:none}
 .choice-divider{display:flex;align-items:center;gap:10px;margin:14px 0 2px;color:#94a3b8;font-size:13px}
 .choice-divider::before,.choice-divider::after{content:'';flex:1;border-top:1px solid rgba(148,163,184,.45)}
 @media (max-width:380px){.choicebtn{font-size:13px}}
+
+/* Story 《Hexa Clash：紅藍之境》 */
+.story-article{line-height:1.85;color:#e2e8f0}
+.story-article h3{margin:4px 0 2px;text-align:center;font-size:21px;letter-spacing:.08em;color:#fff;
+ text-shadow:0 0 2px #fff,0 0 10px rgba(244,63,94,.75),0 0 16px rgba(56,189,248,.6)}
+.story-tagline{text-align:center;color:#fde047;font-weight:700;margin:4px 0 10px}
+.story-article h4{margin:18px 0 6px;font-size:16px;letter-spacing:.12em;color:#fde047}
+.story-article p{margin:8px 0}
+.story-article .rex{color:#fda4af}
+.story-article .blu{color:#7dd3fc}
+.story-fig{margin:12px 0;text-align:center}
+.story-fig img{max-width:100%;height:auto;border-radius:12px;background:#f4f6fa;
+ box-shadow:0 0 14px rgba(56,189,248,.35),0 0 14px rgba(244,63,94,.3)}
+.story-core{text-align:center;margin-top:18px!important;padding:14px;border-radius:12px;
+ border:2px solid rgba(250,204,21,.65);background:rgba(2,6,23,.55);color:#fef9c3;line-height:1.9}
+dialog#story{width:min(92vw,560px);max-height:88vh;overflow:auto}

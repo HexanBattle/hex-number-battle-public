@@ -351,8 +351,12 @@ document.querySelectorAll('[data-mode]').forEach(t=>t.onclick=()=>{
   $('joinBox').style.display=mode==='room'?'':'none';
   $('createBtn').textContent=mode==='room'?'▶ 開波 · 開房':mode==='ai'?'▶ 開波 · 對電腦':'▶ 開波 · 同機雙人';
 });
-$('storyBtn').onclick=()=>$('story').showModal();
-$('storyBtn2').onclick=()=>$('story').showModal();
+function openStory(){ const body=$('storyDialogBody');
+  if(body&&!body.hasChildNodes()){ const clone=$('storyArticle').cloneNode(true);
+    clone.removeAttribute('id'); body.appendChild(clone); }
+  $('story').showModal(); }
+$('storyBtn').onclick=openStory;
+$('storyBtn2').onclick=openStory;
 
 function enterGame(d){
   session=d; state=d.state; selected=null;
