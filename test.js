@@ -6,7 +6,8 @@ process.env.DATA_FILE=TMP_DATA;
 process.env.SESSION_SECRET='test-secret';
 delete process.env.DATABASE_URL; delete process.env.NODE_ENV;
 for(const k of ['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','APPLE_CLIENT_ID',
-  'APPLE_TEAM_ID','APPLE_KEY_ID','APPLE_PRIVATE_KEY','SMTP_HOST','SMTP_FROM'])
+  'APPLE_TEAM_ID','APPLE_KEY_ID','APPLE_PRIVATE_KEY','SMTP_HOST','SMTP_FROM',
+  'ADMIN_USERNAME','ADMIN_PASSWORD','ADMIN_EMAILS'])
   delete process.env[k];
 
 const assert=require('assert');
@@ -177,6 +178,195 @@ async function main(){
   assert.ok(ra.providers.email&&ra.providers.guest);
   assert.ok(reloaded.findAccountByProvider('google','google-sub-1'));
   console.log('persistence reload ok');
+
+  // ---- staff admin backend + offers ----
+  {
+    // disabled before bootstrap env is set
+    let st=await get('/api/admin/status');
+    assert.strictEqual(st.body.enabled,false,'admin disabled without env');
+    let denied=await post('/api/admin/login',{username:'owner1',password:'whatever-123'});
+    assert.strictEqual(denied.status,503);
+    const adminPage=await fetch(base+'/admin');
+    assert.strictEqual(adminPage.status,200);
+    assert.ok((await adminPage.text()).includes('客戶服務後台'));
+    console.log('admin disabled state ok');
+
+    // bootstrap first owner from env
+    process.env.ADMIN_USERNAME='owner1';
+    process.env.ADMIN_PASSWORD='owner-temp-pass-1';
+    st=await get('/api/admin/status');
+    assert.strictEqual(st.body.enabled,true,'bootstrap owner created');
+    let unauth=await get('/api/admin/players');
+    assert.strictEqual(unauth.status,401,'unauthorized admin API blocked');
+    let wrong=await post('/api/admin/login',{username:'owner1',password:'wrong-pass-123'});
+    assert.strictEqual(wrong.status,401);
+    const owner=await post('/api/admin/login',{username:'owner1',password:'owner-temp-pass-1'});
+    assert.strictEqual(owner.status,200,JSON.stringify(owner.body));
+    assert.strictEqual(owner.body.staff.role,'owner');
+    assert.ok(owner.cookie.startsWith('hex_admin_session='));
+    st=await get('/api/admin/status',owner.cookie);
+    assert.strictEqual(st.body.authenticated,true);
+    const ownerCsrf=st.body.csrfToken; assert.ok(ownerCsrf);
+    const aPost=async(p,b,cookie,csrf)=>{const r=await fetch(base+p,{method:'POST',
+      headers:{'Content-Type':'application/json',Cookie:cookie||'',
+        ...(csrf?{'x-csrf-token':csrf}:{})},body:JSON.stringify(b||{})});
+      return{status:r.status,body:await r.json().catch(()=>({})),
+        cookie:(r.headers.get('set-cookie')||'').split(';')[0]};};
+    const aPatch=async(p,b,cookie,csrf)=>{const r=await fetch(base+p,{method:'PATCH',
+      headers:{'Content-Type':'application/json',Cookie:cookie||'',
+        ...(csrf?{'x-csrf-token':csrf}:{})},body:JSON.stringify(b||{})});
+      return{status:r.status,body:await r.json().catch(()=>({}))};};
+
+    // owner changes own password; env password stops working
+    let cp=await aPost('/api/admin/change-password',
+      {currentPassword:'owner-temp-pass-1',newPassword:'owner-new-pass-22'},owner.cookie,ownerCsrf);
+    assert.strictEqual(cp.status,200,JSON.stringify(cp.body));
+    console.log('owner bootstrap + change password ok');
+
+    // search / list / detail, no secrets exposed
+    let list=await get('/api/admin/players?q=web@example.com&provider=email&page=1&pageSize=5',owner.cookie);
+    assert.strictEqual(list.status,200);
+    assert.ok(list.body.players.some(p=>p.id===guestId),'search by email');
+    assert.ok(!JSON.stringify(list.body).includes('web-guest-1'),'no device id exposed');
+    let detail=await get('/api/admin/players/'+guestId,owner.cookie);
+    assert.strictEqual(detail.status,200);
+    assert.ok(!JSON.stringify(detail.body).includes('passwordHash'));
+    console.log('admin player search/detail ok');
+
+    // edit validation: no CSRF, no reason, bad level
+    let badEdit=await aPatch('/api/admin/players/'+guestId,
+      {level:3,reason:'test'},owner.cookie,null);
+    assert.strictEqual(badEdit.status,403,'CSRF required');
+    badEdit=await aPatch('/api/admin/players/'+guestId,{level:3},owner.cookie,ownerCsrf);
+    assert.strictEqual(badEdit.status,400); assert.strictEqual(badEdit.body.error,'reason_required');
+    badEdit=await aPatch('/api/admin/players/'+guestId,
+      {level:11,reason:'test'},owner.cookie,ownerCsrf);
+    assert.strictEqual(badEdit.status,400,'level range validated');
+    badEdit=await aPatch('/api/admin/players/'+guestId,
+      {tokens:-5,reason:'test'},owner.cookie,ownerCsrf);
+    assert.strictEqual(badEdit.status,400,'negative tokens rejected');
+
+    // owner adds customer-service staff
+    const csCreate=await aPost('/api/admin/staff',
+      {username:'cs01',email:'cs@example.com',temporaryPassword:'cs-temp-pass-123',
+       role:'customer_service'},owner.cookie,ownerCsrf);
+    assert.strictEqual(csCreate.status,201,JSON.stringify(csCreate.body));
+    const csId=csCreate.body.staff.id;
+    const csLogin=await post('/api/admin/login',{username:'cs01',password:'cs-temp-pass-123'});
+    assert.strictEqual(csLogin.status,200);
+    assert.strictEqual(csLogin.body.staff.role,'customer_service');
+    st=await get('/api/admin/status',csLogin.cookie);
+    const csCsrf=st.body.csrfToken;
+    console.log('owner adds CS account ok');
+
+    // CS permissions: cannot manage staff, cannot create offer, cannot full audit
+    let forbid=await get('/api/admin/staff',csLogin.cookie);
+    assert.strictEqual(forbid.status,403,'CS cannot list staff');
+    forbid=await aPost('/api/admin/staff',
+      {username:'cs02',temporaryPassword:'cs-temp-pass-456',role:'customer_service'},
+      csLogin.cookie,csCsrf);
+    assert.strictEqual(forbid.status,403,'CS cannot create staff');
+    forbid=await aPost('/api/admin/offers',
+      {name:'CS offer',type:'token_grant',amount:100,target:'all'},
+      csLogin.cookie,csCsrf);
+    assert.strictEqual(forbid.status,403,'CS cannot create offer');
+    forbid=await get('/api/admin/audit',csLogin.cookie);
+    assert.strictEqual(forbid.status,403,'CS cannot view full audit');
+    console.log('CS role permission blocking ok');
+
+    // CS edits player level/tokens with reason + audit; quick grant
+    const before=store.getAccount(guestId);
+    const tokensBefore=before.tokens;
+    let edit=await aPatch('/api/admin/players/'+guestId,
+      {level:3,reason:'客戶服務補償測試'},csLogin.cookie,csCsrf);
+    assert.strictEqual(edit.status,200,JSON.stringify(edit.body));
+    assert.strictEqual(edit.body.player.level,3);
+    assert.ok(edit.body.player.xp>=1000);
+    let grant=await aPost(`/api/admin/players/${guestId}/grant`,
+      {tokens:250,energy:1,reason:'派獎測試'},csLogin.cookie,csCsrf);
+    assert.strictEqual(grant.status,200,JSON.stringify(grant.body));
+    assert.strictEqual(store.getAccount(guestId).tokens,tokensBefore+250);
+    let audit=await get('/api/admin/audit',owner.cookie);
+    assert.ok(audit.body.entries.some(e=>e.admin==='cs01'&&e.reason==='客戶服務補償測試'),
+      'player edit audit recorded');
+    assert.ok(audit.body.entries.some(e=>e.type==='grant'&&e.admin==='cs01'),
+      'grant audit recorded');
+    assert.ok(audit.body.entries.some(e=>e.type==='staff_create'),
+      'staff management audit recorded');
+    console.log('CS edit + grant tokens with audit ok');
+
+    // owner creates token offer, CS assigns to player, player claims once
+    const offerCreate=await aPost('/api/admin/offers',
+      {name:'測試送代幣',type:'token_grant',amount:500,target:'specific',
+       startsAt:Date.now()-1000,endsAt:Date.now()+3600*1000,maxRedemptions:10},
+      owner.cookie,ownerCsrf);
+    assert.strictEqual(offerCreate.status,201,JSON.stringify(offerCreate.body));
+    const offerId=offerCreate.body.offer.id;
+    let assign=await aPost(`/api/admin/offers/${offerId}/assign`,
+      {playerId:guestId,reason:'CS 派優惠測試'},csLogin.cookie,csCsrf);
+    assert.strictEqual(assign.status,200,JSON.stringify(assign.body));
+    const playerCookie=cb3.cookie;
+    let myOffers=await get('/api/offers',playerCookie);
+    assert.ok(myOffers.body.offers.some(o=>o.id===offerId&&o.assigned),
+      'player sees assigned offer');
+    const balBefore=store.getAccount(guestId).tokens;
+    let claim=await post(`/api/offers/${offerId}/claim`,{},playerCookie);
+    assert.strictEqual(claim.status,200,JSON.stringify(claim.body));
+    assert.strictEqual(store.getAccount(guestId).tokens,balBefore+500);
+    let claim2=await post(`/api/offers/${offerId}/claim`,{},playerCookie);
+    assert.strictEqual(claim2.status,400);
+    assert.strictEqual(claim2.body.error,'already_claimed','claim once only');
+    console.log('create offer + assign + claim once ok');
+
+    // expired offer rejected; discount coupon stored
+    const expired=await aPost('/api/admin/offers',
+      {name:'過期優惠',type:'energy_grant',amount:2,target:'all',
+       startsAt:Date.now()-7200*1000,endsAt:Date.now()-3600*1000},
+      owner.cookie,ownerCsrf);
+    assert.strictEqual(expired.status,201);
+    let expClaim=await post(`/api/offers/${expired.body.offer.id}/claim`,{},playerCookie);
+    assert.strictEqual(expClaim.status,400);
+    assert.strictEqual(expClaim.body.error,'offer_expired');
+    const coupon=await aPost('/api/admin/offers',
+      {name:'九折券',type:'discount_coupon',discountType:'percent',discountValue:10,
+       target:'all',endsAt:Date.now()+86400*1000},owner.cookie,ownerCsrf);
+    assert.strictEqual(coupon.status,201,JSON.stringify(coupon.body));
+    let couponClaim=await post(`/api/offers/${coupon.body.offer.id}/claim`,{},playerCookie);
+    assert.strictEqual(couponClaim.status,200,JSON.stringify(couponClaim.body));
+    assert.ok(couponClaim.body.offer.coupon.code.startsWith('CPN-'));
+    assert.strictEqual(couponClaim.body.offer.coupon.used,false);
+    console.log('expired offer rejected + discount coupon stored ok');
+
+    // disabled staff cannot login and existing session is cut
+    let disable=await aPatch('/api/admin/staff/'+csId,
+      {status:'disabled',reason:'測試停用'},owner.cookie,ownerCsrf);
+    assert.strictEqual(disable.status,200,JSON.stringify(disable.body));
+    let csAfter=await get('/api/admin/players',csLogin.cookie);
+    assert.strictEqual(csAfter.status,401,'disabled staff session cut');
+    let csRelogin=await post('/api/admin/login',{username:'cs01',password:'cs-temp-pass-123'});
+    assert.strictEqual(csRelogin.status,403,'disabled staff cannot login');
+    // admin (non-owner) cannot promote to owner: create admin then try
+    const adminCreate=await aPost('/api/admin/staff',
+      {username:'admin1',temporaryPassword:'admin-temp-pass-1',role:'admin'},
+      owner.cookie,ownerCsrf);
+    assert.strictEqual(adminCreate.status,201);
+    const adminLogin=await post('/api/admin/login',{username:'admin1',password:'admin-temp-pass-1'});
+    st=await get('/api/admin/status',adminLogin.cookie);
+    let promote=await aPost('/api/admin/staff',
+      {username:'owner2',temporaryPassword:'owner-temp-pass-2',role:'owner'},
+      adminLogin.cookie,st.body.csrfToken);
+    assert.strictEqual(promote.status,403,'admin cannot create owner');
+    console.log('disabled staff + owner-only promotion ok');
+
+    // persistence: staff + offers + audit survive reload
+    await store.flush();
+    const reloaded2=new PersistentStore({dataFile:TMP_DATA,databaseUrl:''});
+    await reloaded2.ready;
+    assert.ok([...reloaded2.staffAccounts.values()].some(s=>s.username==='owner1'));
+    assert.ok(reloaded2.offers.get(offerId));
+    assert.ok(reloaded2.adminAudit.length>0);
+    console.log('staff/offers/audit persistence ok');
+  }
 
   // ---- original room/game behaviour ----
   const host=await post('/api/rooms',{name:'Host',deviceId:'test-host',mode:'room',sizeKey:'short',specialMode:'random'});

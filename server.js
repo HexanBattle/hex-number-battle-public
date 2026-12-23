@@ -30,7 +30,9 @@ const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const IS_PROD = process.env.NODE_ENV === 'production';
 const SESSION_COOKIE = 'hex_session';
+const ADMIN_COOKIE = 'hex_admin_session';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const MAGIC_TTL_MS = 30 * 60 * 1000;
 
 // ---------------------------------------------------------------- constants
@@ -98,6 +100,8 @@ function normalizeAccount(a){
   a.energyUpdatedAt = a.energyUpdatedAt || Date.now();
   a.wins = a.wins || 0; a.losses = a.losses || 0; a.draws = a.draws || 0;
   a.ledger = a.ledger || []; a.history = a.history || [];
+  a.revealCredits = a.revealCredits || 0;
+  a.unlockedSpecials = a.unlockedSpecials || [];
   return a;
 }
 function isGuestOnly(a){
@@ -122,6 +126,7 @@ function publicAccount(a, full){
     xpIntoLevel: level>=MAX_LEVEL ? XP_PER_LEVEL : a.xp % XP_PER_LEVEL,
     xpForNextLevel: level>=MAX_LEVEL ? null : XP_PER_LEVEL,
     wins:a.wins, losses:a.losses, draws:a.draws,
+    revealCredits:a.revealCredits||0, unlockedSpecials:a.unlockedSpecials||[],
     createdAt:a.createdAt, lastLoginAt:a.lastLoginAt };
   if (full) out.history = a.history.slice(0,20);
   return out;
@@ -135,6 +140,11 @@ class PersistentStore {
     this.sessions = new Map();      // tokenHash -> {accountId, createdAt, expiresAt}
     this.magicTokens = new Map();   // tokenHash -> {email, bindAccountId, expiresAt}
     this.pendingMerges = new Map(); // id -> {fromAccountId, toAccountId, provider, expiresAt}
+    this.adminSessions = new Map(); // tokenHash -> {admin, createdAt, expiresAt}
+    this.adminAudit = [];           // newest first; admin customer-service changes
+    this.staffAccounts = new Map(); // id -> staff account (owner/admin/customer_service)
+    this.offers = new Map();        // id -> offer/promotion
+    this.offerClaims = [];          // assignments + claims + coupons
     this.dataFile = opts.dataFile !== undefined ? opts.dataFile
       : (process.env.DATA_FILE || path.join(__dirname, 'data.json'));
     this.databaseUrl = opts.databaseUrl !== undefined ? opts.databaseUrl
@@ -148,18 +158,26 @@ class PersistentStore {
     const entries = m => [...m.entries()].map(([k,v]) => ({ key:k, ...v }));
     return { accounts:[...this.accounts.values()],
       sessions:entries(this.sessions), magicTokens:entries(this.magicTokens),
-      pendingMerges:entries(this.pendingMerges) };
+      pendingMerges:entries(this.pendingMerges),
+      adminSessions:entries(this.adminSessions), adminAudit:this.adminAudit,
+      staffAccounts:[...this.staffAccounts.values()],
+      offers:[...this.offers.values()], offerClaims:this.offerClaims };
   }
   loadData(d){
     if (!d) return;
     for (const a of d.accounts || []) this.accounts.set(a.id, normalizeAccount(a));
     const load = (map, rows) => { for (const r of rows || []){ const {key,...v}=r; map.set(key,v); } };
     load(this.sessions, d.sessions); load(this.magicTokens, d.magicTokens);
-    load(this.pendingMerges, d.pendingMerges);
+    load(this.pendingMerges, d.pendingMerges); load(this.adminSessions, d.adminSessions);
+    this.adminAudit = Array.isArray(d.adminAudit) ? d.adminAudit : [];
+    for (const st of d.staffAccounts || []) this.staffAccounts.set(st.id, st);
+    for (const o of d.offers || []) this.offers.set(o.id, o);
+    this.offerClaims = Array.isArray(d.offerClaims) ? d.offerClaims : [];
     const now = Date.now();
     for (const [k,s] of this.sessions) if (s.expiresAt < now) this.sessions.delete(k);
     for (const [k,s] of this.magicTokens) if (s.expiresAt < now) this.magicTokens.delete(k);
     for (const [k,s] of this.pendingMerges) if (s.expiresAt < now) this.pendingMerges.delete(k);
+    for (const [k,s] of this.adminSessions) if (s.expiresAt < now) this.adminSessions.delete(k);
   }
   async _init(){
     if (this.mode === 'postgres'){
@@ -345,6 +363,384 @@ function sessionAccount(req){
   if (!s || s.expiresAt < Date.now()) return null;
   return store.getAccount(s.accountId) || null;
 }
+// ---------------------------------------------------------------- admin / staff accounts
+// Proper staff account system. Roles: owner > admin > customer_service.
+// Bootstrap: if no staff account exists yet and ADMIN_PASSWORD is set, the
+// first owner is created from ADMIN_USERNAME (default "admin") +
+// ADMIN_PASSWORD. After that, env password no longer logs anyone in —
+// staff log in with their own username/password (scrypt-hashed, salted).
+// ADMIN_EMAILS remains an allowlist fallback: a player already logged in
+// with a verified email on that list can enter as owner (first time it
+// creates a linked owner staff record). No default password exists.
+const STAFF_ROLES = ['owner','admin','customer_service'];
+function adminEmails(){
+  return String(process.env.ADMIN_EMAILS || '').split(',')
+    .map(s => s.trim().toLowerCase()).filter(Boolean);
+}
+function hashPassword(pw){
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(String(pw), salt, 64).toString('hex');
+  return `scrypt:${salt}:${hash}`;
+}
+function verifyPassword(pw, stored){
+  if (!stored || typeof pw !== 'string') return false;
+  const parts = String(stored).split(':');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const hash = crypto.scryptSync(pw, parts[1], 64);
+  const expect = Buffer.from(parts[2], 'hex');
+  return hash.length === expect.length && crypto.timingSafeEqual(hash, expect);
+}
+function findStaffByUsername(username){
+  const u = String(username || '').trim().toLowerCase();
+  for (const st of store.staffAccounts.values())
+    if (st.username === u) return st;
+  return null;
+}
+function createStaffAccount({ username, email, password, role, createdBy, mustChangePassword }){
+  const st = { id:uid(), username:String(username).trim().toLowerCase(),
+    email: email ? String(email).trim().toLowerCase() : null,
+    passwordHash: password ? hashPassword(password) : null,
+    role, status:'active', createdBy:createdBy || 'bootstrap',
+    createdAt:Date.now(), lastLoginAt:null,
+    mustChangePassword: !!mustChangePassword };
+  store.staffAccounts.set(st.id, st);
+  store.save();
+  return st;
+}
+function ensureBootstrapStaff(){
+  if (store.staffAccounts.size > 0) return null;
+  if (!process.env.ADMIN_PASSWORD) return null;
+  const username = String(process.env.ADMIN_USERNAME || 'admin').trim().toLowerCase() || 'admin';
+  return createStaffAccount({ username, email:adminEmails()[0] || null,
+    password:process.env.ADMIN_PASSWORD, role:'owner',
+    createdBy:'bootstrap', mustChangePassword:true });
+}
+function adminConfig(){
+  ensureBootstrapStaff();
+  const staffEnabled = store.staffAccounts.size > 0;
+  const allowlistEnabled = adminEmails().length > 0;
+  return { enabled:staffEnabled || allowlistEnabled,
+    passwordEnabled:staffEnabled, allowlistEnabled,
+    bootstrapUsername: staffEnabled ? null
+      : String(process.env.ADMIN_USERNAME || 'admin') };
+}
+function publicStaff(st){
+  return { id:st.id, username:st.username, email:st.email, role:st.role,
+    status:st.status, createdBy:st.createdBy, createdAt:st.createdAt,
+    lastLoginAt:st.lastLoginAt, mustChangePassword:!!st.mustChangePassword };
+}
+function recordAudit(entry){
+  const e = { id:uid(), at:Date.now(), ...entry };
+  store.adminAudit.unshift(e);
+  store.adminAudit = store.adminAudit.slice(0,5000);
+  store.save();
+  return e;
+}
+const adminLoginRate = new Map(); // ip -> [failed timestamps]
+function adminRateKey(req){
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || req.socket.remoteAddress || 'unknown';
+}
+function adminLoginRateOk(req){
+  const now = Date.now();
+  const arr = (adminLoginRate.get(adminRateKey(req)) || [])
+    .filter(t => now - t < 15*60*1000);
+  adminLoginRate.set(adminRateKey(req), arr);
+  return arr.length < 5;
+}
+function adminLoginFailed(req){
+  const arr = adminLoginRate.get(adminRateKey(req)) || [];
+  arr.push(Date.now()); adminLoginRate.set(adminRateKey(req), arr);
+}
+function createAdminSession(res, req, staff){
+  const token = randomToken();
+  store.adminSessions.set(hashToken(token),
+    { staffId:staff.id, admin:staff.username, role:staff.role,
+      createdAt:Date.now(), expiresAt:Date.now() + ADMIN_SESSION_TTL_MS });
+  staff.lastLoginAt = Date.now();
+  store.save();
+  const secure = IS_PROD || (req.headers['x-forwarded-proto'] || '').includes('https');
+  res.setHeader('Set-Cookie',
+    `${ADMIN_COOKIE}=${encodeURIComponent(signSessionToken(token))}; Path=/; HttpOnly; ` +
+    `SameSite=Strict; Max-Age=${Math.floor(ADMIN_SESSION_TTL_MS/1000)}${secure ? '; Secure' : ''}`);
+  return token;
+}
+function adminSession(req){
+  const raw = parseCookies(req)[ADMIN_COOKIE];
+  if (!raw) return null;
+  const [token, sig] = raw.split('.');
+  if (!token || !sig) return null;
+  const expect = crypto.createHmac('sha256', sessionSecret()).update(token).digest('base64url');
+  if (sig.length !== expect.length ||
+      !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expect))) return null;
+  const s = store.adminSessions.get(hashToken(token));
+  if (!s || s.expiresAt < Date.now()) return null;
+  const staff = store.staffAccounts.get(s.staffId);
+  if (!staff || staff.status !== 'active') return null; // disabled = locked out now
+  return { ...s, token, staff, admin:staff.username, role:staff.role };
+}
+function canManageStaff(admin){ return admin && ['owner','admin'].includes(admin.role); }
+function canManageTargetStaff(admin, target){
+  if (!canManageStaff(admin)) return false;
+  if (target && target.role === 'owner' && admin.role !== 'owner') return false;
+  return true;
+}
+function adminCsrfToken(admin){
+  // Derived from the httpOnly admin token: the UI can fetch it from the
+  // status endpoint, a cross-site attacker cannot read it.
+  return crypto.createHmac('sha256', sessionSecret())
+    .update('admin-csrf:' + admin.token).digest('base64url');
+}
+function adminCsrfOk(req, admin){
+  const given = String(req.headers['x-csrf-token'] || '');
+  const expect = adminCsrfToken(admin);
+  return given.length === expect.length &&
+    crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expect));
+}
+// Player view for customer service: never expose provider subs, device ids,
+// session/magic tokens or any secret — only bound status + provider email.
+function adminPlayerSummary(a){
+  refreshEnergy(a);
+  return { id:a.id, name:a.name, email:a.email, guestOnly:isGuestOnly(a),
+    providers:Object.entries(a.providers).map(([provider,v]) =>
+      ({ provider, email:(v && v.email) || null,
+         linkedAt:(v && v.linkedAt) || null })),
+    level:levelFromXp(a.xp), xp:a.xp, tokens:a.tokens,
+    energy:a.energy, energyCap:ENERGY_CAP,
+    wins:a.wins, losses:a.losses, draws:a.draws,
+    matchCount:(a.history || []).length,
+    revealCredits:a.revealCredits||0, unlockedSpecials:a.unlockedSpecials||[],
+    createdAt:a.createdAt, lastLoginAt:a.lastLoginAt };
+}
+function adminPlayerDetail(a){
+  return { ...adminPlayerSummary(a),
+    history:(a.history || []).slice(0,50),
+    ledger:(a.ledger || []).slice(-50).reverse(),
+    audit:store.adminAudit.filter(e => e.playerId === a.id).slice(0,50) };
+}
+
+const ADMIN_EDITABLE = ['name','level','xp','tokens','energy','wins','losses','draws'];
+function adminEditPlayer(acct, body, adminLabel){
+  const reason = String(body.reason || '').trim();
+  if (!reason) return { status:400, error:'reason_required',
+    message:'每次更改都要填原因（客戶服務紀錄）。' };
+  if (reason.length > 500) return { status:400, error:'reason_too_long' };
+  for (const k of Object.keys(body)){
+    if (k !== 'reason' && !ADMIN_EDITABLE.includes(k))
+      return { status:400, error:'field_not_editable', field:k,
+        message:'呢個欄位唔可以喺後台改（登入身份唔可以直接改）。' };
+  }
+  const intField = (k, min, max) => {
+    if (body[k] === undefined) return null;
+    const v = body[k];
+    if (!Number.isInteger(v) || v < min || v > max)
+      return { status:400, error:'bad_value', field:k,
+        message:`${k} 要係 ${min}–${max} 之間嘅整數。` };
+    return v;
+  };
+  const next = {};
+  if (body.name !== undefined){
+    const name = String(body.name).trim();
+    if (!name || name.length > 24)
+      return { status:400, error:'bad_value', field:'name',
+        message:'顯示名要 1–24 個字。' };
+    next.name = name;
+  }
+  for (const [k,min,max] of [['level',1,MAX_LEVEL],['xp',0,10000000],
+      ['tokens',0,10000000],['energy',0,ENERGY_CAP],
+      ['wins',0,1000000],['losses',0,1000000],['draws',0,1000000]]){
+    const v = intField(k, min, max);
+    if (v && typeof v === 'object') return v;
+    if (v !== null) next[k] = v;
+  }
+  // Level is derived from XP. Setting level alone moves XP to that level
+  // keeping progress inside the level; setting both must agree.
+  if (next.level !== undefined && next.xp === undefined)
+    next.xp = (next.level - 1) * XP_PER_LEVEL + (acct.xp % XP_PER_LEVEL);
+  if (next.level !== undefined && next.xp !== undefined &&
+      levelFromXp(next.xp) !== next.level)
+    return { status:400, error:'level_xp_mismatch',
+      message:'等級同經驗唔夾：等級由經驗計算，500 XP 一級，最高 Lv.10。' };
+  refreshEnergy(acct);
+  const before = { name:acct.name, level:levelFromXp(acct.xp), xp:acct.xp,
+    tokens:acct.tokens, energy:acct.energy,
+    wins:acct.wins, losses:acct.losses, draws:acct.draws };
+  const changes = [];
+  for (const k of ADMIN_EDITABLE){
+    if (next[k] === undefined) continue;
+    const newVal = k === 'level' ? levelFromXp(next.xp) : next[k];
+    if (before[k] !== newVal) changes.push({ field:k, old:before[k], new:newVal });
+  }
+  if (!changes.length) return { status:400, error:'no_changes',
+    message:'冇任何參數有改變。' };
+  if (next.name !== undefined) acct.name = next.name;
+  if (next.xp !== undefined) acct.xp = next.xp;
+  if (next.tokens !== undefined){
+    const delta = next.tokens - acct.tokens;
+    acct.tokens = next.tokens;
+    acct.ledger.push({ at:Date.now(), type:'admin_adjust', tokens:delta,
+      balance:acct.tokens, reason, admin:adminLabel });
+  }
+  if (next.energy !== undefined){
+    acct.energy = next.energy;
+    acct.energyUpdatedAt = Date.now(); // regen counts from the adjustment
+  }
+  for (const k of ['wins','losses','draws'])
+    if (next[k] !== undefined) acct[k] = next[k];
+  const entry = { id:uid(), at:Date.now(), type:'player_edit', admin:adminLabel,
+    playerId:acct.id, playerName:acct.name, reason, changes };
+  store.adminAudit.unshift(entry);
+  store.adminAudit = store.adminAudit.slice(0,5000);
+  store.save();
+  return { entry, player:adminPlayerDetail(acct) };
+}
+
+// ---------------------------------------------------------------- offers / promotions
+const OFFER_TYPES = ['token_grant','energy_grant','discount_coupon','free_reveal','special_unlock'];
+function publicOffer(o, acct){
+  const claim = acct ? store.offerClaims.find(c=>c.offerId===o.id && c.playerId===acct.id) : null;
+  return { id:o.id, name:o.name, type:o.type, amount:o.amount||0,
+    discountType:o.discountType||null, discountValue:o.discountValue||0,
+    specialId:o.specialId||null, startsAt:o.startsAt, endsAt:o.endsAt,
+    target:o.target, maxRedemptions:o.maxRedemptions,
+    redemptionCount:o.redemptionCount||0, status:o.status,
+    hasPromoCode:!!o.promoCode, createdBy:o.createdBy, createdAt:o.createdAt,
+    assigned:!!(claim && claim.status==='assigned'),
+    claimed:!!(claim && claim.status==='claimed'),
+    coupon: claim && claim.coupon ? claim.coupon : null };
+}
+function offerEligibility(o, acct, code){
+  const now=Date.now();
+  if (!o || o.status!=='active') return 'offer_not_active';
+  if (o.startsAt && now < o.startsAt) return 'offer_not_started';
+  if (o.endsAt && now > o.endsAt) return 'offer_expired';
+  const claim=store.offerClaims.find(c=>c.offerId===o.id && c.playerId===acct.id);
+  if (claim && claim.status==='claimed') return 'already_claimed';
+  if (o.maxRedemptions && (o.redemptionCount||0) >= o.maxRedemptions && !claim)
+    return 'offer_fully_redeemed';
+  const assigned = claim && claim.status==='assigned';
+  if (o.target==='specific' && !assigned && o.targetPlayerId!==acct.id)
+    return 'offer_not_for_you';
+  if (o.target==='new' && !assigned){
+    const ageDays=(now-(acct.createdAt||now))/(24*3600*1000);
+    const games=(acct.wins||0)+(acct.losses||0)+(acct.draws||0);
+    if (ageDays>7 || games>=5) return 'offer_new_players_only';
+  }
+  if (o.promoCode && !assigned &&
+      String(code||'').trim().toUpperCase() !== String(o.promoCode).toUpperCase())
+    return 'bad_promo_code';
+  return null;
+}
+function claimOffer(o, acct, code){
+  const err=offerEligibility(o,acct,code);
+  if (err) return { error:err };
+  refreshEnergy(acct);
+  let claim=store.offerClaims.find(c=>c.offerId===o.id && c.playerId===acct.id);
+  if (!claim){ claim={ id:uid(), offerId:o.id, playerId:acct.id,
+    assignedBy:null, assignedAt:null, status:'assigned' };
+    store.offerClaims.push(claim); }
+  const amount=o.amount||0;
+  if (o.type==='token_grant'){
+    acct.tokens+=amount;
+    acct.ledger.push({at:Date.now(),type:'offer_claim',tokens:amount,
+      balance:acct.tokens,offerId:o.id,offerName:o.name});
+  } else if (o.type==='energy_grant'){
+    acct.energy=Math.min(ENERGY_CAP, acct.energy+amount);
+    acct.energyUpdatedAt=Date.now();
+  } else if (o.type==='free_reveal'){
+    acct.revealCredits=(acct.revealCredits||0)+Math.max(1,amount);
+  } else if (o.type==='special_unlock'){
+    acct.unlockedSpecials=acct.unlockedSpecials||[];
+    if (o.specialId && !acct.unlockedSpecials.includes(o.specialId))
+      acct.unlockedSpecials.push(o.specialId);
+  } else if (o.type==='discount_coupon'){
+    claim.coupon={ code:'CPN-'+crypto.randomBytes(4).toString('hex').toUpperCase(),
+      discountType:o.discountType||'percent', discountValue:o.discountValue||0,
+      expiresAt:o.endsAt||null, used:false, usedAt:null };
+  }
+  claim.status='claimed'; claim.claimedAt=Date.now();
+  o.redemptionCount=(o.redemptionCount||0)+1;
+  recordAudit({ type:'offer_claim', admin:'player:'+acct.id, playerId:acct.id,
+    playerName:acct.name, offerId:o.id, reason:'玩家領取優惠：'+o.name,
+    changes:[{field:o.type,old:null,new:amount||o.discountValue||o.specialId||1}] });
+  store.save();
+  return { claim, offer:publicOffer(o,acct) };
+}
+function validateOfferBody(b, existing){
+  const o={ ...(existing||{}) };
+  if (b.name!==undefined) o.name=String(b.name).trim().slice(0,60);
+  if (!o.name) return {error:'bad_offer_name',message:'優惠要有名。'};
+  if (b.type!==undefined) o.type=b.type;
+  if (!OFFER_TYPES.includes(o.type)) return {error:'bad_offer_type',message:'優惠類型唔啱。'};
+  const intIn=(k,min,max)=>{ if(b[k]===undefined) return true;
+    if(!Number.isInteger(b[k])||b[k]<min||b[k]>max) return false; o[k]=b[k]; return true; };
+  if(!intIn('amount',0,1000000)) return {error:'bad_value',field:'amount'};
+  if(!intIn('discountValue',0,1000000)) return {error:'bad_value',field:'discountValue'};
+  if(!intIn('maxRedemptions',0,1000000)) return {error:'bad_value',field:'maxRedemptions'};
+  if (b.discountType!==undefined){
+    if(!['percent','fixed'].includes(b.discountType)) return {error:'bad_discount_type'};
+    o.discountType=b.discountType;
+  }
+  if (o.type==='discount_coupon'){
+    o.discountType=o.discountType||'percent';
+    if(!o.discountValue) return {error:'bad_value',field:'discountValue',message:'折扣券要有折扣值。'};
+    if(o.discountType==='percent' && o.discountValue>100)
+      return {error:'bad_value',field:'discountValue',message:'百分比折扣唔可以過 100。'};
+  }
+  if (['token_grant','energy_grant','free_reveal'].includes(o.type) && !o.amount)
+    return {error:'bad_value',field:'amount',message:'呢種優惠要有數量。'};
+  if (b.specialId!==undefined) o.specialId=b.specialId||null;
+  if (o.type==='special_unlock' &&
+      !SPECIAL_POOL.some(s=>s.id===o.specialId))
+    return {error:'bad_special',message:'要揀一張特別牌解鎖。'};
+  for (const k of ['startsAt','endsAt']){
+    if (b[k]!==undefined) o[k]=b[k]?Number(b[k]):null;
+    if (o[k] && !Number.isFinite(o[k])) return {error:'bad_value',field:k};
+  }
+  if (o.startsAt && o.endsAt && o.endsAt<=o.startsAt)
+    return {error:'bad_offer_time',message:'結束時間要遲過開始時間。'};
+  if (b.target!==undefined) o.target=b.target;
+  o.target=o.target||'all';
+  if(!['all','new','specific'].includes(o.target)) return {error:'bad_offer_target'};
+  if (b.targetPlayerId!==undefined) o.targetPlayerId=b.targetPlayerId||null;
+  if (o.target==='specific' && o.targetPlayerId && !store.getAccount(o.targetPlayerId))
+    return {error:'player_not_found'};
+  if (b.promoCode!==undefined)
+    o.promoCode=b.promoCode?String(b.promoCode).trim().toUpperCase().slice(0,32):null;
+  if (b.status!==undefined){
+    if(!['active','disabled'].includes(b.status)) return {error:'bad_offer_status'};
+    o.status=b.status;
+  }
+  o.amount=o.amount||0; o.discountValue=o.discountValue||0;
+  o.maxRedemptions=o.maxRedemptions||0; o.status=o.status||'active';
+  o.startsAt=o.startsAt||null; o.endsAt=o.endsAt||null;
+  o.targetPlayerId=o.targetPlayerId||null; o.promoCode=o.promoCode||null;
+  o.specialId=o.specialId||null; o.discountType=o.discountType||null;
+  return { offer:o };
+}
+function grantToPlayer(acct, body, adminLabel){
+  const reason=String(body.reason||'').trim();
+  if(!reason) return {status:400,error:'reason_required',message:'派獎要填原因。'};
+  const tokens=body.tokens===undefined?0:body.tokens;
+  const energy=body.energy===undefined?0:body.energy;
+  if(!Number.isInteger(tokens)||tokens<0||tokens>1000000 ||
+     !Number.isInteger(energy)||energy<0||energy>ENERGY_CAP)
+    return {status:400,error:'bad_value',message:'代幣／體力數量唔啱。'};
+  if(!tokens && !energy) return {status:400,error:'no_changes',message:'要派代幣或者體力。'};
+  refreshEnergy(acct);
+  const changes=[];
+  if(tokens){ changes.push({field:'tokens',old:acct.tokens,new:acct.tokens+tokens});
+    acct.tokens+=tokens;
+    acct.ledger.push({at:Date.now(),type:'admin_grant',tokens,balance:acct.tokens,reason,admin:adminLabel}); }
+  if(energy){ const nv=Math.min(ENERGY_CAP,acct.energy+energy);
+    changes.push({field:'energy',old:acct.energy,new:nv});
+    acct.energy=nv; acct.energyUpdatedAt=Date.now(); }
+  const entry=recordAudit({type:'grant',admin:adminLabel,playerId:acct.id,
+    playerName:acct.name,reason,changes});
+  store.save();
+  return {entry,player:adminPlayerDetail(acct)};
+}
+
 // OAuth state (CSRF) + Apple nonce: short-lived, in-memory only.
 const oauthStates = new Map();
 function newOAuthState(provider, bindAccountId){
@@ -498,9 +894,10 @@ function genBoard(size, rng){
   }
   return [...cells.values()].map(c=>({ ...c, owner:null, value:null, locked:false, special:null, specialOwner:null }));
 }
-function buildDecks(size, specialMode, level, rng){
+function buildDecks(size, specialMode, level, rng, unlockedSpecials){
   const perPlayer = size/2;
-  const pool = SPECIAL_POOL.filter(s=>s.unlock<=level).map(s=>s.id);
+  const pool = SPECIAL_POOL.filter(s=>s.unlock<=level ||
+    (unlockedSpecials||[]).includes(s.id)).map(s=>s.id);
   let specialCount = 0;
   if (specialMode==='all') specialCount = Math.min(pool.length, Math.max(0, perPlayer-4));
   else if (specialMode==='random'){
@@ -518,10 +915,10 @@ function buildDecks(size, specialMode, level, rng){
   const mk = color => template.map((c,i)=>({ id:color+'-'+i, ...c }));
   return { blue: mk('blue'), red: mk('red') };
 }
-function newGame({ sizeKey='short', specialMode='random', level=1, firstPlayer='blue' }){
+function newGame({ sizeKey='short', specialMode='random', level=1, firstPlayer='blue', unlockedSpecials }){
   const size = BOARD_SIZES[sizeKey] || 20;
   const rng = mulberry(crypto.randomInt(2**31));
-  const decks = buildDecks(size, specialMode, level, rng);
+  const decks = buildDecks(size, specialMode, level, rng, unlockedSpecials);
   const game = {
     size, sizeKey, specialMode, level, firstPlayer, turn:firstPlayer,
     cells: genBoard(size, rng),
@@ -728,6 +1125,336 @@ const server = http.createServer(async (req,res)=>{
     if (p==='/api/auth/me')
       return send(res,200,{ user: me ? publicAccount(me,true) : null,
         providers:providerConfig() });
+
+    // ---- admin / staff / customer-service backend ----
+    if (p==='/admin' && req.method==='GET'){
+      return send(res,200,fs.readFileSync(path.join(PUBLIC_DIR,'admin.html')),'text/html');
+    }
+    // ---- player offers (lobby/profile) ----
+    if (p==='/api/offers' && req.method==='GET'){
+      if (!me) return send(res,401,{error:'login_required'});
+      const offers=[...store.offers.values()]
+        .filter(o=>o.status==='active')
+        .filter(o=>!offerEligibility(o,me,'__probe__') ||
+          ['bad_promo_code'].includes(offerEligibility(o,me,'__probe__')) ||
+          store.offerClaims.some(c=>c.offerId===o.id&&c.playerId===me.id&&c.status==='claimed'))
+        .map(o=>publicOffer(o,me));
+      const coupons=store.offerClaims
+        .filter(c=>c.playerId===me.id && c.coupon)
+        .map(c=>({offerId:c.offerId,...c.coupon}));
+      return send(res,200,{offers,coupons,
+        revealCredits:me.revealCredits||0,unlockedSpecials:me.unlockedSpecials||[]});
+    }
+    const om=p.match(/^\/api\/offers\/([A-Za-z0-9_-]+)\/claim$/);
+    if (om && req.method==='POST'){
+      if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
+      if (!me) return send(res,401,{error:'login_required'});
+      const o=store.offers.get(om[1]);
+      if (!o) return send(res,404,{error:'offer_not_found'});
+      const b=await readBody(req);
+      const r=claimOffer(o,me,b.code);
+      if (r.error) return send(res,400,{error:r.error,
+        message:{offer_expired:'優惠已經過期。',already_claimed:'呢個優惠你已經領取咗。',
+          bad_promo_code:'優惠碼唔啱。',offer_not_for_you:'呢個優惠唔係俾你嘅。',
+          offer_new_players_only:'呢個優惠只限新玩家。',
+          offer_fully_redeemed:'優惠名額已經滿咗。',
+          offer_not_started:'優惠未開始。',offer_not_active:'優惠未開放或者已停用。'}[r.error]||r.error});
+      return send(res,200,{ok:true,offer:r.offer,user:publicAccount(me,true)});
+    }
+    if (p.startsWith('/api/admin/')){
+      const cfg = adminConfig(); // also bootstraps first owner from env
+      const admin = adminSession(req);
+      const canUseAllowlist = !!(me && me.email &&
+        adminEmails().includes(String(me.email).toLowerCase()));
+      if (p==='/api/admin/status'){
+        return send(res,200,{ ...cfg, authenticated:!!admin,
+          admin: admin ? admin.admin : null,
+          staff: admin ? publicStaff(admin.staff) : null,
+          role: admin ? admin.role : null,
+          csrfToken: admin ? adminCsrfToken(admin) : null,
+          canUseAllowlist,
+          message: cfg.enabled ? null
+            : '後台未啟用：要先喺 Render Environment 設定 ADMIN_USERNAME 同 ADMIN_PASSWORD，建立第一個 owner 帳戶。' });
+      }
+      if (!cfg.enabled)
+        return send(res,503,{ error:'admin_disabled',
+          message:'後台未啟用：要先喺 Render Environment 設定 ADMIN_USERNAME 同 ADMIN_PASSWORD。' });
+      if (p==='/api/admin/login' && req.method==='POST'){
+        if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
+        const b=await readBody(req);
+        if (b.via==='allowlist'){
+          if (!canUseAllowlist)
+            return send(res,403,{ error:'not_allowlisted',
+              message:'你而家登入嘅電郵唔喺 ADMIN_EMAILS 白名單入面。' });
+          const email=String(me.email).toLowerCase();
+          let staff=[...store.staffAccounts.values()].find(s=>s.email===email);
+          if (!staff) staff=createStaffAccount({username:email,email,
+            password:null,role:'owner',createdBy:'allowlist'});
+          if (staff.status!=='active')
+            return send(res,403,{error:'staff_disabled',message:'呢個員工帳戶已停用。'});
+          createAdminSession(res, req, staff);
+          return send(res,200,{ ok:true, staff:publicStaff(staff) });
+        }
+        if (!adminLoginRateOk(req))
+          return send(res,429,{ error:'too_many_attempts',
+            message:'登入失敗太多次，請等 15 分鐘再試。' });
+        const username=String(b.username||process.env.ADMIN_USERNAME||'admin')
+          .trim().toLowerCase();
+        const staff=findStaffByUsername(username);
+        if (!staff || !verifyPassword(b.password, staff.passwordHash)){
+          adminLoginFailed(req);
+          return send(res,401,{ error:'bad_staff_login',
+            message:'員工用戶名或者密碼唔啱。' });
+        }
+        if (staff.status!=='active')
+          return send(res,403,{error:'staff_disabled',message:'呢個員工帳戶已停用，請聯絡 owner。'});
+        adminLoginRate.delete(adminRateKey(req));
+        createAdminSession(res, req, staff);
+        return send(res,200,{ ok:true, staff:publicStaff(staff) });
+      }
+      if (!admin) return send(res,401,{ error:'admin_login_required',
+        message:'請先登入員工後台。' });
+      const csrfGuard=()=>sameOriginOk(req) && adminCsrfOk(req,admin);
+      if (p==='/api/admin/logout' && req.method==='POST'){
+        if (!csrfGuard()) return send(res,403,{error:'bad_csrf'});
+        store.adminSessions.delete(hashToken(admin.token)); store.save();
+        res.setHeader('Set-Cookie',
+          `${ADMIN_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`);
+        return send(res,200,{ ok:true });
+      }
+      if (p==='/api/admin/change-password' && req.method==='POST'){
+        if (!csrfGuard()) return send(res,403,{error:'bad_csrf'});
+        const b=await readBody(req);
+        if (admin.staff.passwordHash &&
+            !verifyPassword(b.currentPassword,admin.staff.passwordHash))
+          return send(res,401,{error:'bad_current_password',message:'而家嘅密碼唔啱。'});
+        if (!b.newPassword || String(b.newPassword).length<10)
+          return send(res,400,{error:'weak_password',message:'新密碼至少 10 個字。'});
+        admin.staff.passwordHash=hashPassword(b.newPassword);
+        admin.staff.mustChangePassword=false;
+        recordAudit({type:'staff_password_change',admin:admin.admin,
+          staffId:admin.staff.id,reason:'員工自己改密碼',changes:[]});
+        store.save();
+        return send(res,200,{ok:true,staff:publicStaff(admin.staff)});
+      }
+      // ---- staff management (owner/admin only) ----
+      if (p==='/api/admin/staff' && req.method==='GET'){
+        if (!canManageStaff(admin)) return send(res,403,{error:'forbidden',
+          message:'客戶服務帳戶唔可以管理員工。'});
+        return send(res,200,{staff:[...store.staffAccounts.values()]
+          .sort((a,b)=>a.createdAt-b.createdAt).map(publicStaff)});
+      }
+      if (p==='/api/admin/staff' && req.method==='POST'){
+        if (!canManageStaff(admin)) return send(res,403,{error:'forbidden',
+          message:'客戶服務帳戶唔可以新增員工。'});
+        if (!csrfGuard()) return send(res,403,{error:'bad_csrf'});
+        const b=await readBody(req);
+        const username=String(b.username||'').trim().toLowerCase();
+        const role=b.role||'customer_service';
+        if (!/^[a-z0-9_@.\-]{3,64}$/.test(username))
+          return send(res,400,{error:'bad_username',message:'用戶名要 3–64 個英文字母／數字。'});
+        if (!STAFF_ROLES.includes(role))
+          return send(res,400,{error:'bad_role'});
+        if (role==='owner' && admin.role!=='owner')
+          return send(res,403,{error:'forbidden',message:'只有 owner 可以新增 owner。'});
+        if (findStaffByUsername(username))
+          return send(res,409,{error:'username_taken',message:'呢個用戶名已經有人用。'});
+        if (!b.temporaryPassword || String(b.temporaryPassword).length<10)
+          return send(res,400,{error:'weak_password',message:'臨時密碼至少 10 個字。'});
+        const staff=createStaffAccount({username,email:b.email||null,
+          password:b.temporaryPassword,role,createdBy:admin.admin,
+          mustChangePassword:true});
+        recordAudit({type:'staff_create',admin:admin.admin,staffId:staff.id,
+          reason:String(b.reason||'新增員工帳戶').slice(0,500),
+          changes:[{field:'role',old:null,new:role},
+                   {field:'username',old:null,new:username}]});
+        return send(res,201,{ok:true,staff:publicStaff(staff)});
+      }
+      const sm=p.match(/^\/api\/admin\/staff\/([A-Za-z0-9_-]+)(\/reset-password)?$/);
+      if (sm && (req.method==='PATCH' || req.method==='POST')){
+        if (!canManageStaff(admin)) return send(res,403,{error:'forbidden',
+          message:'客戶服務帳戶唔可以管理員工。'});
+        if (!csrfGuard()) return send(res,403,{error:'bad_csrf'});
+        const target=store.staffAccounts.get(sm[1]);
+        if (!target) return send(res,404,{error:'staff_not_found'});
+        if (!canManageTargetStaff(admin,target))
+          return send(res,403,{error:'forbidden',message:'只有 owner 可以管理 owner 帳戶。'});
+        const b=await readBody(req);
+        if (sm[2]==='/reset-password'){
+          if (!b.temporaryPassword || String(b.temporaryPassword).length<10)
+            return send(res,400,{error:'weak_password',message:'臨時密碼至少 10 個字。'});
+          target.passwordHash=hashPassword(b.temporaryPassword);
+          target.mustChangePassword=true;
+          for (const [k,s] of store.adminSessions)
+            if (s.staffId===target.id) store.adminSessions.delete(k);
+          recordAudit({type:'staff_password_reset',admin:admin.admin,
+            staffId:target.id,reason:String(b.reason||'重設員工密碼').slice(0,500),
+            changes:[{field:'password',old:'***',new:'***'}]});
+          store.save();
+          return send(res,200,{ok:true,staff:publicStaff(target)});
+        }
+        const changes=[];
+        if (b.role!==undefined){
+          if (!STAFF_ROLES.includes(b.role)) return send(res,400,{error:'bad_role'});
+          if (b.role==='owner' && admin.role!=='owner')
+            return send(res,403,{error:'forbidden',message:'只有 owner 可以升人做 owner。'});
+          if (target.role!==b.role) changes.push({field:'role',old:target.role,new:b.role});
+        }
+        if (b.status!==undefined){
+          if (!['active','disabled'].includes(b.status))
+            return send(res,400,{error:'bad_status'});
+          if (target.status!==b.status)
+            changes.push({field:'status',old:target.status,new:b.status});
+        }
+        if (b.email!==undefined){
+          const email=b.email?String(b.email).trim().toLowerCase():null;
+          if (target.email!==email) changes.push({field:'email',old:target.email,new:email});
+          target.email=email;
+        }
+        const losingOwner=(target.role==='owner' &&
+          ((b.role && b.role!=='owner') || b.status==='disabled'));
+        if (losingOwner){
+          const activeOwners=[...store.staffAccounts.values()]
+            .filter(s=>s.role==='owner'&&s.status==='active').length;
+          if (activeOwners<=1)
+            return send(res,400,{error:'last_owner',
+              message:'唔可以停用或者降級最後一個 owner。'});
+        }
+        if (target.id===admin.staff.id && b.status==='disabled')
+          return send(res,400,{error:'cannot_disable_self',message:'唔可以停用自己。'});
+        if (!changes.length) return send(res,400,{error:'no_changes'});
+        if (b.role!==undefined) target.role=b.role;
+        if (b.status!==undefined) target.status=b.status;
+        if (target.status!=='active')
+          for (const [k,s] of store.adminSessions)
+            if (s.staffId===target.id) store.adminSessions.delete(k);
+        recordAudit({type:'staff_update',admin:admin.admin,staffId:target.id,
+          reason:String(b.reason||'更改員工帳戶').slice(0,500),changes});
+        store.save();
+        return send(res,200,{ok:true,staff:publicStaff(target)});
+      }
+      // ---- players ----
+      if (p==='/api/admin/players' && req.method==='GET'){
+        const q=String(url.searchParams.get('q')||'').trim().toLowerCase();
+        const provider=String(url.searchParams.get('provider')||'').trim().toLowerCase();
+        const page=Math.max(1,parseInt(url.searchParams.get('page'))||1);
+        const pageSize=Math.min(50,Math.max(5,parseInt(url.searchParams.get('pageSize'))||20));
+        let rows=[...store.accounts.values()];
+        if (provider) rows=rows.filter(a=>a.providers[provider]);
+        if (q) rows=rows.filter(a=>{
+          const hay=[a.id,a.name,a.email||'',
+            ...Object.keys(a.providers),
+            ...Object.values(a.providers).map(v=>(v&&v.email)||'')]
+            .join(' ').toLowerCase();
+          return hay.includes(q);
+        });
+        rows.sort((x,y)=>(y.lastLoginAt||0)-(x.lastLoginAt||0));
+        const total=rows.length;
+        return send(res,200,{ total, page, pageSize,
+          pages:Math.max(1,Math.ceil(total/pageSize)),
+          players:rows.slice((page-1)*pageSize,page*pageSize).map(adminPlayerSummary) });
+      }
+      if (p==='/api/admin/audit' && req.method==='GET'){
+        if (!canManageStaff(admin)) return send(res,403,{error:'forbidden',
+          message:'完整更改紀錄只限 owner／admin 睇。'});
+        const page=Math.max(1,parseInt(url.searchParams.get('page'))||1);
+        const pageSize=Math.min(50,Math.max(5,parseInt(url.searchParams.get('pageSize'))||20));
+        const total=store.adminAudit.length;
+        return send(res,200,{ total, page, pageSize,
+          pages:Math.max(1,Math.ceil(total/pageSize)),
+          entries:store.adminAudit.slice((page-1)*pageSize,page*pageSize) });
+      }
+      // ---- offers management ----
+      if (p==='/api/admin/offers' && req.method==='GET'){
+        return send(res,200,{offers:[...store.offers.values()]
+          .sort((a,b)=>b.createdAt-a.createdAt).map(o=>publicOffer(o,null))});
+      }
+      if (p==='/api/admin/offers' && req.method==='POST'){
+        if (!canManageStaff(admin)) return send(res,403,{error:'forbidden',
+          message:'客戶服務帳戶唔可以開新優惠，只可以派現有優惠。'});
+        if (!csrfGuard()) return send(res,403,{error:'bad_csrf'});
+        const b=await readBody(req);
+        const v=validateOfferBody(b,null);
+        if (v.error) return send(res,400,{error:v.error,field:v.field||null,
+          message:v.message||v.error});
+        const offer={...v.offer,id:uid(),redemptionCount:0,
+          createdBy:admin.admin,createdAt:Date.now()};
+        store.offers.set(offer.id,offer);
+        if (offer.target==='specific' && offer.targetPlayerId){
+          store.offerClaims.push({id:uid(),offerId:offer.id,
+            playerId:offer.targetPlayerId,assignedBy:admin.admin,
+            assignedAt:Date.now(),status:'assigned'});
+        }
+        recordAudit({type:'offer_create',admin:admin.admin,offerId:offer.id,
+          playerId:offer.targetPlayerId||null,
+          reason:String(b.reason||'開新優惠：'+offer.name).slice(0,500),
+          changes:[{field:'offer',old:null,new:offer.name}]});
+        store.save();
+        return send(res,201,{ok:true,offer:publicOffer(offer,null)});
+      }
+      const ofm=p.match(/^\/api\/admin\/offers\/([A-Za-z0-9_-]+)(\/assign)?$/);
+      if (ofm && (req.method==='PATCH' || req.method==='POST')){
+        const offer=store.offers.get(ofm[1]);
+        if (!offer) return send(res,404,{error:'offer_not_found'});
+        if (!csrfGuard()) return send(res,403,{error:'bad_csrf'});
+        const b=await readBody(req);
+        if (ofm[2]==='/assign'){
+          const acct=store.getAccount(b.playerId);
+          if (!acct) return send(res,404,{error:'player_not_found'});
+          let claim=store.offerClaims.find(c=>c.offerId===offer.id&&c.playerId===acct.id);
+          if (claim && claim.status==='claimed')
+            return send(res,409,{error:'already_claimed',message:'玩家已經領取咗呢個優惠。'});
+          if (!claim){ claim={id:uid(),offerId:offer.id,playerId:acct.id,
+            assignedBy:admin.admin,assignedAt:Date.now(),status:'assigned'};
+            store.offerClaims.push(claim); }
+          recordAudit({type:'offer_assign',admin:admin.admin,offerId:offer.id,
+            playerId:acct.id,playerName:acct.name,
+            reason:String(b.reason||'派優惠俾玩家：'+offer.name).slice(0,500),
+            changes:[{field:'offer',old:null,new:offer.name}]});
+          store.save();
+          return send(res,200,{ok:true,offer:publicOffer(offer,acct)});
+        }
+        if (!canManageStaff(admin)) return send(res,403,{error:'forbidden',
+          message:'客戶服務帳戶唔可以改優惠。'});
+        const v=validateOfferBody(b,offer);
+        if (v.error) return send(res,400,{error:v.error,field:v.field||null,
+          message:v.message||v.error});
+        Object.assign(offer,v.offer);
+        recordAudit({type:'offer_update',admin:admin.admin,offerId:offer.id,
+          reason:String(b.reason||'更改優惠：'+offer.name).slice(0,500),
+          changes:[{field:'status',old:null,new:offer.status}]});
+        store.save();
+        return send(res,200,{ok:true,offer:publicOffer(offer,null)});
+      }
+      const am=p.match(/^\/api\/admin\/players\/([A-Za-z0-9_-]+)(\/grant)?$/);
+      if (am && req.method==='GET' && !am[2]){
+        const acct=store.getAccount(am[1]);
+        if (!acct) return send(res,404,{error:'player_not_found'});
+        const detail=adminPlayerDetail(acct);
+        if (!canManageStaff(admin))
+          detail.audit=detail.audit.filter(e=>e.admin===admin.admin);
+        detail.offers=[...store.offers.values()]
+          .filter(o=>o.status==='active').map(o=>publicOffer(o,acct));
+        detail.coupons=store.offerClaims
+          .filter(c=>c.playerId===acct.id&&c.coupon)
+          .map(c=>({offerId:c.offerId,...c.coupon}));
+        return send(res,200,{ player:detail });
+      }
+      if (am && (req.method==='PATCH' || req.method==='POST')){
+        if (!csrfGuard()) return send(res,403,{ error:'bad_csrf',
+          message:'安全驗證失敗，請重新整理後台再試。' });
+        const acct=store.getAccount(am[1]);
+        if (!acct) return send(res,404,{error:'player_not_found'});
+        const b=await readBody(req);
+        const r=am[2]==='/grant'
+          ? grantToPlayer(acct,b,admin.admin)
+          : adminEditPlayer(acct,b,admin.admin);
+        if (r.error) return send(res,r.status||400,
+          { error:r.error, field:r.field||null, message:r.message||r.error });
+        return send(res,200,{ ok:true, audit:r.entry, player:r.player });
+      }
+      return send(res,404,{error:'not_found'});
+    }
     if (p==='/api/auth/guest' && req.method==='POST'){
       if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
       const b=await readBody(req);
@@ -881,7 +1608,7 @@ const server = http.createServer(async (req,res)=>{
         players:{ blue:{name:acct.name,accountId:acct.id,token:uid()},
                   red: mode==='ai'?{name:'電腦',accountId:null,token:uid()}
                      : mode==='local'?{name:'紅方（同機）',accountId:null,token:uid()}:null },
-        game:newGame({sizeKey:b.sizeKey,specialMode:b.specialMode,level}),
+        game:newGame({sizeKey:b.sizeKey,specialMode:b.specialMode,level,unlockedSpecials:acct.unlockedSpecials}),
         reveal:{status:'none',requestedBy:null} };
       store.setRoom(code,room);
       return send(res,201,{ code, color:'blue', token:room.players.blue.token,
@@ -952,8 +1679,10 @@ const server = http.createServer(async (req,res)=>{
         else if (b.op==='accept' && room.reveal.status==='requested' && room.reveal.requestedBy!==color){
           const reqPlayer=room.players[room.reveal.requestedBy];
           const acct=reqPlayer&&reqPlayer.accountId?store.getAccount(reqPlayer.accountId):null;
-          if (acct){ if(acct.tokens<REVEAL_COST) return send(res,402,{error:'not_enough_tokens'});
-            addTokens(acct,-REVEAL_COST,'reveal_hand'); store.save(); }
+          if (acct){
+            if ((acct.revealCredits||0)>0){ acct.revealCredits--; store.save(); }
+            else if(acct.tokens<REVEAL_COST) return send(res,402,{error:'not_enough_tokens'});
+            else { addTokens(acct,-REVEAL_COST,'reveal_hand'); store.save(); } }
           room.reveal.status='accepted';
         } else return send(res,400,{error:'bad_reveal_op'});
         return send(res,200,{ state:publicState(room,color) });
@@ -974,4 +1703,6 @@ if (require.main===module){
 }
 module.exports={ server, store, PersistentStore, newGame, applyMove, scores,
   _test:{ resolveProviderLogin, mergeAccounts, awardIfFinished, createAccount,
-    getOrCreateGuestAccount, publicAccount, levelFromXp, appleClientSecret } };
+    getOrCreateGuestAccount, publicAccount, levelFromXp, appleClientSecret,
+    adminConfig, adminEditPlayer, adminPlayerSummary, createStaffAccount,
+    ensureBootstrapStaff, claimOffer, grantToPlayer, validateOfferBody } };

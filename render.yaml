@@ -54,4 +54,13 @@ services:
         sync: false
       - key: SMTP_FROM
         sync: false
+      # Staff backend bootstrap: set ADMIN_USERNAME + a strong
+      # ADMIN_PASSWORD in Render to create the first owner account,
+      # log in at /admin and change the password. Never commit it.
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
       # TODO(charging): add STRIPE_SECRET_KEY etc. only when Stripe is ready.
