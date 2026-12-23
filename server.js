@@ -56,6 +56,7 @@ const SPECIAL_POOL = [
 const BOARD_SIZES = { short:20, medium:36, long:50 };
 const ENERGY_CAP = 5, ENERGY_REGEN_MS = 12*60*1000;
 const STARTER_TOKENS = 300, WIN_TOKENS = 100, REVEAL_COST = 200;
+const BINDING_REWARD_TOKENS = 100; // one-time, first formal provider binding
 const XP_WIN = 100, XP_DRAW = 50, XP_LOSS = 30, XP_PER_LEVEL = 500, MAX_LEVEL = 10;
 const TOKEN_PACKS = [ // legacy ids kept for /api/config compatibility
   { id:'pack_small', tokens:500 }, { id:'pack_large', tokens:1500 },
@@ -122,6 +123,8 @@ function normalizeAccount(a){
   a.wins = a.wins || 0; a.losses = a.losses || 0; a.draws = a.draws || 0;
   a.ledger = a.ledger || []; a.history = a.history || [];
   a.revealCredits = a.revealCredits || 0;
+  if (a.bindingRewardClaimed === undefined)
+    a.bindingRewardClaimed = !isGuestOnly(a);
   a.unlockedSpecials = a.unlockedSpecials || [];
   a.passUntil = a.passUntil || null;
   return a;
@@ -156,6 +159,8 @@ function publicAccount(a, full){
     wins:a.wins, losses:a.losses, draws:a.draws,
     matchCount:(a.history||[]).length, hasProgress:accountHasProgress(a),
     revealCredits:a.revealCredits||0, unlockedSpecials:a.unlockedSpecials||[],
+    bindingRewardClaimed:!!a.bindingRewardClaimed,
+    bindingRewardTokens:BINDING_REWARD_TOKENS,
     passUntil:a.passUntil||null, passActive:!!(a.passUntil&&a.passUntil>Date.now()),
     createdAt:a.createdAt, lastLoginAt:a.lastLoginAt };
   if (full) out.history = a.history.slice(0,20);
@@ -276,7 +281,7 @@ function createAccount({ name, email, deviceId } = {}){
     name:(name || '玩家').slice(0,24), email:email || null,
     createdAt:Date.now(), lastLoginAt:Date.now(), xp:0,
     energy:ENERGY_CAP, energyUpdatedAt:Date.now(), tokens:STARTER_TOKENS,
-    wins:0, losses:0, draws:0, history:[],
+    wins:0, losses:0, draws:0, history:[], bindingRewardClaimed:false,
     ledger:[{ at:Date.now(), type:'starter', tokens:STARTER_TOKENS }] });
   store.setAccount(a.id, a);
   return a;
@@ -299,6 +304,25 @@ function spendEnergy(acct){
 function addTokens(acct, amount, type){
   acct.tokens += amount;
   acct.ledger.push({ at:Date.now(), type, tokens:amount, balance:acct.tokens });
+}
+// One-time +100 token reward the first time an account gets a formal
+// provider (Google/Apple/email): guest binding, or a brand-new formal
+// account's first login. The server-side flag is the single source of
+// truth — relogin, binding a 2nd/3rd provider, merging into an account
+// that already claimed, and admin edits can never retrigger it.
+function grantBindingReward(acct, provider){
+  if (!acct || acct.bindingRewardClaimed) return 0;
+  acct.bindingRewardClaimed = true;
+  const before = acct.tokens;
+  acct.tokens += BINDING_REWARD_TOKENS;
+  acct.ledger.push({ at:Date.now(), type:'binding_reward',
+    tokens:BINDING_REWARD_TOKENS, balance:acct.tokens,
+    reason:'綁定帳戶獎勵', provider:provider || null });
+  recordAudit({ type:'binding_reward', admin:'system',
+    playerId:acct.id, playerName:acct.name, reason:'綁定帳戶獎勵',
+    provider:provider || null,
+    changes:[{ field:'tokens', old:before, new:acct.tokens }] });
+  return BINDING_REWARD_TOKENS;
 }
 /*
  * Bind / log in with a provider identity.
@@ -323,8 +347,12 @@ function resolveProviderLogin({ provider, sub, email, name, currentAccount }){
     existing.lastLoginAt = Date.now();
     if (email && !existing.email) existing.email = email;
     if (existing.providers[provider]) existing.providers[provider].email = email || existing.providers[provider].email;
+    // Normally 0 (already claimed / legacy bound account). Only an
+    // account that somehow holds a formal identity without claiming
+    // gets the one-time reward here; relogin never repeats it.
+    const bindingReward = grantBindingReward(existing, provider);
     store.save();
-    return { account:existing };
+    return { account:existing, bindingReward };
   }
   const target = currentAccount || createAccount({ name, email });
   const bound = target.providers[provider];
@@ -333,10 +361,15 @@ function resolveProviderLogin({ provider, sub, email, name, currentAccount }){
   if (email && !target.email) target.email = email;
   if (name && (target.name === '玩家' || !target.name)) target.name = String(name).slice(0,24);
   target.lastLoginAt = Date.now();
+  // Guest -> first formal binding, adding a provider to an account that
+  // has not claimed yet, and brand-new formal account creation all land
+  // here; the flag makes it exactly once.
+  const bindingReward = grantBindingReward(target, provider);
   store.save();
-  return { account:target };
+  return { account:target, bindingReward };
 }
 function mergeAccounts(from, to){
+  const rewardAlreadyClaimed = !!(from.bindingRewardClaimed || to.bindingRewardClaimed);
   to.xp += from.xp; to.wins += from.wins; to.losses += from.losses; to.draws += from.draws;
   to.tokens += from.tokens;
   refreshEnergy(from); refreshEnergy(to);
@@ -348,6 +381,11 @@ function mergeAccounts(from, to){
   for (const [p,v] of Object.entries(from.providers))
     if (!to.providers[p]) to.providers[p] = v;
   if (!to.email && from.email) to.email = from.email;
+  to.bindingRewardClaimed = rewardAlreadyClaimed;
+  // Neither side had claimed and the merged account holds a formal
+  // identity: grant the one-time reward once, on the merge. If either
+  // side already claimed, no second reward.
+  if (!isGuestOnly(to)) grantBindingReward(to, 'merge');
   to.lastLoginAt = Date.now();
   for (const s of store.sessions.values())
     if (s.accountId === from.id) s.accountId = to.id;
@@ -563,6 +601,7 @@ function adminPlayerSummary(a){
     wins:a.wins, losses:a.losses, draws:a.draws,
     matchCount:(a.history || []).length,
     revealCredits:a.revealCredits||0, unlockedSpecials:a.unlockedSpecials||[],
+    bindingRewardClaimed:!!a.bindingRewardClaimed,
     createdAt:a.createdAt, lastLoginAt:a.lastLoginAt };
 }
 function adminPlayerDetail(a){
@@ -1327,7 +1366,8 @@ function finishProviderLogin(req, res, provider, identity, currentAccount){
   if (r.conflict)
     return redirect(res, '/?auth_error=provider_conflict&merge=' + r.mergeId);
   createSession(res, req, r.account);
-  return redirect(res, '/?auth=' + provider + '_ok');
+  return redirect(res, '/?auth=' + provider + '_ok' +
+    (r.bindingReward ? '&binding_reward=' + r.bindingReward : ''));
 }
 
 const server = http.createServer(async (req,res)=>{
@@ -1341,6 +1381,7 @@ const server = http.createServer(async (req,res)=>{
     if (p==='/api/config') return send(res,200,{
       chargingEnabled:stripeConfig().configured, stripe:stripeConfig(),
       energyCap:ENERGY_CAP, energyRegenMinutes:12, winTokens:WIN_TOKENS,
+      bindingRewardTokens:BINDING_REWARD_TOKENS,
       revealCost:REVEAL_COST, tokenPacks:TOKEN_PACKS.map(t=>({id:t.id,tokens:t.tokens})),
       specialPool:SPECIAL_POOL, boardSizes:BOARD_SIZES,
       auth:providerConfig(), persistence:store.mode });
@@ -1965,9 +2006,12 @@ const server = http.createServer(async (req,res)=>{
       const to=store.getAccount(rec.toAccountId);
       store.pendingMerges.delete(b.mergeId);
       if (!to) return send(res,404,{error:'merge_target_gone'});
+      const rewardClaimedBefore = !!(me.bindingRewardClaimed || to.bindingRewardClaimed);
       mergeAccounts(me, to);
       createSession(res, req, to);
-      return send(res,200,{ user:publicAccount(to,true) });
+      return send(res,200,{ user:publicAccount(to,true),
+        bindingReward: (!rewardClaimedBefore && to.bindingRewardClaimed)
+          ? BINDING_REWARD_TOKENS : 0 });
     }
     if (p==='/api/auth/merge/cancel' && req.method==='POST'){
       const b=await readBody(req);
@@ -2154,6 +2198,7 @@ if (require.main===module){
 }
 module.exports={ server, store, PersistentStore, newGame, applyMove, scores,
   _test:{ resolveProviderLogin, mergeAccounts, awardIfFinished, createAccount,
+    grantBindingReward, BINDING_REWARD_TOKENS,
     getOrCreateGuestAccount, publicAccount, levelFromXp, accountHasProgress, appleClientSecret,
     adminConfig, adminEditPlayer, adminPlayerSummary, createStaffAccount,
     ensureBootstrapStaff, claimOffer, grantToPlayer, validateOfferBody,

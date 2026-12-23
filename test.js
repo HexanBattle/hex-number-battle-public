@@ -40,6 +40,9 @@ const {server,store,PersistentStore,newGame,applyMove,scores,_test}=require('./s
   let r=_test.resolveProviderLogin({provider:'email',sub:'first@example.com',
     email:'first@example.com',currentAccount:emailAcct});
   assert.strictEqual(r.account.id,emailAcct.id);
+  assert.strictEqual(r.bindingReward,100,'first formal binding grants 100');
+  assert.strictEqual(emailAcct.tokens,400,'starter 300 + binding reward 100');
+  assert.strictEqual(emailAcct.bindingRewardClaimed,true);
   emailAcct.xp=450; emailAcct.tokens=777; emailAcct.wins=3;
   emailAcct.history.push({at:new Date().toISOString(),mode:'ai',boardSize:20,
     opponentType:'ai',opponentName:'電腦',result:'win',scoreFor:30,scoreAgainst:10,
@@ -52,7 +55,8 @@ const {server,store,PersistentStore,newGame,applyMove,scores,_test}=require('./s
   assert.strictEqual(r.account.id,emailAcct.id,'bind Apple to email account');
   assert.deepStrictEqual(Object.keys(emailAcct.providers).sort(),
     ['apple','email','google','guest'].filter(p=>emailAcct.providers[p]).sort());
-  assert.strictEqual(emailAcct.xp,450); assert.strictEqual(emailAcct.tokens,777);
+  assert.strictEqual(emailAcct.xp,450);
+  assert.strictEqual(emailAcct.tokens,777,'2nd/3rd provider: no repeat reward');
   assert.strictEqual(emailAcct.history.length,1);
   console.log('bind google+apple to email account ok, progress preserved');
 
@@ -63,6 +67,8 @@ const {server,store,PersistentStore,newGame,applyMove,scores,_test}=require('./s
   r=_test.resolveProviderLogin({provider:'email',sub:'g@example.com',
     email:'g@example.com',currentAccount:gAcct});
   assert.strictEqual(r.account.id,gAcct.id,'bind email to google account');
+  assert.strictEqual(r.bindingReward,0,'second provider: no repeat');
+  assert.strictEqual(gAcct.tokens,400,'only first binding rewarded');
   console.log('bind email to google account ok');
 
   // conflict: guest tries to bind Google identity owned by emailAcct
@@ -118,13 +124,79 @@ const {server,store,PersistentStore,newGame,applyMove,scores,_test}=require('./s
   r=_test.resolveProviderLogin({provider:'google',sub:'google-guest-progress',
     email:'gp@gmail.com',currentAccount:gp});
   assert.strictEqual(r.account.id,gp.id,'guest binds Google in place');
-  assert.strictEqual(gp.xp,620); assert.strictEqual(gp.tokens,650);
+  assert.strictEqual(r.bindingReward,100,'guest bind grants 100 once');
+  assert.strictEqual(gp.xp,620); assert.strictEqual(gp.tokens,750,'650 + 100 reward');
   assert.strictEqual(gp.energy,3); assert.strictEqual(gp.wins,4);
   assert.strictEqual(gp.history.length,1);
   assert.strictEqual(_test.publicAccount(gp).guestOnly,false);
   const fresh=_test.createAccount({name:'FreshGuest'});
   assert.strictEqual(_test.accountHasProgress(fresh),false,'fresh guest: no leave prompt');
   console.log('guest progress -> bind Google preserved ok');
+
+  // ---- binding reward: exactly once, every path ----
+  // brand-new formal account (no current account) gets it on first login
+  let nr=_test.resolveProviderLogin({provider:'email',sub:'brandnew@example.com',
+    email:'brandnew@example.com',name:'BrandNew'});
+  assert.strictEqual(nr.bindingReward,100,'new formal account: +100');
+  assert.strictEqual(nr.account.tokens,400);
+  assert.strictEqual(nr.account.bindingRewardClaimed,true);
+  assert.ok(nr.account.ledger.some(e=>e.type==='binding_reward'&&
+    e.tokens===100&&e.reason==='綁定帳戶獎勵'&&e.balance===400),'ledger entry');
+  assert.ok(store.adminAudit.some(e=>e.type==='binding_reward'&&
+    e.playerId===nr.account.id&&e.reason==='綁定帳戶獎勵'),'audit entry');
+  // relogin same identity: no repeat
+  nr=_test.resolveProviderLogin({provider:'email',sub:'brandnew@example.com',
+    email:'brandnew@example.com'});
+  assert.strictEqual(nr.bindingReward,0,'relogin: no repeat');
+  assert.strictEqual(nr.account.tokens,400);
+  // bind second + third provider: no repeat
+  nr=_test.resolveProviderLogin({provider:'google',sub:'brandnew-google',
+    currentAccount:nr.account});
+  assert.strictEqual(nr.bindingReward,0,'second provider: no repeat');
+  nr=_test.resolveProviderLogin({provider:'apple',sub:'brandnew-apple',
+    currentAccount:nr.account});
+  assert.strictEqual(nr.bindingReward,0,'third provider: no repeat');
+  assert.strictEqual(nr.account.tokens,400);
+  assert.strictEqual(nr.account.ledger.filter(e=>e.type==='binding_reward').length,1);
+  // admin cannot reset the flag or retrigger via edits
+  const adm=_test.adminEditPlayer(nr.account,
+    {bindingRewardClaimed:false,reason:'try reset'},'owner1');
+  assert.strictEqual(adm.error,'field_not_editable','admin cannot edit reward flag');
+  const adm2=_test.adminEditPlayer(nr.account,{tokens:900,reason:'cs adjust'},'owner1');
+  assert.ok(!adm2.error,JSON.stringify(adm2));
+  assert.strictEqual(nr.account.bindingRewardClaimed,true);
+  assert.strictEqual(_test.grantBindingReward(nr.account,'email'),0,
+    'admin edit does not retrigger');
+  assert.strictEqual(nr.account.tokens,900);
+  console.log('binding reward new account / relogin / 2nd provider / admin ok');
+
+  // merge: neither claimed -> grant once on merge
+  const mFrom=_test.createAccount({name:'MergeFrom'}); // guest, 300, unclaimed
+  const mTo=_test.createAccount({name:'MergeTo'});
+  mTo.providers.google={sub:'merge-to-google',email:null,linkedAt:Date.now()};
+  mTo.bindingRewardClaimed=false; // formal identity, reward not yet claimed
+  _test.mergeAccounts(mFrom,mTo);
+  assert.strictEqual(mTo.tokens,700,'300 + 300 + 100 merge reward');
+  assert.strictEqual(mTo.bindingRewardClaimed,true);
+  assert.strictEqual(mTo.ledger.filter(e=>e.type==='binding_reward').length,1);
+  // merge: either side already claimed -> no second reward
+  const cFrom=_test.createAccount({name:'ClaimedFrom'}); // guest unclaimed 300
+  const cTo=_test.createAccount({name:'ClaimedTo'});
+  _test.resolveProviderLogin({provider:'email',sub:'claimedto@example.com',
+    email:'claimedto@example.com',currentAccount:cTo}); // 400, claimed
+  _test.mergeAccounts(cFrom,cTo);
+  assert.strictEqual(cTo.tokens,700,'400 claimed + 300 guest, no second reward');
+  assert.strictEqual(cTo.ledger.filter(e=>e.type==='binding_reward').length,1);
+  // merge: both claimed -> no extra
+  const bFrom=_test.createAccount({name:'BothFrom'});
+  _test.resolveProviderLogin({provider:'google',sub:'both-from-google',
+    currentAccount:bFrom}); // 400 claimed
+  const bTo=_test.createAccount({name:'BothTo'});
+  _test.resolveProviderLogin({provider:'apple',sub:'both-to-apple',
+    currentAccount:bTo}); // 400 claimed
+  _test.mergeAccounts(bFrom,bTo);
+  assert.strictEqual(bTo.tokens,800,'400 + 400, no merge reward');
+  console.log('binding reward merge paths ok');
 }
 
 async function main(){
@@ -147,7 +219,7 @@ async function main(){
   console.log('health ok',health);
   r=await fetch(base+'/'); assert.strictEqual(r.status,200);
   const indexHtml=await r.text();
-  assert.ok(indexHtml.includes('六角對戰')&&indexHtml.includes('用 Google 登入'));
+  assert.ok(indexHtml.includes('六角對戰')&&indexHtml.includes('用 Google 開新帳戶登入'));
   console.log('index ok');
 
   // provider-not-configured responses (no crash)
@@ -175,6 +247,10 @@ async function main(){
   assert.strictEqual(me.body.user.id,guestId,'guest upgraded in place, records preserved');
   assert.ok(me.body.user.providers.includes('email'));
   assert.strictEqual(me.body.user.guestOnly,false);
+  assert.ok(cb.headers.get('location').includes('binding_reward=100'),
+    'guest bind redirect carries reward for player message');
+  assert.strictEqual(me.body.user.tokens,400,'guest bind: 300 + 100 reward');
+  assert.strictEqual(me.body.user.bindingRewardClaimed,true);
   // magic link is single-use
   const cb2=await get(new URL(magic.body.devLink).pathname+new URL(magic.body.devLink).search);
   assert.ok(cb2.headers.get('location').includes('magic_link_expired'));
@@ -188,6 +264,9 @@ async function main(){
   const cb3=await get(new URL(magic2.body.devLink).pathname+new URL(magic2.body.devLink).search);
   me=await get('/api/auth/me',cb3.cookie);
   assert.strictEqual(me.body.user.id,guestId,'email login returns same account');
+  assert.ok(!cb3.headers.get('location').includes('binding_reward'),
+    'relogin: no reward again');
+  assert.strictEqual(me.body.user.tokens,400,'relogin: tokens unchanged');
   console.log('email re-login ok');
 
   // guest with progress binds email: XP/history/tokens/energy preserved;
@@ -213,10 +292,33 @@ async function main(){
   const pgCb=await get(new URL(pgMagic.body.devLink).pathname+new URL(pgMagic.body.devLink).search,pgCookie);
   me=await get('/api/auth/me',pgCb.cookie||pgCookie);
   assert.strictEqual(me.body.user.id,pg.user.id,'bind email keeps guest account');
-  assert.strictEqual(me.body.user.xp,350); assert.strictEqual(me.body.user.tokens,500);
+  assert.strictEqual(me.body.user.xp,350);
+  assert.strictEqual(me.body.user.tokens,600,'500 kept + 100 binding reward');
   assert.strictEqual(me.body.user.wins,2); assert.strictEqual(me.body.user.history.length,1);
   assert.strictEqual(me.body.user.guestOnly,false);
   console.log('guest progress -> bind email preserved ok');
+
+  // open new account from start by email: +100 once, relogin no repeat
+  const newMagic=await post('/api/auth/email/request',{email:'newacct@example.com'});
+  assert.strictEqual(newMagic.status,200,JSON.stringify(newMagic.body));
+  const newCb=await get(new URL(newMagic.body.devLink).pathname+
+    new URL(newMagic.body.devLink).search);
+  assert.ok(newCb.headers.get('location').includes('binding_reward=100'),
+    'new account first login carries reward');
+  me=await get('/api/auth/me',newCb.cookie);
+  assert.strictEqual(me.body.user.guestOnly,false);
+  assert.strictEqual(me.body.user.tokens,400,'new account: starter 300 + 100');
+  assert.strictEqual(me.body.user.bindingRewardClaimed,true);
+  const newId=me.body.user.id;
+  await post('/api/auth/logout',{},newCb.cookie);
+  const newMagic2=await post('/api/auth/email/request',{email:'newacct@example.com'});
+  const newCb2=await get(new URL(newMagic2.body.devLink).pathname+
+    new URL(newMagic2.body.devLink).search);
+  assert.ok(!newCb2.headers.get('location').includes('binding_reward'));
+  me=await get('/api/auth/me',newCb2.cookie);
+  assert.strictEqual(me.body.user.id,newId);
+  assert.strictEqual(me.body.user.tokens,400,'new account relogin: no repeat');
+  console.log('new email account binding reward ok');
 
   // starting a game without pressing guest button still sets session cookie
   const direct=await post('/api/rooms',{name:'DirectGuest',deviceId:'direct-guest-1',
@@ -240,6 +342,16 @@ async function main(){
   assert.ok(indexHtml.indexOf('id="createBtn"')<indexHtml.indexOf('id="view-profile"'),
     'play button is on home view before secondary views');
   assert.ok(appJs.includes('function showView'));
+  // account choices + binding reward copy, home and profile
+  for(const id of ['accountChoices','homeGuestBtn','homeNewAccountBtn',
+      'bindingRewardBox','newAccountTitle','guestChoice'])
+    assert.ok(indexHtml.includes(id),'missing account-choice id '+id);
+  assert.ok(indexHtml.includes('訪客試玩')&&
+    indexHtml.includes('開新帳戶登入 · 送 100 代幣'));
+  assert.ok(indexHtml.includes('綁定帳戶送 100 代幣'));
+  assert.ok(appJs.includes('綁定成功，送你 100 代幣'));
+  assert.ok(appJs.includes('已領取'));
+  assert.ok(appJs.includes('binding_reward'));
   console.log('guest banner + leave prompt UI ok');
 
   // persistence reload: new store instance reads the same data file
