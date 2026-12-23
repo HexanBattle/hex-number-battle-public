@@ -31,7 +31,10 @@ input,select{width:100%;margin-top:6px;padding:11px;border-radius:10px;border:2p
 .score.blue{border:2px solid #38bdf8;box-shadow:0 0 10px rgba(56,189,248,.7)}
 .score.red{border:2px solid #fb7185;box-shadow:0 0 10px rgba(251,113,133,.7)}
 .mid{flex:1.2;font-size:13px;color:#e2e8f0}
-#board{width:100%;height:auto;display:block}
+/* Dynamic viewBox (set in app.js) fits the whole board to this box;
+   max-height stops tall boards pushing the hand off-screen, and
+   preserveAspectRatio="xMidYMid meet" letterboxes instead of clipping. */
+#board{width:100%;height:auto;max-height:62vh;display:block;margin:0 auto}
 .hex{cursor:pointer}
 .hex polygon{stroke-width:5;stroke-linejoin:round}
 .hex.empty polygon{fill:rgba(15,23,42,.55);stroke:#94a3b8;stroke-width:2.5}

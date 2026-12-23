@@ -81,6 +81,25 @@ function hexPoints(cx,cy,size){
     pts.push((cx+size*Math.cos(a)).toFixed(1)+','+(cy+size*Math.sin(a)).toFixed(1));}
   return pts.join(' ');
 }
+// Fit the whole random-shaped board into the SVG viewport. Board coordinates
+// grow asymmetrically from (0,0), so a fixed viewBox clips wide/tall boards
+// on narrow screens. Compute the real bounding box of every hex (plus stroke
+// and glow padding) and use it as the viewBox: the browser then scales the
+// entire board to the container width, centred, with nothing cut off.
+function boardViewBox(cells,size){
+  const w=Math.sqrt(3)*size;
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for(const c of cells){
+    const x=w*(c.q+c.r/2), y=1.5*size*c.r;
+    // Pointy-top hex extents: half-width w/2, half-height size.
+    minX=Math.min(minX,x-w/2); maxX=Math.max(maxX,x+w/2);
+    minY=Math.min(minY,y-size); maxY=Math.max(maxY,y+size);
+  }
+  if(!isFinite(minX)){minX=-size;minY=-size;maxX=size;maxY=size;}
+  const pad=size*0.45; // room for thick stroke + neon glow
+  return [minX-pad,minY-pad,(maxX-minX)+pad*2,(maxY-minY)+pad*2]
+    .map(n=>n.toFixed(1)).join(' ');
+}
 function render(){
   if(!state)return;
   $('blueName').textContent=(state.players.blue?.name||'藍方')+' · 藍';
@@ -104,7 +123,10 @@ function render(){
 
   const size=state.size>36?27:state.size>20?32:38;
   const w=Math.sqrt(3)*size;
-  $('board').innerHTML=state.cells.map(c=>{
+  const board=$('board');
+  board.setAttribute('viewBox',boardViewBox(state.cells,size));
+  board.setAttribute('preserveAspectRatio','xMidYMid meet');
+  board.innerHTML=state.cells.map(c=>{
     const x=w*(c.q+c.r/2), y=1.5*size*c.r;
     const cls=c.owner===null?'empty':c.owner;
     const label=c.owner==='special'?ICONS[c.special]||'★'
@@ -112,8 +134,8 @@ function render(){
     const legal=selected&&c.owner===null?' legal':'';
     return `<g class="hex ${cls}${legal}" data-q="${c.q}" data-r="${c.r}">
       <polygon points="${hexPoints(x,y,size-2)}"></polygon>
-      ${label!==''?`<text x="${x}" y="${y}">${label}</text>`:''}
-      ${c.locked?`<text x="${x+size*0.55}" y="${y-size*0.55}" style="font-size:12px">🔒</text>`:''}
+      ${label!==''?`<text x="${x}" y="${y}" style="font-size:${(size*0.62).toFixed(1)}px">${label}</text>`:''}
+      ${c.locked?`<text x="${x+size*0.55}" y="${y-size*0.55}" style="font-size:${(size*0.42).toFixed(1)}px">🔒</text>`:''}
     </g>`;
   }).join('');
   document.querySelectorAll('.hex').forEach(el=>el.onclick=()=>place(+el.dataset.q,+el.dataset.r));
