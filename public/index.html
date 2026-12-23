@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>六角數字對戰《藍紅霓虹》</title>
+<link rel="stylesheet" href="/style.css"></head>
+<body>
+<header class="sign"><h1>六角對戰</h1><p>藍 紅 霓 虹</p></header>
+
+<section id="lobby" class="panel">
+  <p class="story-teaser">一條未亮完嘅夜街，兩邊招牌，一藍一紅。師父留低一句規矩：同等嘅力，唔可以互相抹走——同分唔翻，要贏，就要真係出更大嘅力。
+  <button id="storyBtn" class="linkbtn">讀故事</button></p>
+  <div id="wallet" class="wallet">載入中…</div>
+  <label>玩家名稱 <input id="name" maxlength="24" placeholder="例如：Man"></label>
+  <div class="tabs" role="tablist">
+    <button data-mode="room" class="tab active">房號對戰</button>
+    <button data-mode="ai" class="tab">對電腦</button>
+    <button data-mode="local" class="tab">同機雙人</button>
+  </div>
+  <label>版圖
+    <select id="size"><option value="short">短局 · 20 格</option>
+    <option value="medium">中局 · 36 格</option>
+    <option value="long">長局 · 50 格（約 15–20 分鐘）</option></select></label>
+  <label>特別牌
+    <select id="special"><option value="random">隨機出現</option>
+    <option value="all">全部提供（高難度）</option>
+    <option value="none">冇特別牌</option></select></label>
+  <button id="createBtn" class="bigbtn">開波 · 開房／開始</button>
+  <div id="joinBox">
+    <label>入房號加入 <input id="joinCode" maxlength="6" placeholder="6 位房號" style="text-transform:uppercase"></label>
+    <button id="joinBtn" class="bigbtn alt">加入房間</button>
+  </div>
+  <p id="lobbyMsg" class="msg"></p>
+</section>
+
+<section id="game" class="panel hidden">
+  <div class="scores">
+    <div class="score blue"><span id="blueName">藍方</span><b id="blueScore">0</b></div>
+    <div class="mid"><div id="roomInfo"></div><div id="turnInfo"></div></div>
+    <div class="score red"><span id="redName">紅方</span><b id="redScore">0</b></div>
+  </div>
+  <div id="coach" class="coach hidden"></div>
+  <svg id="board" viewBox="-260 -260 520 520" aria-label="棋盤"></svg>
+  <div id="hand" class="hand"></div>
+  <p id="gameMsg" class="msg"></p>
+  <div class="actions">
+    <button id="revealBtn">公開手牌（要對方同意）</button>
+    <button id="rematchBtn" class="hidden">再玩一局</button>
+    <button id="leaveBtn">返大廳</button>
+  </div>
+</section>
+
+<dialog id="story"><h2>《藍紅霓虹》</h2>
+<p>好耐以前，有一條未亮完嘅夜街。兩邊招牌，一藍一紅，係一對師兄弟各自掛上去嘅。師兄嘅藍沉穩克制，師弟嘅紅熱烈直接。兩個人本來約好，一齊將成條街點亮，一格一格填滿。</p>
+<p>後來佢哋反目，同一條街變成戰場：邊個嘅光強啲，就蓋過對方嗰一格。但師父留低過一句規矩：同等嘅力，唔可以互相抹走。所以同分唔會翻轉——要贏，就要真係出更大嘅力，唔可以跟住對方出同一招去偷襲。呢條規矩，係佢哋之間最後嘅尊重。</p>
+<p>街上仲有舊日嘅印記：封住改唔到嘅格、燒過變灰嘅格、風向一轉藍紅倒轉嘅格。每一局你揀藍或者紅，唔係揀邊邊啱，而係揀你想用邊種方式點亮呢條街。打到最後，輸嗰邊嘅光，仍然喺街上面。</p>
+<button onclick="document.getElementById('story').close()" class="bigbtn">明白</button></dialog>
+
+<script src="/app.js"></script>
+</body></html>
