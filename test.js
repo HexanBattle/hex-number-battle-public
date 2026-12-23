@@ -7,6 +7,7 @@ process.env.SESSION_SECRET='test-secret';
 delete process.env.DATABASE_URL; delete process.env.NODE_ENV;
 for(const k of ['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','APPLE_CLIENT_ID',
   'APPLE_TEAM_ID','APPLE_KEY_ID','APPLE_PRIVATE_KEY','SMTP_HOST','SMTP_FROM',
+  'BREVO_API_KEY','EMAIL_FROM',
   'ADMIN_USERNAME','ADMIN_PASSWORD','ADMIN_EMAILS','STRIPE_SECRET_KEY',
   'STRIPE_WEBHOOK_SECRET','STRIPE_PUBLISHABLE_KEY','STRIPE_API_BASE'])
   delete process.env[k];
@@ -319,6 +320,58 @@ async function main(){
   assert.strictEqual(me.body.user.id,newId);
   assert.strictEqual(me.body.user.tokens,400,'new account relogin: no repeat');
   console.log('new email account binding reward ok');
+
+  // Brevo HTTPS email (Render free blocks outbound SMTP ports)
+  {
+    assert.deepStrictEqual(_test.parseEmailAddress('Hexa Clash <happygingerland@gmail.com>'),
+      {name:'Hexa Clash',email:'happygingerland@gmail.com'});
+    assert.deepStrictEqual(_test.parseEmailAddress('a@example.com'),
+      {name:null,email:'a@example.com'});
+    assert.strictEqual(_test.parseEmailAddress('not-an-email'),null);
+    const realFetch=global.fetch; let captured=null; _test.magicRate.clear();
+    process.env.BREVO_API_KEY='test-brevo-key';
+    process.env.EMAIL_FROM='Hexa Clash <happygingerland@gmail.com>';
+    assert.strictEqual(_test.providerConfig().email,true,'Brevo key+from = email configured');
+    assert.strictEqual(_test.providerConfig().emailBrevo,true);
+    assert.strictEqual(_test.providerConfig().emailSmtp,false);
+    global.fetch=async(url,opts)=>{ if(!String(url).includes('api.brevo.com'))
+        return realFetch(url,opts); captured={url,opts};
+      return { ok:true, status:201, json:async()=>({messageId:'<test@brevo>'}) }; };
+    try{
+      // route-level: magic link email goes via Brevo, no devLink leaked
+      const br=await post('/api/auth/email/request',{email:'brevo@example.com'});
+      assert.strictEqual(br.status,200,JSON.stringify(br.body));
+      assert.strictEqual(br.body.sent,true);
+      assert.ok(!br.body.devLink,'Brevo mode must not leak dev link');
+      assert.strictEqual(captured.url,'https://api.brevo.com/v3/smtp/email');
+      assert.strictEqual(captured.opts.method,'POST');
+      assert.strictEqual(captured.opts.headers['api-key'],'test-brevo-key');
+      const payload=JSON.parse(captured.opts.body);
+      assert.deepStrictEqual(payload.sender,{email:'happygingerland@gmail.com',name:'Hexa Clash'});
+      assert.deepStrictEqual(payload.to,[{email:'brevo@example.com'}]);
+      assert.ok(payload.subject.includes('Hexa Clash'));
+      assert.ok(payload.textContent.includes('/auth/email/callback?token='));
+      assert.ok(payload.htmlContent.includes('/auth/email/callback?token='));
+      // failure: friendly 502, token invalidated, no server_error
+      global.fetch=async(url,opts)=>{ if(!String(url).includes('api.brevo.com'))
+          return realFetch(url,opts);
+        return { ok:false, status:401,
+          json:async()=>({code:'unauthorized',message:'bad key'}) }; };
+      const bad=await post('/api/auth/email/request',{email:'brevo2@example.com'});
+      assert.strictEqual(bad.status,502,JSON.stringify(bad.body));
+      assert.strictEqual(bad.body.error,'email_send_failed');
+      assert.ok(bad.body.message.includes('寄唔到'));
+      // direct sendEmail failure throws mapped error
+      await assert.rejects(
+        _test.sendEmail({to:'x@example.com',subject:'s',text:'t'}),
+        /brevo_http_401/);
+    }finally{
+      global.fetch=realFetch; _test.magicRate.clear();
+      delete process.env.BREVO_API_KEY; delete process.env.EMAIL_FROM;
+    }
+    assert.strictEqual(_test.providerConfig().emailBrevo,false);
+    console.log('brevo https email ok');
+  }
 
   // starting a game without pressing guest button still sets session cookie
   const direct=await post('/api/rooms',{name:'DirectGuest',deviceId:'direct-guest-1',

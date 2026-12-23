@@ -93,13 +93,24 @@ function shuffle(arr, rng) {
 function mulberry(seed){ return function(){ seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 
 // ---------------------------------------------------------------- provider config
+function parseEmailAddress(value){
+  const raw=String(value||'').trim();
+  const m=raw.match(/^(.*?)\s*<([^<>\s]+@[^<>\s]+)>$/);
+  if (m) return { name:m[1].trim().replace(/^"|"$/g,'') || null, email:m[2].trim() };
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) return { name:null, email:raw };
+  return null;
+}
+const emailFrom = () => process.env.EMAIL_FROM || process.env.SMTP_FROM || '';
+const brevoConfigured = () => !!(process.env.BREVO_API_KEY && parseEmailAddress(emailFrom()));
+const smtpConfigured = () => !!(process.env.SMTP_HOST && parseEmailAddress(emailFrom()));
 const providerConfig = () => ({
   google: !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
   apple: !!(process.env.APPLE_CLIENT_ID && process.env.APPLE_TEAM_ID &&
             process.env.APPLE_KEY_ID && process.env.APPLE_PRIVATE_KEY),
-  // In dev without SMTP, magic links are returned/logged instead of emailed.
-  email: !!(process.env.SMTP_HOST && process.env.SMTP_FROM) || !IS_PROD,
-  emailSmtp: !!(process.env.SMTP_HOST && process.env.SMTP_FROM),
+  // In dev without an email provider, magic links are returned/logged.
+  email: brevoConfigured() || smtpConfigured() || !IS_PROD,
+  emailBrevo: brevoConfigured(),
+  emailSmtp: smtpConfigured(),
 });
 function baseUrl(req){
   if (process.env.APP_BASE_URL) return process.env.APP_BASE_URL.replace(/\/+$/,'');
@@ -1029,9 +1040,10 @@ function takeOAuthState(state, provider){
   return s;
 }
 
-// ---------------------------------------------------------------- email (magic link via SMTP)
+// ---------------------------------------------------------------- email (magic link via Brevo HTTPS API, SMTP fallback)
 function smtpSend({ to, subject, text }){
-  const host = process.env.SMTP_HOST, from = process.env.SMTP_FROM;
+  const host = process.env.SMTP_HOST, from = emailFrom();
+  const fromAddr = parseEmailAddress(from);
   const port = parseInt(process.env.SMTP_PORT) || 587;
   const user = process.env.SMTP_USER, pass = process.env.SMTP_PASS;
   const implicitTls = process.env.SMTP_SECURE === 'true' || port === 465;
@@ -1078,7 +1090,7 @@ function smtpSend({ to, subject, text }){
         await cmd(Buffer.from(user).toString('base64'), '334');
         await cmd(Buffer.from(pass || '').toString('base64'), '235');
       }
-      await cmd(`MAIL FROM:<${from}>`, '250');
+      await cmd(`MAIL FROM:<${fromAddr ? fromAddr.email : from}>`, '250');
       await cmd(`RCPT TO:<${to}>`, '250');
       await cmd('DATA', '354');
       const body = text.replace(/^\./gm, '..');
@@ -1089,6 +1101,43 @@ function smtpSend({ to, subject, text }){
       resolve();
     })().catch(fail);
   });
+}
+
+const escapeHtml = v => String(v).replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function brevoSend({ to, subject, text, html }){
+  const sender = parseEmailAddress(emailFrom());
+  if (!process.env.BREVO_API_KEY || !sender) throw new Error('brevo_not_configured');
+  let r;
+  try{
+    r = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method:'POST',
+      headers:{ 'api-key':process.env.BREVO_API_KEY,
+        'Content-Type':'application/json', Accept:'application/json' },
+      body:JSON.stringify({
+        sender:{ email:sender.email, ...(sender.name ? { name:sender.name } : {}) },
+        to:[{ email:to }], subject, textContent:text,
+        ...(html ? { htmlContent:html } : {}) }),
+      signal:AbortSignal.timeout(20000),
+    });
+  }catch(e){
+    console.error('[email] Brevo send failed network_error');
+    throw new Error('brevo_network_error');
+  }
+  if (!r.ok){
+    let code='';
+    try{ const d=await r.json(); code=String(d.code||'').replace(/[^\w.-]/g,'').slice(0,60); }catch{}
+    // Log status/code only — never the API key or magic-link token.
+    console.error('[email] Brevo send failed status='+r.status+(code?' code='+code:''));
+    throw new Error('brevo_http_'+r.status+(code?':'+code:''));
+  }
+  return r.json().catch(() => ({}));
+}
+async function sendEmail({ to, subject, text, html }){
+  // Brevo HTTPS first: Render free web services block outbound SMTP ports.
+  if (brevoConfigured()) return brevoSend({ to, subject, text, html });
+  if (smtpConfigured()) return smtpSend({ to, subject, text });
+  throw new Error('email_not_configured');
 }
 
 // ---------------------------------------------------------------- OAuth provider calls
@@ -1384,7 +1433,7 @@ const server = http.createServer(async (req,res)=>{
       bindingRewardTokens:BINDING_REWARD_TOKENS,
       revealCost:REVEAL_COST, tokenPacks:TOKEN_PACKS.map(t=>({id:t.id,tokens:t.tokens})),
       specialPool:SPECIAL_POOL, boardSizes:BOARD_SIZES,
-      auth:providerConfig(), persistence:store.mode });
+      auth:providerConfig(), providers:providerConfig(), persistence:store.mode });
 
     // ---- Apple domain verification file (Services ID setup) ----
     if (p==='/.well-known/apple-developer-domain-association.txt'){
@@ -1965,9 +2014,9 @@ const server = http.createServer(async (req,res)=>{
       if (me && me.providers.email && me.providers.email.sub!==email)
         return send(res,409,{error:'provider_already_bound'});
       const cfg=providerConfig();
-      if (!cfg.emailSmtp && IS_PROD)
+      if (!cfg.emailBrevo && !cfg.emailSmtp && IS_PROD)
         return send(res,501,{ error:'email_not_configured',
-          message:'電郵登入未設定（SMTP 未填），請先用 Google／Apple 或者訪客模式。' });
+          message:'電郵登入未設定，請先用 Google／Apple 或者訪客模式。' });
       if (!magicRateOk(email) || !magicRateOk(req.socket.remoteAddress||''))
         return send(res,429,{error:'too_many_requests'});
       const token=randomToken();
@@ -1975,15 +2024,27 @@ const server = http.createServer(async (req,res)=>{
         { email, bindAccountId: me ? me.id : null, expiresAt:Date.now()+MAGIC_TTL_MS });
       store.save();
       const link=baseUrl(req)+'/auth/email/callback?token='+token;
-      if (cfg.emailSmtp){
-        await smtpSend({ to:email, subject:'六角數字對戰《Hexa Clash：紅藍之境》登入連結',
-          text:'撳呢條連結登入（30 分鐘內有效，只可以用一次）：\n'+link+
-               '\n\n如果唔係你要求登入，請忽略呢封電郵。' });
+      if (cfg.emailBrevo || cfg.emailSmtp){
+        try{
+          await sendEmail({ to:email,
+            subject:'六角數字對戰《Hexa Clash：紅藍之境》登入連結',
+            text:'撳呢條連結登入／綁定帳戶（30 分鐘內有效，只可以用一次）：\n'+link+
+                 '\n\n如果唔係你要求登入，請忽略呢封電郵。',
+            html:'<p>撳下面條連結登入／綁定帳戶（30 分鐘內有效，只可以用一次）：</p>'+
+                 '<p><a href="'+escapeHtml(link)+'">登入／綁定 Hexa Clash 帳戶</a></p>'+
+                 '<p>如果唔係你要求登入，請忽略呢封電郵。</p>' });
+        }catch(e){
+          store.magicTokens.delete(hashToken(token)); store.save();
+          console.error('[email] magic link send failed: '+
+            String(e && e.message || 'unknown').slice(0,120));
+          return send(res,502,{ error:'email_send_failed',
+            message:'暫時寄唔到登入連結，請等一陣再試，或者先用訪客模式玩。' });
+        }
         return send(res,200,{ ok:true, sent:true });
       }
       console.log('[dev] magic link for '+email+': '+link);
       return send(res,200,{ ok:true, sent:false, devLink:link,
-        message:'開發模式：SMTP 未設定，登入連結直接俾你（正式環境唔會咁做）。' });
+        message:'開發模式：電郵服務未設定，登入連結直接俾你（正式環境唔會咁做）。' });
     }
     if (p==='/auth/email/callback' && req.method==='GET'){
       const token=url.searchParams.get('token')||'';
@@ -2203,4 +2264,5 @@ module.exports={ server, store, PersistentStore, newGame, applyMove, scores,
     adminConfig, adminEditPlayer, adminPlayerSummary, createStaffAccount,
     ensureBootstrapStaff, claimOffer, grantToPlayer, validateOfferBody,
     ensureCatalog, stripeConfig, verifyStripeSignature, processPaidSession,
-    validateProductBody, findCoupon, discountedAmount } };
+    validateProductBody, findCoupon, discountedAmount, providerConfig,
+    parseEmailAddress, sendEmail, brevoSend, magicRate } };

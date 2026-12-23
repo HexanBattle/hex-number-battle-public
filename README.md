@@ -52,7 +52,7 @@ GitHub：https://github.com/HexanBattle/hex-number-battle-public
 
 ### 未設定之前，咩用到、咩用唔到
 
-- 未填 Google／Apple／SMTP 任何 key：訪客試玩照玩；Google／Apple／電郵掣
+- 未填 Google／Apple／電郵（Brevo／SMTP）任何 key：訪客試玩照玩；Google／Apple／電郵掣
   顯示「未設定」。
 - 未設定 `DATABASE_URL`：紀錄存喺伺服器本地檔案，喺自己電腦試玩可以保留；
   但 **Render 嘅檔案系統係暫時性**，重啟／重新部署就會唔見，
@@ -114,20 +114,44 @@ GitHub：https://github.com/HexanBattle/hex-number-battle-public
 3. 四個變數填齊（`APPLE_CLIENT_ID`、`APPLE_TEAM_ID`、`APPLE_KEY_ID`、
    `APPLE_PRIVATE_KEY`），重新部署。
 
-### 3. 電郵登入（magic link，要 SMTP）
+### 3. 電郵登入（magic link，Brevo HTTPS API 優先）
 
-玩家填電郵，系統寄一條 30 分鐘有效、只可以用一次嘅登入連結去嗰個郵箱，
-撳連結就登入，唔使密碼。要一個可以寄信嘅 SMTP 服務，例如：
+玩家填電郵，系統寄一條 30 分鐘有效、只可以用一次嘅登入／綁定連結去嗰個郵箱，
+撳連結就登入，唔使密碼。
 
-- Gmail：開兩步驗證之後整 App Password，
-  `SMTP_HOST=smtp.gmail.com`、`SMTP_PORT=587`、
-  `SMTP_USER=你個Gmail`、`SMTP_PASS=App Password`、`SMTP_FROM=你個Gmail`。
-  適合試玩，量大會撞 Gmail 每日限額。
-- 正式用建議 Resend／SendGrid／Mailgun 呢類寄信服務（有免費額度，
-  超出要收費，價錢自己 check），佢哋會俾 SMTP host／user／password，
-  照填入 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASS`、`SMTP_FROM`。
+**重要：Render 免費 Web Service 會封鎖對外 SMTP 連接埠（25／465／587）**，
+所以喺 Render 免費 plan 用 Gmail SMTP 寄信會失敗（畫面出 `server_error`）。
+解決方法係用寄信服務嘅 **HTTPS API** 寄信，唔經 SMTP 連接埠。
+程式已經支援 Brevo（免費 plan 有每日額度，超出要收費，價錢自己 check），
+唔使買域名都可以做「單一寄件人驗證」：
 
-填齊之後重新部署，電郵登入即刻用到。
+1. 去 https://www.brevo.com 免費註冊（可以用 GitHub／Google 登入）。
+2. 入 Brevo 後台 **Settings → Senders, Domains & Dedicated IPs → Senders**，
+   撳 **Add a sender**，寄件人名稱填 `Hexa Clash`，
+   寄件電郵填 `happygingerland@gmail.com`，儲存。
+3. Brevo 會寄一封驗證電郵去 `happygingerland@gmail.com`，
+   開嗰封電郵撳驗證連結，寄件人狀態變成已驗證先寄到信。
+   （如果之後買咗自己域名，可以改做域名驗證，寄件人會再專業啲。）
+4. 入 **Settings → SMTP & API → API Keys**，撳 **Generate a new API key**，
+   名稱填 `Hexa Clash`，複製條 key（只顯示一次，唔好貼上 GitHub／唔好傳俾任何人）。
+5. 去 Render 後台 Web Service → **Environment**，加兩個環境變數：
+   - `BREVO_API_KEY` = 上面複製嗰條 Brevo API key
+   - `EMAIL_FROM` = `Hexa Clash <happygingerland@gmail.com>`
+     （要同 Brevo 已驗證寄件人一模一樣）
+6. 撳 **Save, rebuild, and deploy**。部署完去遊戲檔案頁填電郵試寄，
+   收到「登入連結」電郵、撳連結綁定成功就完成。
+   之後 Gmail 嗰啲 `SMTP_*` 環境變數可以留低唔用，或者刪走都得；
+   程式有 `BREVO_API_KEY` 就會優先用 Brevo HTTPS 寄信。
+
+寄唔到嗰陣，遊戲畫面會顯示友善提示（唔再係 `server_error`），
+Render Logs 會記低 Brevo 回覆狀態碼（唔會記 API key 或者登入連結），
+方便查係 key 錯、寄件人未驗證定超出免費額度。
+
+**SMTP 後備（付費 plan／自己電腦先用到）：**
+如果之後升級 Render 付費 plan，或者喺自己電腦行，
+程式仍然支援 SMTP：填 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、
+`SMTP_PASS`、`SMTP_FROM` 就得（例如 Gmail App Password）。
+冇 `BREVO_API_KEY` 嗰陣先會用 SMTP。
 
 ### 4. 永久紀錄：Render Postgres
 
@@ -156,7 +180,7 @@ node server.js
 
 然後用瀏覽器開 http://localhost:3000 就玩得。撳 Ctrl+C 停止。
 本地紀錄存喺 `data.json`（唔會上 GitHub），重啟都保留。
-未設定 SMTP 嗰陣，電郵登入連結會直接喺畫面俾你（開發模式，
+未設定電郵服務（Brevo／SMTP）嗰陣，電郵登入連結會直接喺畫面俾你（開發模式，
 正式環境唔會咁做）。想驗證功能正常，可以行 `node test.js`，
 見到 `ALL TESTS PASSED` 就係正常。
 
@@ -175,7 +199,7 @@ node server.js
   下一個人開 link 要等大約半分鐘至一分鐘先醒。
 - Render 免費 Postgres：條款同保留期自己 check，長期用建議付費。
 - Apple Developer 會員年費（做 Apple 登入先要）。
-- SMTP 寄信服務超出免費額度要收費。
+- Brevo／SMTP 寄信服務超出免費額度要收費。Render 免費 plan 封鎖 SMTP 連接埠，電郵登入要用 Brevo HTTPS API（見上面第 3 點）。
 - 域名唔係必須，想買先買。如果之後換域名，要改 `APP_BASE_URL`，
   同埋去 Google／Apple 後台改返 redirect URI／return URL。
 

@@ -44,6 +44,12 @@ services:
         sync: false
       - key: APPLE_DOMAIN_ASSOCIATION
         sync: false
+      # Email login: Render free blocks outbound SMTP ports, so Brevo
+      # HTTPS API is the working route (verify sender at brevo.com first).
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
