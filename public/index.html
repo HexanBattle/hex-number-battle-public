@@ -15,6 +15,11 @@
       <span class="playerbar-arrow" aria-hidden="true">›</span>
     </button>
 
+    <div id="accountChoices" class="accountchoices">
+      <button id="homeGuestBtn" class="choicebtn guestchoice" type="button">訪客試玩</button>
+      <button id="homeNewAccountBtn" class="choicebtn newchoice" type="button">開新帳戶登入 · 送 100 代幣</button>
+    </div>
+
     <p class="story-line">同分唔翻，要贏就要出更大嘅力。
       <button id="storyBtn" class="linkbtn" type="button">讀故事</button></p>
 
@@ -55,18 +60,23 @@
     <h2 class="view-title">👤 我的檔案</h2>
     <div id="authBox" class="authbox">
       <div id="authStatus">載入登入狀態…</div>
+      <div id="bindingRewardBox" class="rewardbox">🎁 綁定帳戶送 100 代幣（只送一次）</div>
+      <h3 id="newAccountTitle" class="choice-title">開新帳戶登入</h3>
       <div id="authButtons" class="authbtns">
-        <a id="googleBtn" class="authbtn hidden" href="/auth/google">用 Google 登入</a>
-        <a id="appleBtn" class="authbtn hidden" href="/auth/apple">用 Apple 登入</a>
+        <a id="googleBtn" class="authbtn hidden" href="/auth/google">用 Google 開新帳戶登入</a>
+        <a id="appleBtn" class="authbtn hidden" href="/auth/apple">用 Apple 開新帳戶登入</a>
       </div>
       <div id="emailBox" class="emailbox hidden">
-        <label for="emailInput">用電郵登入</label>
+        <label id="emailLabel" for="emailInput">用電郵開新帳戶登入</label>
         <input id="emailInput" type="email" placeholder="你嘅電郵地址" autocomplete="email">
         <button id="emailBtn" class="authbtn" type="button">寄登入連結俾我</button>
       </div>
-      <button id="guestBtn" class="authbtn guestbtn" type="button">即刻玩 · 訪客試玩</button>
-      <p id="guestNote" class="authnote">唔使登入，撳上面就玩得。紀錄會先幫你留住，之後綁定正式帳戶都唔會唔見。</p>
       <p id="comingSoon" class="comingsoon hidden"></p>
+      <div id="guestChoice">
+        <div class="choice-divider"><span>或者</span></div>
+        <button id="guestBtn" class="authbtn guestbtn" type="button">即刻玩 · 訪客試玩</button>
+        <p id="guestNote" class="authnote">唔使登入，撳上面就玩得。紀錄會先幫你留住，之後綁定正式帳戶都唔會唔見，仲有 100 代幣獎勵。</p>
+      </div>
       <div id="boundBox"></div>
       <div id="profileBox"></div>
       <div id="mergeBox" class="hidden">

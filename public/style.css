@@ -135,3 +135,20 @@ body.in-game .bottomnav{display:none}
  .mode-tabs .tab{font-size:13px}
  .joinbtn{padding:0 12px}
 }
+
+/* Account choices: guest vs new account, compact on home, clear in profile */
+.accountchoices{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin:10px 0 0}
+.accountchoices.hidden{display:none}
+.choicebtn{padding:11px 6px;border-radius:999px;background:rgba(2,6,23,.6);color:#fff;
+ font-weight:900;font-size:14px;cursor:pointer}
+.choicebtn.guestchoice{border:3px solid #4ade80;box-shadow:0 0 10px rgba(74,222,128,.7)}
+.choicebtn.newchoice{border:2px solid #facc15;box-shadow:0 0 10px rgba(250,204,21,.6)}
+.rewardbox{margin:10px 0;padding:10px;border-radius:12px;text-align:center;font-weight:900;
+ color:#fef9c3;border:2px solid #facc15;background:rgba(54,40,2,.55);
+ box-shadow:0 0 10px rgba(250,204,21,.4)}
+.rewardbox.claimed{border-color:#4ade80;color:#bbf7d0;background:rgba(5,46,22,.45);
+ box-shadow:0 0 10px rgba(74,222,128,.35)}
+.choice-title{margin:12px 0 4px;font-size:16px;letter-spacing:.1em}
+.choice-divider{display:flex;align-items:center;gap:10px;margin:14px 0 2px;color:#94a3b8;font-size:13px}
+.choice-divider::before,.choice-divider::after{content:'';flex:1;border-top:1px solid rgba(148,163,184,.45)}
+@media (max-width:380px){.choicebtn{font-size:13px}}

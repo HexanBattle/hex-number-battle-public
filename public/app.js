@@ -41,8 +41,11 @@ function authUiState(providers,u){
   const anyFormal=show.google||show.apple||show.email;
   const coming=[['google','Google'],['apple','Apple'],['email','電郵']]
     .filter(([p])=>!providers[p]&&!bound(p)).map(([,label])=>label);
+  const rewardClaimed=!!(u&&u.bindingRewardClaimed);
   return {show,anyFormal,comingSoon:coming.length?coming.join('／')+' 登入即將推出':'',
-    guest:!u};
+    guest:!u,rewardClaimed,rewardEligible:!rewardClaimed,rewardTokens:100,
+    rewardText:rewardClaimed?'🎁 綁定帳戶獎勵 100 代幣 · 已領取 ✓'
+      :'🎁 綁定帳戶送 100 代幣（只送一次）'};
 }
 // Guest progress worth protecting: any XP/level/match, or tokens/credits
 // changed from the starter state. Bound accounts and fresh guests: no prompt.
@@ -70,9 +73,9 @@ function updateGuestReminders(){
       $('guestBannerText').textContent=guestProgressText(u);
       const ui=authUiState(authProviders,u);
       const actions=[];
-      if(ui.show.google)actions.push('<a class="authbtn" data-bind-link href="/auth/google">綁定 Google 帳戶，保留紀錄</a>');
-      if(ui.show.apple)actions.push('<a class="authbtn" data-bind-link href="/auth/apple">綁定 Apple 帳戶，保留紀錄</a>');
-      if(ui.show.email)actions.push('<button class="authbtn" type="button" data-bind-email>用電郵綁定，保留紀錄</button>');
+      if(ui.show.google)actions.push('<a class="authbtn" data-bind-link href="/auth/google">綁定 Google 帳戶，保留紀錄 · 送 100 代幣</a>');
+      if(ui.show.apple)actions.push('<a class="authbtn" data-bind-link href="/auth/apple">綁定 Apple 帳戶，保留紀錄 · 送 100 代幣</a>');
+      if(ui.show.email)actions.push('<button class="authbtn" type="button" data-bind-email>用電郵綁定，保留紀錄 · 送 100 代幣</button>');
       if(!actions.length)actions.push('<span class="authnote">正式登入即將推出；推出後記得返嚟綁定，唔好清除呢部機嘅瀏覽器資料住。</span>');
       $('guestBannerActions').innerHTML=actions.join('');
     }
@@ -110,22 +113,38 @@ function renderAuth(){
   const ui=authUiState(authProviders,u);
   for(const [id,key,label] of [['googleBtn','google','Google'],['appleBtn','apple','Apple']]){
     const el=$(id);
-    el.textContent=u?'綁定 '+label+' 帳戶':'用 '+label+' 登入';
+    el.textContent=!u?'用 '+label+' 開新帳戶登入':'綁定 '+label+' 帳戶';
     el.classList.toggle('hidden',!ui.show[key]);
   }
   $('authButtons').classList.toggle('hidden',!(ui.show.google||ui.show.apple));
   $('emailBox').classList.toggle('hidden',!ui.show.email);
+  $('emailLabel').textContent=!u?'用電郵開新帳戶登入':'綁定電郵帳戶';
   $('emailBtn').textContent=u?'寄綁定連結俾我':'寄登入連結俾我';
   $('emailBtn').disabled=false;
+  $('newAccountTitle').textContent=!u?'開新帳戶登入'
+    :(u.guestOnly?'綁定正式帳戶':'綁定其他登入方式');
+  const rewardBox=$('bindingRewardBox');
+  rewardBox.textContent=ui.rewardText;
+  rewardBox.classList.toggle('claimed',ui.rewardClaimed);
   $('guestBtn').classList.toggle('hidden',!ui.guest);
   $('guestNote').classList.toggle('hidden',!ui.guest);
+  $('guestChoice').classList.toggle('hidden',!ui.guest);
+  // Home choices stay compact: guest vs new account before login,
+  // bind-for-reward while guest, hidden once formally bound + claimed.
+  const choices=$('accountChoices');
+  const showChoices=!u||u.guestOnly||ui.rewardEligible;
+  choices.classList.toggle('hidden',!showChoices);
+  $('homeGuestBtn').classList.toggle('hidden',!!(u&&!u.guestOnly));
+  $('homeGuestBtn').textContent=u&&u.guestOnly?'訪客試玩中':'訪客試玩';
+  $('homeNewAccountBtn').textContent=!u?'開新帳戶登入 · 送 100 代幣'
+    :'綁定帳戶 · 送 100 代幣';
   $('comingSoon').textContent=ui.comingSoon;
   $('comingSoon').classList.toggle('hidden',!ui.comingSoon);
   $('logoutBtn').classList.toggle('hidden',!u);
   if(!u){
     $('authStatus').textContent=ui.anyFormal
-      ?'登入後，紀錄會永久保存，用嚟升 level；唔想登入住都可以先訪客試玩，之後綁定返都得。'
-      :'而家可以即刻訪客試玩，唔使登入。打過嘅紀錄會先幫你留住，之後正式登入推出嗰陣綁定返，等級同紀錄唔會唔見。';
+      ?'揀一個方式開始：開新帳戶登入，紀錄永久保存，第一次綁定送 100 代幣；或者訪客試玩，之後綁定返都得，獎勵照送。'
+      :'而家可以即刻訪客試玩，唔使登入。打過嘅紀錄會先幫你留住，之後開新帳戶綁定返，等級同紀錄唔會唔見，第一次綁定送 100 代幣。';
     $('boundBox').innerHTML=''; $('profileBox').innerHTML='';
     updateGuestReminders();
     $('offersList').innerHTML='<div>登入或者訪客試玩之後，優惠會喺呢度出現。</div>';
@@ -137,8 +156,8 @@ function renderAuth(){
   }
   $('authStatus').textContent=(u.guestOnly?'訪客試玩中':'已登入')+'：'+u.name+
     (u.email?'（'+u.email+'）':'')+
-    (u.guestOnly?(ui.anyFormal?' — 綁定上面嘅帳戶之後，換機都搵得返紀錄。'
-      :' — 紀錄會先幫你留住，正式登入推出後綁定返就得。'):'');
+    (u.guestOnly?(ui.anyFormal?' — 綁定上面嘅帳戶之後，換機都搵得返紀錄，第一次綁定送 100 代幣。'
+      :' — 紀錄會先幫你留住，正式登入推出後綁定返就得，第一次綁定送 100 代幣。'):'');
   $('boundBox').innerHTML=u.providers.filter(p=>p!=='guest').map(p=>
     `<span class="chip">${PROVIDER_LABEL[p]} 已綁定 ✓</span>`).join('');
   const pct=u.xpForNextLevel?Math.min(100,Math.round(u.xpIntoLevel/u.xpForNextLevel*100)):100;
@@ -271,6 +290,11 @@ $('guestBtn').onclick=async()=>{
     $('authMsg').textContent='訪客模式開始，紀錄會先幫你留住，之後綁定正式帳戶都唔會唔見。';
   }catch(e){ $('authMsg').textContent='訪客登入唔到：'+e.message; }
 };
+$('homeGuestBtn').onclick=()=>{
+  if(currentUser&&currentUser.guestOnly){ showView('profile'); return; }
+  if(!currentUser)$('guestBtn').click();
+};
+$('homeNewAccountBtn').onclick=()=>showView('profile');
 $('logoutBtn').onclick=async()=>{
   if(guestHasProgress(currentUser)&&
      !confirm('你而家係訪客，登出之後呢部機未必搵得返你嘅等級、經驗同對戰紀錄。建議先綁定帳戶。確定要登出？'))return;
@@ -299,13 +323,17 @@ $('emailBtn').onclick=async()=>{
     apple_cancelled_or_expired:'Apple 登入已取消或者過期。',
     google_failed:'Google 登入失敗，請再試。', apple_failed:'Apple 登入失敗，請再試。'};
   if(err&&msgs[err])$('authMsg').textContent=msgs[err];
-  if(ok)$('authMsg').textContent='登入成功，紀錄已經連返你嘅帳戶。';
+  if(ok)$('authMsg').textContent=q.get('binding_reward')
+    ?'綁定成功，送你 100 代幣'
+    :'登入成功，紀錄已經連返你嘅帳戶。';
   if(merge){
     $('mergeBox').classList.remove('hidden');
     $('mergeConfirmBtn').onclick=async()=>{
       try{ const d=await api('/api/auth/merge/confirm',{mergeId:merge});
         currentUser=d.user; $('mergeBox').classList.add('hidden'); renderAuth();
-        $('authMsg').textContent='合併完成，等級同紀錄已經併入。';
+        $('authMsg').textContent=d.bindingReward
+          ?'合併完成，綁定成功，送你 100 代幣'
+          :'合併完成，等級同紀錄已經併入。';
       }catch(e){ $('authMsg').textContent='合併唔到：'+e.message; }
     };
     $('mergeCancelBtn').onclick=async()=>{
@@ -314,7 +342,8 @@ $('emailBtn').onclick=async()=>{
       $('authMsg').textContent='冇合併，兩個帳戶分開保留。你可以登出而家帳戶，再用嗰個登入方式入返另一個帳戶。';
     };
   }
-  if(err||ok)history.replaceState(null,'',location.pathname);
+  if(err||ok||merge){ showView('profile');
+    history.replaceState(null,'',location.pathname); }
 })();
 document.querySelectorAll('[data-mode]').forEach(t=>t.onclick=()=>{
   document.querySelectorAll('[data-mode]').forEach(x=>x.classList.remove('active'));
