@@ -45,6 +45,8 @@
     <nav class="tabs" id="adminTabs">
       <button class="tab active" data-tab="players" type="button">玩家管理</button>
       <button class="tab" data-tab="offers" type="button">優惠／推廣</button>
+      <button class="tab" data-tab="orders" type="button">訂單</button>
+      <button class="tab" data-tab="products" type="button">商店產品</button>
       <button class="tab" data-tab="staff" id="staffTab" type="button">員工帳戶</button>
       <button class="tab" data-tab="audit" id="auditTab" type="button">更改紀錄</button>
       <button class="tab" data-tab="account" type="button">我的帳戶</button>
@@ -176,7 +178,66 @@
     </section>
 
     <!-- 員工 -->
-    <section id="tab-staff" class="hidden">
+    
+    <!-- 訂單 -->
+    <section id="tab-orders" class="hidden">
+      <h2>訂單（Stripe）</h2>
+      <p class="hint">客戶服務可以睇訂單；退款／補償要 owner／admin 處理，全部留紀錄。</p>
+      <form id="orderSearchForm" class="searchbar">
+        <input id="orderQ" type="search" placeholder="訂單 ID／玩家／電郵／Stripe ID">
+        <select id="orderStatus"><option value="">全部狀態</option>
+          <option value="pending">待付款</option><option value="paid">已付款</option>
+          <option value="refunded">已退款</option><option value="cancelled">已取消</option>
+          <option value="unmatched">未配對</option></select>
+        <button class="authbtn" type="submit">搜尋</button>
+      </form>
+      <div id="orderList"></div>
+      <section id="orderDetailBox" class="hidden">
+        <h3>訂單詳情</h3><div id="orderDetail"></div>
+        <form id="refundForm" class="searchbar">
+          <input id="refundReason" maxlength="500" placeholder="退款原因（必填）">
+          <label><input id="refundManual" type="checkbox"> 手動退款（唔經 Stripe）</label>
+          <button class="authbtn" type="submit">確認退款</button>
+        </form>
+        <form id="compensateForm" class="searchbar">
+          <input id="c_tokens" type="number" min="0" step="1" placeholder="補償代幣">
+          <input id="c_energy" type="number" min="0" max="5" step="1" placeholder="補償體力">
+          <input id="c_reason" maxlength="500" placeholder="補償原因（必填）">
+          <button class="authbtn" type="submit">派補償</button>
+        </form>
+      </section>
+    </section>
+
+    <!-- 商店產品 -->
+    <section id="tab-products" class="hidden">
+      <h2>商店產品</h2>
+      <p class="hint" id="stripeStatus"></p>
+      <div id="productList"></div>
+      <h3>新增／更改產品（owner／admin）</h3>
+      <form id="productForm">
+        <div class="editgrid">
+          <label>產品 ID（新增先填）<input id="pr_id" placeholder="pack_small"></label>
+          <label>名稱<input id="pr_name"></label>
+          <label>說明<input id="pr_description"></label>
+          <label>類型<select id="pr_kind"><option value="tokens">代幣</option>
+            <option value="energy">體力</option><option value="reveal">公開手牌</option>
+            <option value="pass">月費 Pass</option></select></label>
+          <label>代幣數量<input id="pr_tokens" type="number" min="0" step="1"></label>
+          <label>體力數量<input id="pr_energy" type="number" min="0" step="1"></label>
+          <label>免費公開手牌次數<input id="pr_reveal" type="number" min="0" step="1"></label>
+          <label>Pass 日數<input id="pr_passDays" type="number" min="0" step="1"></label>
+          <label>HKD 價錢（分，HK$18=1800）<input id="pr_hkd" type="number" min="0" step="1"></label>
+          <label>TWD 價錢（分，NT$75=7500）<input id="pr_twd" type="number" min="0" step="1"></label>
+          <label>排序<input id="pr_sort" type="number" step="1"></label>
+          <label>狀態<select id="pr_active"><option value="true">上架</option>
+            <option value="false">下架</option></select></label>
+        </div>
+        <label>更改原因<input id="pr_reason" maxlength="500" placeholder="例如：調整代幣包價錢"></label>
+        <button class="bigbtn" type="submit">儲存產品</button>
+      </form>
+    </section>
+
+<section id="tab-staff" class="hidden">
       <h2>員工帳戶</h2>
       <div id="staffList"></div>
       <h3>新增員工（客戶服務／admin）</h3>

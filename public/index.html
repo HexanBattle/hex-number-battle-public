@@ -11,6 +11,11 @@
   <button id="storyBtn" class="linkbtn">讀故事</button></p>
   <div id="authBox" class="authbox">
     <div id="authStatus">載入登入狀態…</div>
+    <div id="guestBanner" class="guestbanner hidden" role="alert">
+      <b>⚠️ 你而家係訪客，紀錄只暫時留喺呢部機。</b>
+      <span id="guestBannerText">登入綁定帳戶，先可以永久保留等級、經驗同對戰紀錄。離開或者清除瀏覽器資料之前唔綁定，有機會冇晒之前嘅紀錄同經驗值。</span>
+      <div id="guestBannerActions" class="guestbanneractions"></div>
+    </div>
     <div id="authButtons" class="authbtns">
       <a id="googleBtn" class="authbtn hidden" href="/auth/google">用 Google 登入</a>
       <a id="appleBtn" class="authbtn hidden" href="/auth/apple">用 Apple 登入</a>
@@ -38,6 +43,20 @@
     <div><b>我的優惠</b></div>
     <div id="offersList"></div>
     <p id="offersMsg" class="msg"></p>
+  </div>
+  <div id="shopBox" class="authbox">
+    <div><b>商店</b> <span id="shopMode" class="chip hidden"></span></div>
+    <p id="shopNote" class="authnote">載入商店…</p>
+    <div class="tabs" id="shopCurrency" role="tablist">
+      <button data-cur="hkd" class="tab active" type="button">港幣 HKD</button>
+      <button data-cur="twd" class="tab" type="button">新台幣 TWD</button>
+    </div>
+    <label>折扣券碼（如有）<input id="couponInput" placeholder="例如 CPN-XXXX"></label>
+    <div id="shopList"></div>
+    <p id="shopMsg" class="msg"></p>
+    <div id="myOrders"></div>
+    <p class="authnote">付款由 Stripe 安全處理；買之前請先綁定正式帳戶，買到嘅代幣／體力／Pass 會入去你帳戶。
+    <a href="/terms">條款</a> · <a href="/privacy">私隱</a> · <a href="/refund">退款政策</a></p>
   </div>
   <label>玩家名稱 <input id="name" maxlength="24" placeholder="例如：Man"></label>
   <div class="tabs" role="tablist">
@@ -68,6 +87,11 @@
     <div class="score red"><span id="redName">紅方</span><b id="redScore">0</b></div>
   </div>
   <div id="coach" class="coach hidden"></div>
+  <div id="guestGameReminder" class="guestbanner hidden" role="alert">
+    <b>⚠️ 訪客紀錄未永久保存</b>
+    <span id="guestGameReminderText"></span>
+    <button id="guestBindBtn" class="authbtn" type="button">返大廳登入綁定，保留紀錄</button>
+  </div>
   <svg id="board" viewBox="-260 -260 520 520" aria-label="棋盤"></svg>
   <div id="hand" class="hand"></div>
   <p id="gameMsg" class="msg"></p>

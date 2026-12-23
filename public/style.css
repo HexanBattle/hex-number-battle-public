@@ -77,3 +77,12 @@ dialog{max-width:560px;border-radius:16px;border:2px solid #facc15;background:#0
 .history{margin:8px 0;padding:0;list-style:none;font-size:13px;color:#e2e8f0}
 .history li{padding:6px 0;border-bottom:1px solid rgba(100,116,139,.35)}
 #mergeBox{margin:10px 0;padding:10px;border-radius:10px;border:2px solid #facc15;color:#fef9c3}
+
+.guestbanner{margin:10px 0;padding:12px;border-radius:12px;border:2px solid #facc15;
+ color:#fef9c3;background:rgba(54,40,2,.65);line-height:1.65;
+ box-shadow:0 0 12px rgba(250,204,21,.45)}
+.guestbanner b{display:block;color:#fde047}
+.guestbanneractions{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.guestbanneractions:empty{display:none}
+#guestGameReminder .authbtn{margin-top:10px}
+@media (max-width:480px){.guestbanner{padding:11px;font-size:15px}}

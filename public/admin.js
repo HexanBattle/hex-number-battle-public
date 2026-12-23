@@ -5,7 +5,7 @@ const fmt=ts=>ts?new Date(ts).toLocaleString('zh-Hant'):'—';
 const roleName={owner:'Owner（主管理員）',admin:'Admin',customer_service:'客戶服務'};
 const offerTypeName={token_grant:'送代幣',energy_grant:'送體力',discount_coupon:'折扣券',
   free_reveal:'免費公開手牌',special_unlock:'解鎖特別牌'};
-let csrf=null,myRole=null,page=1,pages=1,currentPlayer=null,offers=[];
+let csrf=null,myRole=null,page=1,pages=1,currentPlayer=null,offers=[],currentOrder=null,products=[];
 
 function msg(t){ $('msg').textContent=t||''; }
 async function api(path,opts={}){
@@ -37,7 +37,7 @@ async function refreshStatus(){
     $('staffTab').classList.toggle('hidden',!manage);
     $('auditTab').classList.toggle('hidden',!manage);
     $('offerCreateBox').classList.toggle('hidden',!manage);
-    await Promise.all([loadPlayers(),loadOffers()]);
+    await Promise.all([loadPlayers(),loadOffers(),loadOrders(),loadProducts()]);
     if(manage) await Promise.all([loadStaff(),loadAudit()]);
   }
   return st;
@@ -63,9 +63,89 @@ $('logoutBtn').addEventListener('click',async()=>{
 $('adminTabs').addEventListener('click',e=>{
   const btn=e.target.closest('[data-tab]'); if(!btn) return;
   document.querySelectorAll('#adminTabs .tab').forEach(t=>t.classList.toggle('active',t===btn));
-  for(const name of ['players','offers','staff','audit','account'])
+  for(const name of ['players','offers','orders','products','staff','audit','account'])
     $('tab-'+name).classList.toggle('hidden',name!==btn.dataset.tab);
 });
+
+
+// ---- orders / products ----
+const money=(minor,cur)=>cur==='twd'?'NT$'+((minor||0)/100).toFixed(0):'HK$'+((minor||0)/100).toFixed(2);
+async function loadOrders(){
+  const q=encodeURIComponent($('orderQ').value.trim());
+  const status=encodeURIComponent($('orderStatus').value);
+  const d=await api(`/api/admin/orders?q=${q}&status=${status}&pageSize=50`);
+  $('orderList').innerHTML=d.orders.map(o=>`
+    <button class="player-card" type="button" data-order="${esc(o.id)}">
+      <b>${esc(o.productName||o.productId||'產品')}</b>　${esc(o.status)}　${money(o.amountTotal,o.currency)}
+      <div class="meta">${esc(o.playerName||'')} ${esc(o.playerEmail||'')}｜${fmt(o.createdAt)}｜訂單 ${esc(o.id)}</div>
+    </button>`).join('')||'<p>未有訂單。</p>';
+}
+$('orderSearchForm').addEventListener('submit',async e=>{e.preventDefault();
+  try{await loadOrders();}catch(err){msg(err.message);}});
+$('orderList').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-order]'); if(!b)return;
+  try{ const d=await api('/api/admin/orders/'+b.dataset.order);
+    currentOrder=d.order;
+    $('orderDetail').innerHTML=`<div>訂單 ${esc(currentOrder.id)}｜狀態 ${esc(currentOrder.status)}</div>
+      <div>玩家：${esc(currentOrder.playerName||'')}（${esc(currentOrder.playerEmail||'冇電郵')}）</div>
+      <div>產品：${esc(currentOrder.productName||'')}｜金額：${money(currentOrder.amountTotal,currentOrder.currency)}
+      ${currentOrder.couponCode?'｜折扣券 '+esc(currentOrder.couponCode):''}</div>
+      <div>Stripe Session：${esc(currentOrder.stripeSessionId||'—')}</div>
+      <div>Payment Intent：${esc(currentOrder.stripePaymentIntentId||'—')}</div>
+      <div>建立：${fmt(currentOrder.createdAt)}｜付款：${fmt(currentOrder.paidAt)}｜退款：${fmt(currentOrder.refundedAt)}</div>`;
+    $('orderDetailBox').classList.remove('hidden');
+  }catch(err){msg(err.message);}
+});
+$('refundForm').addEventListener('submit',async e=>{e.preventDefault();
+  if(!currentOrder)return;
+  if(!confirm('確定退款呢張訂單？'))return;
+  try{ await post('/api/admin/orders/'+currentOrder.id+'/refund',
+      {reason:$('refundReason').value,confirm:true,manual:$('refundManual').checked});
+    msg('退款已處理。'); await loadOrders();
+  }catch(err){msg(err.message);}});
+$('compensateForm').addEventListener('submit',async e=>{e.preventDefault();
+  if(!currentOrder)return;
+  try{ await post('/api/admin/orders/'+currentOrder.id+'/compensate',
+      {tokens:parseInt($('c_tokens').value)||0,energy:parseInt($('c_energy').value)||0,
+       reason:$('c_reason').value});
+    msg('補償已派俾玩家。');
+  }catch(err){msg(err.message);}});
+async function loadProducts(){
+  const d=await api('/api/admin/products'); products=d.products;
+  $('stripeStatus').textContent=d.stripe.configured
+    ?('Stripe 已設定'+(d.stripe.testMode?'（測試模式，唔會真扣款）':'（正式模式）'))
+    :'Stripe 未設定：商店會顯示「即將推出」，填好 Render Environment 嘅 Stripe keys 先開放付款。';
+  $('productList').innerHTML=products.map(pr=>`
+    <button class="player-card" type="button" data-product="${esc(pr.id)}">
+      <b>${esc(pr.name)}</b>　${pr.active?'上架':'下架'}　HK$${((pr.prices.hkd||0)/100).toFixed(2)} / NT$${((pr.prices.twd||0)/100).toFixed(0)}
+      <div class="meta">${esc(pr.id)}｜${esc(pr.description||'')}</div>
+    </button>`).join('')||'<p>未有產品。</p>';
+}
+$('productList').addEventListener('click',e=>{
+  const b=e.target.closest('[data-product]'); if(!b)return;
+  const pr=products.find(x=>x.id===b.dataset.product); if(!pr)return;
+  $('pr_id').value=pr.id; $('pr_name').value=pr.name;
+  $('pr_description').value=pr.description||''; $('pr_kind').value=pr.kind;
+  $('pr_tokens').value=pr.tokens||0; $('pr_energy').value=pr.energy||0;
+  $('pr_reveal').value=pr.revealCredits||0; $('pr_passDays').value=pr.passDays||0;
+  $('pr_hkd').value=pr.prices.hkd||0; $('pr_twd').value=pr.prices.twd||0;
+  $('pr_sort').value=pr.sort||0; $('pr_active').value=String(pr.active);
+});
+$('productForm').addEventListener('submit',async e=>{e.preventDefault();
+  const id=$('pr_id').value.trim();
+  const body={name:$('pr_name').value,description:$('pr_description').value,
+    kind:$('pr_kind').value,tokens:parseInt($('pr_tokens').value)||0,
+    energy:parseInt($('pr_energy').value)||0,
+    revealCredits:parseInt($('pr_reveal').value)||0,
+    passDays:parseInt($('pr_passDays').value)||0,
+    prices:{hkd:parseInt($('pr_hkd').value)||0,twd:parseInt($('pr_twd').value)||0},
+    sort:parseInt($('pr_sort').value)||0,active:$('pr_active').value==='true',
+    reason:$('pr_reason').value||undefined};
+  try{
+    if(id&&products.some(x=>x.id===id)) await patch('/api/admin/products/'+id,body);
+    else await post('/api/admin/products',{...body,id});
+    msg('產品已儲存。'); await loadProducts();
+  }catch(err){msg(err.message);}});
 
 // ---- players ----
 async function loadPlayers(){
