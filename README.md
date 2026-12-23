@@ -246,7 +246,7 @@ node server.js
 ### 優惠／推廣
 
 - owner／admin 喺後台「優惠／推廣」開優惠：送代幣、送體力、
-  折扣券（百分比／固定金額，留俾未來收費商店用，而家唔涉及真付款）、
+  折扣券（百分比／固定金額，喺商店結帳嗰陣核銷）、
   免費公開手牌次數、解鎖特別牌。
 - 可設定開始／結束時間、對象（全部玩家／新玩家／指定玩家）、
   最多領取人數、優惠碼。
@@ -255,4 +255,68 @@ node server.js
 - 玩家喺遊戲大廳「我的優惠」見到同領取，每人每個優惠只可以領一次；
   伺服器會驗證到期、名額、對象同優惠碼，領取會入帳同留紀錄。
 - 折扣券領取後會存喺玩家帳戶（券碼、折扣、到期、未用／已用），
-  未來接商店收費嗰陣先核銷。
+  玩家喺商店結帳填券碼，付款成功先標記已用。
+
+
+## Stripe 收錢商店（測試模式就緒，未開通唔會收錢）
+
+商店已經接好 Stripe Checkout，但**未填 Stripe keys 之前唔會收任何錢**：
+玩家版面會顯示「商店即將推出」，購買掣唔會去到付款頁。
+填咗測試 keys（`sk_test_`）之後會顯示「測試模式 · 唔會真扣款」。
+
+賣緊咩（後台「商店產品」可以改價錢／數量／上架下架，
+價錢用最小單位：HK$18 = 1800、NT$75 = 7500）：
+
+- 代幣包 · 小：500 代幣，HK$18 / NT$75
+- 代幣包 · 大：1,500 代幣，HK$45 / NT$190
+- 體力補滿：HK$12 / NT$50
+- 公開手牌包：5 次免費公開手牌，HK$15 / NT$65
+- 月費 Pass（30 日）：1,000 代幣＋10 次免費公開手牌＋Pass 身份，
+  HK$38 / NT$160。**一次性付款買 30 日，唔自動續費**
+  （真訂閱自動續費要之後再接 Stripe Billing，唔好誤會已經有）。
+
+購買流程：玩家必須先綁定正式帳戶（訪客唔買得，訪客進度會保留），
+揀產品同貨幣（HKD／TWD）、填折扣券碼（如有），去 Stripe 安全付款頁；
+**付款成功後 Stripe webhook 通知伺服器，伺服器先入帳**
+（代幣／體力／公開手牌／Pass），折扣券先標記已用。
+Webhook 重送唔會重複入帳。訂單喺後台「訂單」分頁查到：
+客戶服務可以睇，owner／admin 先可以退款（經 Stripe 原路退，
+或者揀手動退款只改紀錄）同派補償，全部要填原因、留審計紀錄。
+
+### 開通步驟（你要自己做，keys 唔好俾任何人、唔好入 GitHub）
+
+1. 自己去 stripe.com 開帳戶（個人／公司資料、銀行戶口、稅務資料
+   要你自己填，呢啲冇人可以代你開）。
+2. 先用**測試模式**：Stripe Dashboard 右上角開 Test mode，
+   Developers → API keys，抄低 Publishable key（`pk_test_...`）
+   同 Secret key（`sk_test_...`）。
+3. Developers → Webhooks → Add endpoint：
+   - Endpoint URL：`https://hex-number-battle.onrender.com/api/stripe/webhook`
+   - Events：`checkout.session.completed`、`checkout.session.expired`
+   - 抄低嗰個 endpoint 嘅 Signing secret（`whsec_...`）。
+4. 去 Render → Web Service → Environment，填：
+   `STRIPE_PUBLISHABLE_KEY`、`STRIPE_SECRET_KEY`、`STRIPE_WEBHOOK_SECRET`
+   （全部填測試模式嗰組），儲存等重新部署。
+5. 用正式帳戶登入遊戲，商店應該顯示「測試模式」。
+   用 Stripe 測試卡付款：卡號 `4242 4242 4242 4242`，
+   到期日填任何未來日期，CVC 任何 3 位數，郵編任何。
+   付款後返遊戲，代幣應該入帳；後台「訂單」應該見到已付款訂單。
+   再試埋取消付款、折扣券、退款各一次。
+6. 測試全部無問題，先考慮正式收錢（下面清單）。
+
+### 正式收錢前清單（go-live）
+
+- [ ] Stripe 帳戶完成身份／公司／銀行／稅務驗證，開通正式模式
+- [ ] 喺正式模式重做一次 Webhook endpoint（正式模式嘅 `whsec_` 同
+      測試模式唔同），將 Render 三條 keys 換成正式 keys（`pk_live_`／`sk_live_`）
+- [ ] 審閱 `/terms`、`/privacy`、`/refund` 三頁草稿，填返營運者名稱、
+      聯絡電郵、退款期限；唔肯定就搵律師睇，唔好直接照用草稿收錢
+- [ ] 確認產品價錢、貨幣、稅務處理（Stripe Tax 要唔要開）
+- [ ] 確認資料庫係付費／長保存方案，訂單同帳戶紀錄唔會因免費資料庫
+      到期消失；定期備份
+- [ ] 用真卡買一次最平產品，再退款一次，確認入帳同退款都正常
+- [ ] 客服流程定好：邊個可以退款、幾耐回覆、未成年購買點處理
+
+安全提示：Secret key 同 Webhook secret 只可以放 Render Environment，
+唔好寫入 GitHub、唔好傳俾任何人（包括 Muse）。如果懷疑洩露，
+即刻去 Stripe Dashboard 換 key。

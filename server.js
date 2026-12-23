@@ -16,7 +16,9 @@
  * On Render the filesystem is ephemeral, so production MUST set
  * DATABASE_URL (Render Postgres) for permanent records.
  *
- * Charging: NO real charging is implemented. See /api/billing/* stubs.
+ * Charging: Stripe Checkout shop (test-mode ready). No money moves until
+ * the owner sets STRIPE_SECRET_KEY/STRIPE_WEBHOOK_SECRET in hosting env.
+ * Tokens/energy/pass are credited ONLY by the verified Stripe webhook.
  * Never commit real secrets; provider keys come from env vars only.
  */
 const http = require('http');
@@ -25,6 +27,7 @@ const path = require('path');
 const crypto = require('crypto');
 const net = require('net');
 const tls = require('tls');
+const https = require('https');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -54,10 +57,28 @@ const BOARD_SIZES = { short:20, medium:36, long:50 };
 const ENERGY_CAP = 5, ENERGY_REGEN_MS = 12*60*1000;
 const STARTER_TOKENS = 300, WIN_TOKENS = 100, REVEAL_COST = 200;
 const XP_WIN = 100, XP_DRAW = 50, XP_LOSS = 30, XP_PER_LEVEL = 500, MAX_LEVEL = 10;
-const TOKEN_PACKS = [ // TODO(charging): wire these to Stripe Prices
-  { id:'pack_small', tokens:500,  priceEnv:'STRIPE_PRICE_PACK_SMALL' },
-  { id:'pack_large', tokens:1500, priceEnv:'STRIPE_PRICE_PACK_LARGE' },
-  { id:'pass_monthly', tokens:0, priceEnv:'STRIPE_PRICE_PASS_MONTHLY' },
+const TOKEN_PACKS = [ // legacy ids kept for /api/config compatibility
+  { id:'pack_small', tokens:500 }, { id:'pack_large', tokens:1500 },
+  { id:'pass_monthly', tokens:1000 },
+];
+// Default shop catalog (admin/owner-editable, persisted). Prices are minor
+// units (HKD cents / TWD cents). Grants are credited by webhook only.
+const DEFAULT_PRODUCTS = [
+  { id:'pack_small', name:'代幣包 · 小', description:'500 代幣', kind:'tokens',
+    tokens:500, energy:0, revealCredits:0, passDays:0, active:true, sort:1,
+    prices:{ hkd:1800, twd:7500 } },
+  { id:'pack_large', name:'代幣包 · 大', description:'1,500 代幣', kind:'tokens',
+    tokens:1500, energy:0, revealCredits:0, passDays:0, active:true, sort:2,
+    prices:{ hkd:4500, twd:19000 } },
+  { id:'energy_refill', name:'體力補滿', description:'即刻補滿體力（上限 5）', kind:'energy',
+    tokens:0, energy:5, revealCredits:0, passDays:0, active:true, sort:3,
+    prices:{ hkd:1200, twd:5000 } },
+  { id:'reveal_pack', name:'公開手牌包', description:'5 次免費公開手牌', kind:'reveal',
+    tokens:0, energy:0, revealCredits:5, passDays:0, active:true, sort:4,
+    prices:{ hkd:1500, twd:6500 } },
+  { id:'pass_monthly', name:'月費 Pass（30 日）', description:'1,000 代幣 + 10 次免費公開手牌 + Pass 身份 30 日（一次性付款，唔自動續費）',
+    kind:'pass', tokens:1000, energy:0, revealCredits:10, passDays:30, active:true, sort:5,
+    prices:{ hkd:3800, twd:16000 } },
 ];
 
 const uid = () => crypto.randomBytes(12).toString('hex');
@@ -102,6 +123,7 @@ function normalizeAccount(a){
   a.ledger = a.ledger || []; a.history = a.history || [];
   a.revealCredits = a.revealCredits || 0;
   a.unlockedSpecials = a.unlockedSpecials || [];
+  a.passUntil = a.passUntil || null;
   return a;
 }
 function isGuestOnly(a){
@@ -115,6 +137,12 @@ function refreshEnergy(acct){
   if (acct.energy >= ENERGY_CAP) acct.energyUpdatedAt = now;
   return acct;
 }
+function accountHasProgress(a){
+  return (a.xp||0)>0 || levelFromXp(a.xp)>1 ||
+    (a.wins||0)+(a.losses||0)+(a.draws||0)>0 || (a.history||[]).length>0 ||
+    a.tokens!==STARTER_TOKENS || (a.revealCredits||0)>0 ||
+    (a.unlockedSpecials||[]).length>0;
+}
 function publicAccount(a, full){
   refreshEnergy(a);
   const level = levelFromXp(a.xp);
@@ -126,7 +154,9 @@ function publicAccount(a, full){
     xpIntoLevel: level>=MAX_LEVEL ? XP_PER_LEVEL : a.xp % XP_PER_LEVEL,
     xpForNextLevel: level>=MAX_LEVEL ? null : XP_PER_LEVEL,
     wins:a.wins, losses:a.losses, draws:a.draws,
+    matchCount:(a.history||[]).length, hasProgress:accountHasProgress(a),
     revealCredits:a.revealCredits||0, unlockedSpecials:a.unlockedSpecials||[],
+    passUntil:a.passUntil||null, passActive:!!(a.passUntil&&a.passUntil>Date.now()),
     createdAt:a.createdAt, lastLoginAt:a.lastLoginAt };
   if (full) out.history = a.history.slice(0,20);
   return out;
@@ -145,6 +175,8 @@ class PersistentStore {
     this.staffAccounts = new Map(); // id -> staff account (owner/admin/customer_service)
     this.offers = new Map();        // id -> offer/promotion
     this.offerClaims = [];          // assignments + claims + coupons
+    this.shopProducts = new Map();  // id -> product (admin-editable catalog)
+    this.orders = [];               // Stripe orders, newest first
     this.dataFile = opts.dataFile !== undefined ? opts.dataFile
       : (process.env.DATA_FILE || path.join(__dirname, 'data.json'));
     this.databaseUrl = opts.databaseUrl !== undefined ? opts.databaseUrl
@@ -161,7 +193,8 @@ class PersistentStore {
       pendingMerges:entries(this.pendingMerges),
       adminSessions:entries(this.adminSessions), adminAudit:this.adminAudit,
       staffAccounts:[...this.staffAccounts.values()],
-      offers:[...this.offers.values()], offerClaims:this.offerClaims };
+      offers:[...this.offers.values()], offerClaims:this.offerClaims,
+      shopProducts:[...this.shopProducts.values()], orders:this.orders };
   }
   loadData(d){
     if (!d) return;
@@ -173,6 +206,8 @@ class PersistentStore {
     for (const st of d.staffAccounts || []) this.staffAccounts.set(st.id, st);
     for (const o of d.offers || []) this.offers.set(o.id, o);
     this.offerClaims = Array.isArray(d.offerClaims) ? d.offerClaims : [];
+    for (const pr of d.shopProducts || []) this.shopProducts.set(pr.id, pr);
+    this.orders = Array.isArray(d.orders) ? d.orders : [];
     const now = Date.now();
     for (const [k,s] of this.sessions) if (s.expiresAt < now) this.sessions.delete(k);
     for (const [k,s] of this.magicTokens) if (s.expiresAt < now) this.magicTokens.delete(k);
@@ -362,6 +397,24 @@ function sessionAccount(req){
   const s = store.sessions.get(hashToken(token));
   if (!s || s.expiresAt < Date.now()) return null;
   return store.getAccount(s.accountId) || null;
+}
+// Sliding renewal: an active guest (or logged-in player) who keeps coming
+// back should not lose their account just because the original 30-day
+// cookie aged out. Refresh expiry + cookie when under half the TTL remains.
+function touchSession(req, res, account){
+  if (!account) return;
+  const raw = parseCookies(req)[SESSION_COOKIE];
+  if (!raw) return;
+  const token = raw.split('.')[0];
+  const s = store.sessions.get(hashToken(token));
+  if (!s || s.accountId !== account.id) return;
+  if (s.expiresAt - Date.now() > SESSION_TTL_MS/2) return;
+  s.expiresAt = Date.now() + SESSION_TTL_MS;
+  store.save();
+  const secure = IS_PROD || (req.headers['x-forwarded-proto'] || '').includes('https');
+  res.setHeader('Set-Cookie',
+    `${SESSION_COOKIE}=${encodeURIComponent(raw)}; Path=/; HttpOnly; ` +
+    `SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS/1000)}${secure ? '; Secure' : ''}`);
 }
 // ---------------------------------------------------------------- admin / staff accounts
 // Proper staff account system. Roles: owner > admin > customer_service.
@@ -593,6 +646,187 @@ function adminEditPlayer(acct, body, adminLabel){
   store.adminAudit = store.adminAudit.slice(0,5000);
   store.save();
   return { entry, player:adminPlayerDetail(acct) };
+}
+
+
+// ---------------------------------------------------------------- shop / Stripe
+function ensureCatalog(){
+  if (store.shopProducts.size) return;
+  for (const pr of DEFAULT_PRODUCTS)
+    store.shopProducts.set(pr.id, { ...pr, prices:{...pr.prices},
+      createdAt:Date.now(), updatedAt:Date.now(), createdBy:'default' });
+  store.save();
+}
+function stripeConfig(){
+  const secret = process.env.STRIPE_SECRET_KEY || '';
+  return { configured: !!(secret && process.env.STRIPE_WEBHOOK_SECRET),
+    checkoutConfigured: !!secret,
+    webhookConfigured: !!process.env.STRIPE_WEBHOOK_SECRET,
+    publishableKey: process.env.STRIPE_PUBLISHABLE_KEY || null,
+    testMode: secret.startsWith('sk_test_'),
+    liveMode: secret.startsWith('sk_live_') };
+}
+function publicProduct(pr){
+  return { id:pr.id, name:pr.name, description:pr.description||'', kind:pr.kind,
+    tokens:pr.tokens||0, energy:pr.energy||0, revealCredits:pr.revealCredits||0,
+    passDays:pr.passDays||0, prices:pr.prices||{}, active:pr.active!==false,
+    sort:pr.sort||0 };
+}
+function validateProductBody(b, existing){
+  const pr = { ...(existing||{}), prices:{...((existing||{}).prices||{})} };
+  if (b.id!==undefined && !existing){
+    pr.id=String(b.id).trim().toLowerCase();
+    if (!/^[a-z0-9_-]{3,40}$/.test(pr.id)) return {error:'bad_product_id',message:'產品 ID 要 3–40 個英文小楷／數字／_／-。'};
+    if (store.shopProducts.has(pr.id)) return {error:'product_exists',message:'呢個產品 ID 已經存在。'};
+  }
+  if (b.name!==undefined) pr.name=String(b.name).trim().slice(0,60);
+  if (!pr.name) return {error:'bad_product_name',message:'產品要有名。'};
+  if (b.description!==undefined) pr.description=String(b.description).slice(0,200);
+  if (b.kind!==undefined) pr.kind=b.kind;
+  pr.kind=pr.kind||'tokens';
+  if (!['tokens','energy','reveal','pass'].includes(pr.kind)) return {error:'bad_product_kind'};
+  for (const k of ['tokens','energy','revealCredits','passDays','sort']){
+    if (b[k]!==undefined){
+      if (!Number.isInteger(b[k])||b[k]<0||b[k]>1000000) return {error:'bad_value',field:k};
+      pr[k]=b[k];
+    }
+    pr[k]=pr[k]||0;
+  }
+  if (b.prices!==undefined){
+    if (!b.prices||typeof b.prices!=='object') return {error:'bad_prices'};
+    for (const cur of ['hkd','twd']){
+      if (b.prices[cur]!==undefined){
+        if (!Number.isInteger(b.prices[cur])||b.prices[cur]<0||b.prices[cur]>100000000)
+          return {error:'bad_value',field:'prices.'+cur,message:'價錢要係整數（最小單位，例如 HK$18 = 1800）。'};
+        pr.prices[cur]=b.prices[cur];
+      }
+    }
+  }
+  if (!pr.prices.hkd && !pr.prices.twd)
+    return {error:'bad_prices',message:'至少要設定 HKD 或者 TWD 價錢（最小單位）。'};
+  if (b.active!==undefined) pr.active=!!b.active;
+  pr.active=pr.active!==false;
+  pr.description=pr.description||'';
+  return { product:pr };
+}
+function findCoupon(acct, code){
+  if (!code) return null;
+  const c=String(code).trim().toUpperCase();
+  const claim=store.offerClaims.find(x=>x.playerId===acct.id&&x.coupon&&
+    String(x.coupon.code).toUpperCase()===c);
+  if (!claim) return { error:'coupon_not_found', message:'搵唔到呢張折扣券，或者唔係你嘅。' };
+  if (claim.coupon.used) return { error:'coupon_used', message:'呢張折扣券已經用咗。' };
+  if (claim.coupon.expiresAt && claim.coupon.expiresAt<Date.now())
+    return { error:'coupon_expired', message:'呢張折扣券已經過期。' };
+  return { claim, coupon:claim.coupon };
+}
+function discountedAmount(amount, coupon){
+  if (!coupon) return amount;
+  let off=0;
+  if (coupon.discountType==='percent')
+    off=Math.floor(amount*Math.min(100,coupon.discountValue||0)/100);
+  else off=Math.round((coupon.discountValue||0)*100); // fixed = major units
+  return Math.max(0, amount-off);
+}
+function stripeForm(params, prefix, out){
+  out=out||new URLSearchParams();
+  for (const [k,v] of Object.entries(params)){
+    if (v===undefined||v===null) continue;
+    const key=prefix?`${prefix}[${k}]`:k;
+    if (Array.isArray(v)) v.forEach((item,i)=>stripeForm(item,`${key}[${i}]`,out));
+    else if (typeof v==='object') stripeForm(v,key,out);
+    else out.append(key,String(v));
+  }
+  return out;
+}
+function stripeApi(pathname, params){
+  // STRIPE_API_BASE override exists for tests (local mock); production
+  // must leave it unset so calls go to api.stripe.com.
+  const base=(process.env.STRIPE_API_BASE||'https://api.stripe.com').replace(/\/+$/,'');
+  const body=stripeForm(params).toString();
+  return new Promise((resolve,reject)=>{
+    const u=new URL(base+pathname);
+    const lib=u.protocol==='http:'?http:https;
+    const req=lib.request(u,{method:'POST',headers:{
+      Authorization:'Bearer '+(process.env.STRIPE_SECRET_KEY||''),
+      'Content-Type':'application/x-www-form-urlencoded',
+      'Content-Length':Buffer.byteLength(body)}},res=>{
+      let d='';res.on('data',c=>d+=c);res.on('end',()=>{
+        let j={};try{j=JSON.parse(d||'{}');}catch{}
+        if(res.statusCode>=200&&res.statusCode<300)resolve(j);
+        else reject(Object.assign(new Error((j.error&&j.error.message)||('stripe_http_'+res.statusCode)),
+          {status:res.statusCode,stripe:j}));
+      });});
+    req.on('error',reject);req.end(body);
+  });
+}
+function verifyStripeSignature(rawBody, header, secret, toleranceSec){
+  if (!header||!secret) return false;
+  const parts={};
+  for (const kv of String(header).split(',')){
+    const i=kv.indexOf('='); if(i>0) parts[kv.slice(0,i).trim()]=kv.slice(i+1).trim();
+  }
+  const t=parseInt(parts.t), v1=parts.v1;
+  if (!t||!v1) return false;
+  if (Math.abs(Date.now()/1000-t)>(toleranceSec||300)) return false;
+  const expect=crypto.createHmac('sha256',secret)
+    .update(t+'.'+rawBody).digest('hex');
+  return expect.length===v1.length &&
+    crypto.timingSafeEqual(Buffer.from(expect),Buffer.from(v1));
+}
+function creditOrder(order){
+  const acct=store.getAccount(order.playerId);
+  if (!acct) return false;
+  const g=order.grants||{};
+  refreshEnergy(acct);
+  if (g.tokens){ acct.tokens+=g.tokens;
+    acct.ledger.push({at:Date.now(),type:'shop_purchase',tokens:g.tokens,
+      balance:acct.tokens,orderId:order.id,productId:order.productId}); }
+  if (g.energy){ acct.energy=Math.min(ENERGY_CAP,acct.energy+g.energy);
+    acct.energyUpdatedAt=Date.now(); }
+  if (g.revealCredits) acct.revealCredits=(acct.revealCredits||0)+g.revealCredits;
+  if (g.passDays){
+    const from=Math.max(Date.now(),acct.passUntil||0);
+    acct.passUntil=from+g.passDays*24*3600*1000;
+  }
+  return true;
+}
+function processPaidSession(session){
+  const md=session.metadata||{};
+  let order=store.orders.find(o=>o.id===md.order_id) ||
+            store.orders.find(o=>o.stripeSessionId===session.id);
+  if (!order){
+    // Unknown order (e.g. created elsewhere): record it, credit nobody
+    // until staff reconcile — never guess the player.
+    order={ id:uid(), playerId:md.player_id||null, productId:md.product_id||null,
+      status:'unmatched', createdAt:Date.now(), grants:{} };
+    store.orders.unshift(order);
+  }
+  if (order.status==='paid'||order.status==='refunded')
+    return { order, idempotent:true }; // webhook retry: credit once only
+  order.stripeSessionId=session.id;
+  order.stripePaymentIntentId=session.payment_intent||order.stripePaymentIntentId||null;
+  order.amountTotal=session.amount_total??order.amountTotal;
+  order.currency=session.currency||order.currency;
+  order.paidAt=Date.now(); order.updatedAt=Date.now();
+  const credited=creditOrder(order);
+  order.status=credited?'paid':'unmatched';
+  if (order.couponCode){
+    const acct=store.getAccount(order.playerId);
+    if (acct){ const f=findCoupon(acct,order.couponCode);
+      if (f&&f.claim){ f.claim.coupon.used=true; f.claim.coupon.usedAt=Date.now();
+        f.claim.coupon.orderId=order.id; } }
+  }
+  recordAudit({type:'order_paid',admin:'stripe-webhook',playerId:order.playerId,
+    orderId:order.id,reason:'Stripe 付款成功，自動入帳：'+(order.productName||order.productId||''),
+    changes:[{field:'order_status',old:'pending',new:order.status}]});
+  store.save();
+  return { order, idempotent:false };
+}
+function publicOrder(o){
+  const acct=o.playerId?store.getAccount(o.playerId):null;
+  return { ...o, playerName:acct?acct.name:null,
+    playerEmail:acct?acct.email:null };
 }
 
 // ---------------------------------------------------------------- offers / promotions
@@ -1105,7 +1339,7 @@ const server = http.createServer(async (req,res)=>{
     if (p==='/api/health') return send(res,200,{ ok:true, service:'hex-number-battle',
       rooms:store.rooms.size, persistence:store.mode, auth:providerConfig() });
     if (p==='/api/config') return send(res,200,{
-      chargingEnabled:false,
+      chargingEnabled:stripeConfig().configured, stripe:stripeConfig(),
       energyCap:ENERGY_CAP, energyRegenMinutes:12, winTokens:WIN_TOKENS,
       revealCost:REVEAL_COST, tokenPacks:TOKEN_PACKS.map(t=>({id:t.id,tokens:t.tokens})),
       specialPool:SPECIAL_POOL, boardSizes:BOARD_SIZES,
@@ -1119,12 +1353,116 @@ const server = http.createServer(async (req,res)=>{
     }
 
     // ---- auth API ----
-    if (p==='/api/auth/config')
+    if (p==='/api/auth/config'){ touchSession(req,res,me);
       return send(res,200,{ providers:providerConfig(),
-        user: me ? publicAccount(me,true) : null, persistence:store.mode });
-    if (p==='/api/auth/me')
+        user: me ? publicAccount(me,true) : null, persistence:store.mode }); }
+    if (p==='/api/auth/me'){ touchSession(req,res,me);
       return send(res,200,{ user: me ? publicAccount(me,true) : null,
-        providers:providerConfig() });
+        providers:providerConfig() }); }
+
+
+    // ---- legal draft pages ----
+    if (['/terms','/privacy','/refund'].includes(p) && req.method==='GET'){
+      const f={ '/terms':'terms.html','/privacy':'privacy.html','/refund':'refund.html' }[p];
+      return send(res,200,fs.readFileSync(path.join(PUBLIC_DIR,f)),'text/html');
+    }
+    // ---- shop (Stripe Checkout; credit only via webhook) ----
+    if (p==='/api/shop' && req.method==='GET'){
+      ensureCatalog();
+      const cfg=stripeConfig();
+      return send(res,200,{ configured:cfg.configured, testMode:cfg.testMode,
+        publishableKey:cfg.publishableKey,
+        products:[...store.shopProducts.values()].filter(x=>x.active!==false)
+          .sort((a,b)=>(a.sort||0)-(b.sort||0)).map(publicProduct),
+        user:me?publicAccount(me,true):null });
+    }
+    if (p==='/api/shop/orders' && req.method==='GET'){
+      if (!me) return send(res,401,{error:'login_required'});
+      return send(res,200,{orders:store.orders.filter(o=>o.playerId===me.id)
+        .slice(0,20).map(publicOrder)});
+    }
+    if (p==='/api/shop/checkout' && req.method==='POST'){
+      if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
+      if (!me) return send(res,401,{error:'login_required',
+        message:'請先登入或者訪客試玩，之後綁定正式帳戶先買到。'});
+      if (isGuestOnly(me)) return send(res,403,{error:'guest_must_bind',
+        message:'買之前請先綁定 Google／Apple／電郵正式帳戶，你訪客嘅等級、經驗同紀錄會保留，買到嘅嘢先唔會唔見。'});
+      ensureCatalog();
+      const b=await readBody(req);
+      const product=store.shopProducts.get(String(b.productId||''));
+      if (!product||product.active===false)
+        return send(res,404,{error:'product_not_found',message:'呢件產品而家買唔到。'});
+      const currency=['hkd','twd'].includes(b.currency)?b.currency:'hkd';
+      const listAmount=(product.prices||{})[currency];
+      if (!listAmount) return send(res,400,{error:'currency_not_available',
+        message:'呢件產品未設定呢種貨幣價錢，請揀另一種貨幣。'});
+      let couponInfo=null;
+      if (b.couponCode){
+        couponInfo=findCoupon(me,b.couponCode);
+        if (couponInfo.error) return send(res,400,{error:couponInfo.error,message:couponInfo.message});
+      }
+      const amount=discountedAmount(listAmount,couponInfo&&couponInfo.coupon);
+      if (!stripeConfig().checkoutConfigured)
+        return send(res,501,{error:'shop_not_configured',
+          message:'商店即將推出，而家仲未開放付款。'});
+      if (amount>0 && amount<400 && currency==='hkd')
+        return send(res,400,{error:'amount_too_small',message:'折扣後金額太細，呢張券用唔到喺呢件產品。'});
+      const order={ id:uid(), playerId:me.id, productId:product.id,
+        productName:product.name, status:'pending', currency,
+        listAmount, amountTotal:amount,
+        couponCode:couponInfo?couponInfo.coupon.code:null,
+        grants:{tokens:product.tokens||0,energy:product.energy||0,
+          revealCredits:product.revealCredits||0,passDays:product.passDays||0},
+        stripeSessionId:null, stripePaymentIntentId:null,
+        testMode:stripeConfig().testMode,
+        createdAt:Date.now(), updatedAt:Date.now(), paidAt:null, refundedAt:null };
+      store.orders.unshift(order); store.save();
+      try{
+        const session=await stripeApi('/v1/checkout/sessions',{
+          mode:'payment',
+          success_url:baseUrl(req)+'/?shop=success&order='+order.id,
+          cancel_url:baseUrl(req)+'/?shop=cancelled&order='+order.id,
+          client_reference_id:me.id,
+          customer_email:me.email||undefined,
+          metadata:{order_id:order.id,player_id:me.id,product_id:product.id,
+            coupon_code:order.couponCode||''},
+          line_items:[{quantity:1,price_data:{currency,unit_amount:amount,
+            product_data:{name:product.name,
+              description:product.description||undefined}}}],
+        });
+        order.stripeSessionId=session.id; order.updatedAt=Date.now(); store.save();
+        return send(res,200,{ok:true,url:session.url,orderId:order.id,
+          testMode:order.testMode});
+      }catch(e){
+        order.status='checkout_failed'; order.updatedAt=Date.now(); store.save();
+        console.error('stripe checkout failed:',e.message);
+        return send(res,502,{error:'checkout_failed',
+          message:'付款頁開唔到，請稍後再試。未扣款。'});
+      }
+    }
+    if (p==='/api/stripe/webhook' && req.method==='POST'){
+      const raw=await readRaw(req);
+      if (!process.env.STRIPE_WEBHOOK_SECRET)
+        return send(res,501,{error:'webhook_not_configured'});
+      if (!verifyStripeSignature(raw,req.headers['stripe-signature'],
+          process.env.STRIPE_WEBHOOK_SECRET))
+        return send(res,400,{error:'bad_signature'});
+      let event; try{ event=JSON.parse(raw); }catch{ return send(res,400,{error:'bad_json'}); }
+      const obj=(event.data&&event.data.object)||{};
+      if (event.type==='checkout.session.completed' &&
+          (obj.payment_status==='paid'||obj.payment_status==='no_payment_required')){
+        const r=processPaidSession(obj);
+        return send(res,200,{received:true,orderId:r.order.id,
+          status:r.order.status,idempotent:r.idempotent});
+      }
+      if (event.type==='checkout.session.expired'){
+        const order=store.orders.find(o=>o.stripeSessionId===obj.id);
+        if (order&&order.status==='pending'){ order.status='cancelled';
+          order.updatedAt=Date.now(); store.save(); }
+        return send(res,200,{received:true});
+      }
+      return send(res,200,{received:true,ignored:event.type});
+    }
 
     // ---- admin / staff / customer-service backend ----
     if (p==='/admin' && req.method==='GET'){
@@ -1332,6 +1670,116 @@ const server = http.createServer(async (req,res)=>{
           reason:String(b.reason||'更改員工帳戶').slice(0,500),changes});
         store.save();
         return send(res,200,{ok:true,staff:publicStaff(target)});
+      }
+
+      // ---- shop catalog (owner/admin edit; CS view) ----
+      if (p==='/api/admin/products' && req.method==='GET'){
+        ensureCatalog();
+        return send(res,200,{products:[...store.shopProducts.values()]
+          .sort((a,b)=>(a.sort||0)-(b.sort||0)).map(publicProduct),
+          stripe:stripeConfig()});
+      }
+      if (p==='/api/admin/products' && req.method==='POST'){
+        if (!canManageStaff(admin)) return send(res,403,{error:'forbidden',
+          message:'客戶服務帳戶唔可以改商店產品。'});
+        if (!csrfGuard()) return send(res,403,{error:'bad_csrf'});
+        ensureCatalog();
+        const b=await readBody(req);
+        const v=validateProductBody(b,null);
+        if (v.error) return send(res,400,{error:v.error,field:v.field||null,message:v.message||v.error});
+        const pr={...v.product,createdAt:Date.now(),updatedAt:Date.now(),createdBy:admin.admin};
+        store.shopProducts.set(pr.id,pr);
+        recordAudit({type:'product_create',admin:admin.admin,
+          reason:String(b.reason||'新增商店產品：'+pr.name).slice(0,500),
+          changes:[{field:'product',old:null,new:pr.id}]});
+        store.save();
+        return send(res,201,{ok:true,product:publicProduct(pr)});
+      }
+      const prm=p.match(/^\/api\/admin\/products\/([A-Za-z0-9_-]+)$/);
+      if (prm && req.method==='PATCH'){
+        if (!canManageStaff(admin)) return send(res,403,{error:'forbidden',
+          message:'客戶服務帳戶唔可以改商店產品。'});
+        if (!csrfGuard()) return send(res,403,{error:'bad_csrf'});
+        ensureCatalog();
+        const existing=store.shopProducts.get(prm[1]);
+        if (!existing) return send(res,404,{error:'product_not_found'});
+        const b=await readBody(req);
+        const v=validateProductBody(b,existing);
+        if (v.error) return send(res,400,{error:v.error,field:v.field||null,message:v.message||v.error});
+        Object.assign(existing,v.product,{updatedAt:Date.now()});
+        recordAudit({type:'product_update',admin:admin.admin,
+          reason:String(b.reason||'更改商店產品：'+existing.name).slice(0,500),
+          changes:[{field:'product',old:prm[1],new:existing.name}]});
+        store.save();
+        return send(res,200,{ok:true,product:publicProduct(existing)});
+      }
+      // ---- orders (CS view; owner/admin refund/compensate) ----
+      if (p==='/api/admin/orders' && req.method==='GET'){
+        const q=String(url.searchParams.get('q')||'').trim().toLowerCase();
+        const status=String(url.searchParams.get('status')||'').trim();
+        const page=Math.max(1,parseInt(url.searchParams.get('page'))||1);
+        const pageSize=Math.min(50,Math.max(5,parseInt(url.searchParams.get('pageSize'))||20));
+        let rows=store.orders.map(publicOrder);
+        if (status) rows=rows.filter(o=>o.status===status);
+        if (q) rows=rows.filter(o=>[o.id,o.playerId,o.playerName,o.playerEmail,
+          o.productId,o.productName,o.stripeSessionId,o.stripePaymentIntentId,o.couponCode]
+          .join(' ').toLowerCase().includes(q));
+        const total=rows.length;
+        return send(res,200,{total,page,pageSize,
+          pages:Math.max(1,Math.ceil(total/pageSize)),
+          orders:rows.slice((page-1)*pageSize,page*pageSize)});
+      }
+      const orm=p.match(/^\/api\/admin\/orders\/([A-Za-z0-9_-]+)(\/(refund|compensate))?$/);
+      if (orm && req.method==='GET' && !orm[2]){
+        const order=store.orders.find(o=>o.id===orm[1]);
+        if (!order) return send(res,404,{error:'order_not_found'});
+        return send(res,200,{order:publicOrder(order)});
+      }
+      if (orm && req.method==='POST' && orm[2]){
+        if (!canManageStaff(admin)) return send(res,403,{error:'forbidden',
+          message:'客戶服務帳戶只可以睇訂單，退款／補償要 owner／admin 處理。'});
+        if (!csrfGuard()) return send(res,403,{error:'bad_csrf'});
+        const order=store.orders.find(o=>o.id===orm[1]);
+        if (!order) return send(res,404,{error:'order_not_found'});
+        const b=await readBody(req);
+        const reason=String(b.reason||'').trim();
+        if (!reason) return send(res,400,{error:'reason_required',message:'要填原因。'});
+        if (orm[3]==='compensate'){
+          const acct=store.getAccount(order.playerId);
+          if (!acct) return send(res,404,{error:'player_not_found'});
+          const r=grantToPlayer(acct,{tokens:b.tokens||0,energy:b.energy||0,
+            reason:'訂單補償 '+order.id+'：'+reason},admin.admin);
+          if (r.error) return send(res,r.status||400,{error:r.error,message:r.message||r.error});
+          recordAudit({type:'order_compensate',admin:admin.admin,orderId:order.id,
+            playerId:acct.id,playerName:acct.name,reason,changes:r.entry.changes});
+          return send(res,200,{ok:true,order:publicOrder(order),player:r.player});
+        }
+        // refund
+        if (b.confirm!==true) return send(res,400,{error:'confirm_required',
+          message:'退款要喺後台確認先執行。'});
+        if (order.status==='refunded') return send(res,409,{error:'already_refunded',
+          message:'呢張訂單已經退款。'});
+        if (order.status!=='paid') return send(res,409,{error:'order_not_paid',
+          message:'只有已付款訂單先可以退款。'});
+        let stripeRefundId=null, manual=true;
+        if (!b.manual && stripeConfig().checkoutConfigured && order.stripePaymentIntentId){
+          try{
+            const refund=await stripeApi('/v1/refunds',
+              {payment_intent:order.stripePaymentIntentId,
+               metadata:{order_id:order.id,admin:admin.admin}});
+            stripeRefundId=refund.id; manual=false;
+          }catch(e){ console.error('stripe refund failed:',e.message);
+            return send(res,502,{error:'refund_failed',
+              message:'Stripe 退款失敗，未改訂單狀態，請查 Stripe 後台再試。'}); }
+        }
+        order.status='refunded'; order.refundedAt=Date.now(); order.updatedAt=Date.now();
+        order.refund={manual,stripeRefundId,reason,admin:admin.admin,at:Date.now()};
+        recordAudit({type:'order_refund',admin:admin.admin,orderId:order.id,
+          playerId:order.playerId,reason,
+          changes:[{field:'order_status',old:'paid',new:'refunded'},
+                   {field:'refund_manual',old:null,new:manual}]});
+        store.save();
+        return send(res,200,{ok:true,order:publicOrder(order)});
       }
       // ---- players ----
       if (p==='/api/admin/players' && req.method==='GET'){
@@ -1581,20 +2029,23 @@ const server = http.createServer(async (req,res)=>{
     if (p==='/api/account' && req.method==='POST'){
       const b=await readBody(req);
       const acct = me || getOrCreateGuestAccount(b.name, b.deviceId);
+      if (!me) createSession(res, req, acct);
       return send(res,200,{ account:publicAccount(acct,true) });
     }
-    // ---- charging stubs (no real money moves here) ----
+    // ---- legacy billing path ----
     if (p.startsWith('/api/billing/')){
-      return send(res,501,{ error:'charging_not_enabled',
-        todo:'TODO(charging): create Stripe account, set STRIPE_SECRET_KEY / STRIPE_PRICE_* env vars, ' +
-             'implement Checkout Session + webhook that credits the server-side token ledger, ' +
-             'add terms/privacy/refund pages and a persistent database first.' });
+      return send(res,501,{ error:'use_shop_api',
+        message:'商店已經搬去 /api/shop/checkout。未設定 Stripe 之前唔會收錢。' });
     }
 
     // ---- rooms ----
     const playerAccount = b => {
       const acct = me || getOrCreateGuestAccount(b.name, b.deviceId);
       if (b.name) acct.name=String(b.name).slice(0,24);
+      // Starting a game as a guest must still leave a persistent session
+      // cookie, so closing/reopening the page keeps the same guest account
+      // (and its XP/history) instead of relying only on localStorage.
+      if (!me) createSession(res, req, acct);
       return acct;
     };
     if (p==='/api/rooms' && req.method==='POST'){
@@ -1703,6 +2154,8 @@ if (require.main===module){
 }
 module.exports={ server, store, PersistentStore, newGame, applyMove, scores,
   _test:{ resolveProviderLogin, mergeAccounts, awardIfFinished, createAccount,
-    getOrCreateGuestAccount, publicAccount, levelFromXp, appleClientSecret,
+    getOrCreateGuestAccount, publicAccount, levelFromXp, accountHasProgress, appleClientSecret,
     adminConfig, adminEditPlayer, adminPlayerSummary, createStaffAccount,
-    ensureBootstrapStaff, claimOffer, grantToPlayer, validateOfferBody } };
+    ensureBootstrapStaff, claimOffer, grantToPlayer, validateOfferBody,
+    ensureCatalog, stripeConfig, verifyStripeSignature, processPaidSession,
+    validateProductBody, findCoupon, discountedAmount } };

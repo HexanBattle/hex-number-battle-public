@@ -63,4 +63,11 @@ services:
         sync: false
       - key: ADMIN_EMAILS
         sync: false
-      # TODO(charging): add STRIPE_SECRET_KEY etc. only when Stripe is ready.
+      # Stripe shop: fill TEST keys first, live keys only after go-live.
+      # Leave blank = shop shows 即將推出, no charging.
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false

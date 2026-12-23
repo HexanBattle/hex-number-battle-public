@@ -7,7 +7,8 @@ process.env.SESSION_SECRET='test-secret';
 delete process.env.DATABASE_URL; delete process.env.NODE_ENV;
 for(const k of ['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','APPLE_CLIENT_ID',
   'APPLE_TEAM_ID','APPLE_KEY_ID','APPLE_PRIVATE_KEY','SMTP_HOST','SMTP_FROM',
-  'ADMIN_USERNAME','ADMIN_PASSWORD','ADMIN_EMAILS'])
+  'ADMIN_USERNAME','ADMIN_PASSWORD','ADMIN_EMAILS','STRIPE_SECRET_KEY',
+  'STRIPE_WEBHOOK_SECRET','STRIPE_PUBLISHABLE_KEY','STRIPE_API_BASE'])
   delete process.env[k];
 
 const assert=require('assert');
@@ -104,6 +105,26 @@ const {server,store,PersistentStore,newGame,applyMove,scores,_test}=require('./s
   assert.strictEqual(player.history[0].opponentType,'ai');
   assert.strictEqual(player.history[0].xpEarned,100);
   console.log('match record + xp + level up ok');
+
+  // guest accumulates progress, then binds Google: same account, all kept
+  const gp=_test.createAccount({name:'GuestProgress',deviceId:'guest-progress-1'});
+  gp.xp=620; gp.wins=4; gp.losses=1; gp.tokens=650; gp.energy=3;
+  gp.history.push({at:new Date().toISOString(),mode:'ai',boardSize:20,
+    opponentType:'ai',opponentName:'電腦',result:'win',scoreFor:40,scoreAgainst:12,
+    xpEarned:100,tokensEarned:100});
+  assert.strictEqual(_test.accountHasProgress(gp),true,'guest progress detected');
+  assert.strictEqual(_test.publicAccount(gp,true).hasProgress,true);
+  assert.strictEqual(_test.publicAccount(gp,true).matchCount,1);
+  r=_test.resolveProviderLogin({provider:'google',sub:'google-guest-progress',
+    email:'gp@gmail.com',currentAccount:gp});
+  assert.strictEqual(r.account.id,gp.id,'guest binds Google in place');
+  assert.strictEqual(gp.xp,620); assert.strictEqual(gp.tokens,650);
+  assert.strictEqual(gp.energy,3); assert.strictEqual(gp.wins,4);
+  assert.strictEqual(gp.history.length,1);
+  assert.strictEqual(_test.publicAccount(gp).guestOnly,false);
+  const fresh=_test.createAccount({name:'FreshGuest'});
+  assert.strictEqual(_test.accountHasProgress(fresh),false,'fresh guest: no leave prompt');
+  console.log('guest progress -> bind Google preserved ok');
 }
 
 async function main(){
@@ -168,6 +189,52 @@ async function main(){
   me=await get('/api/auth/me',cb3.cookie);
   assert.strictEqual(me.body.user.id,guestId,'email login returns same account');
   console.log('email re-login ok');
+
+  // guest with progress binds email: XP/history/tokens/energy preserved;
+  // persistent session cookie (30 days) so close/reopen keeps the guest
+  const rawGuest=await fetch(base+'/api/auth/guest',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name:'ProgressGuest',deviceId:'progress-guest-1'})});
+  assert.strictEqual(rawGuest.status,200);
+  assert.ok((rawGuest.headers.get('set-cookie')||'').includes('Max-Age=2592000'),
+    'guest session cookie is persistent (30 days)');
+  const pg=await rawGuest.json();
+  const pgCookie=(rawGuest.headers.get('set-cookie')||'').split(';')[0];
+  const pgAcct=store.getAccount(pg.user.id);
+  pgAcct.xp=350; pgAcct.wins=2; pgAcct.tokens=500; pgAcct.energy=2;
+  pgAcct.history.push({at:new Date().toISOString(),mode:'ai',boardSize:20,
+    opponentType:'ai',opponentName:'電腦',result:'win',scoreFor:25,scoreAgainst:9,
+    xpEarned:100,tokensEarned:100});
+  store.save();
+  me=await get('/api/auth/me',pgCookie);
+  assert.strictEqual(me.body.user.id,pg.user.id,'reopen with cookie: same guest');
+  assert.strictEqual(me.body.user.hasProgress,true,'progress flag for banner/leave prompt');
+  const pgMagic=await post('/api/auth/email/request',{email:'progress@example.com'},pgCookie);
+  const pgCb=await get(new URL(pgMagic.body.devLink).pathname+new URL(pgMagic.body.devLink).search,pgCookie);
+  me=await get('/api/auth/me',pgCb.cookie||pgCookie);
+  assert.strictEqual(me.body.user.id,pg.user.id,'bind email keeps guest account');
+  assert.strictEqual(me.body.user.xp,350); assert.strictEqual(me.body.user.tokens,500);
+  assert.strictEqual(me.body.user.wins,2); assert.strictEqual(me.body.user.history.length,1);
+  assert.strictEqual(me.body.user.guestOnly,false);
+  console.log('guest progress -> bind email preserved ok');
+
+  // starting a game without pressing guest button still sets session cookie
+  const direct=await post('/api/rooms',{name:'DirectGuest',deviceId:'direct-guest-1',
+    mode:'ai',sizeKey:'short',specialMode:'none'});
+  assert.strictEqual(direct.status,201,JSON.stringify(direct.body));
+  assert.ok(direct.cookie.startsWith('hex_session='),'room create sets guest session');
+  me=await get('/api/auth/me',direct.cookie);
+  assert.strictEqual(me.body.user.id,direct.body.account.id);
+  assert.strictEqual(me.body.user.guestOnly,true);
+  console.log('direct-play guest session cookie ok');
+
+  // player UI: guest banner + beforeunload leave prompt wired up
+  const appJs=await (await fetch(base+'/app.js')).text();
+  assert.ok(appJs.includes('beforeunload')&&appJs.includes('guestHasProgress'));
+  assert.ok(appJs.includes('離開或者清除瀏覽器資料'));
+  assert.ok(indexHtml.includes('guestBanner')&&indexHtml.includes('guestGameReminder'));
+  assert.ok(indexHtml.includes('你而家係訪客，紀錄只暫時留喺呢部機'));
+  console.log('guest banner + leave prompt UI ok');
 
   // persistence reload: new store instance reads the same data file
   await store.flush();
@@ -368,6 +435,141 @@ async function main(){
     console.log('staff/offers/audit persistence ok');
   }
 
+
+  // ---- Stripe shop (test-mode ready; mock Stripe API, no real charging) ----
+  {
+    const crypto=require('crypto'), http=require('http');
+    let shop=await get('/api/shop');
+    assert.strictEqual(shop.status,200);
+    assert.strictEqual(shop.body.configured,false,'shop not configured without keys');
+    assert.ok(shop.body.products.some(x=>x.id==='pack_small'&&x.prices.hkd===1800&&x.prices.twd===7500),'catalog HKD/TWD');
+    assert.ok(shop.body.products.some(x=>x.id==='pass_monthly'&&x.passDays===30),'monthly pass product');
+    console.log('shop catalog ok');
+
+    // guest blocked before purchase (must bind formal account)
+    const guestBuy=await post('/api/shop/checkout',
+      {productId:'pack_small',currency:'hkd'},direct.cookie);
+    assert.strictEqual(guestBuy.status,403);
+    assert.strictEqual(guestBuy.body.error,'guest_must_bind');
+    // bound player, Stripe not configured -> friendly 501, no charge
+    const notCfg=await post('/api/shop/checkout',
+      {productId:'pack_small',currency:'hkd'},cb3.cookie);
+    assert.strictEqual(notCfg.status,501);
+    assert.strictEqual(notCfg.body.error,'shop_not_configured');
+    console.log('guest blocked + checkout not-configured ok');
+
+    // coupon for bound player (10% off), stored via offers claim shape
+    store.offerClaims.push({id:'test-coupon-claim',offerId:'test-coupon-offer',
+      playerId:guestId,status:'claimed',claimedAt:Date.now(),
+      coupon:{code:'CPN-TEST10',discountType:'percent',discountValue:10,
+        expiresAt:Date.now()+86400*1000,used:false,usedAt:null}});
+    store.save();
+
+    // mock Stripe API
+    let stripeReq=null;
+    const mock=http.createServer((req,res)=>{
+      let d='';req.on('data',c=>d+=c);req.on('end',()=>{
+        stripeReq={url:req.url,body:d,auth:req.headers.authorization};
+        res.writeHead(200,{'Content-Type':'application/json'});
+        if(req.url.includes('/refunds'))
+          return res.end(JSON.stringify({id:'re_test_1',status:'succeeded'}));
+        res.end(JSON.stringify({id:'cs_test_123',url:'https://checkout.stripe.com/test-session'}));
+      });});
+    await new Promise(r=>mock.listen(0,r));
+    process.env.STRIPE_SECRET_KEY='sk_test_mock';
+    process.env.STRIPE_WEBHOOK_SECRET='whsec_test_mock';
+    process.env.STRIPE_PUBLISHABLE_KEY='pk_test_mock';
+    process.env.STRIPE_API_BASE='http://127.0.0.1:'+mock.address().port;
+    shop=await get('/api/shop');
+    assert.strictEqual(shop.body.configured,true);
+    assert.strictEqual(shop.body.testMode,true,'test mode detected');
+
+    const bal0=store.getAccount(guestId).tokens;
+    const co=await post('/api/shop/checkout',
+      {productId:'pack_small',currency:'hkd',couponCode:'CPN-TEST10'},cb3.cookie);
+    assert.strictEqual(co.status,200,JSON.stringify(co.body));
+    assert.strictEqual(co.body.url,'https://checkout.stripe.com/test-session');
+    assert.ok(stripeReq.body.includes('unit_amount%5D=1620'),'10% coupon: 1800 -> 1620');
+    assert.ok(decodeURIComponent(stripeReq.body).includes('metadata[order_id]'),'order metadata');
+    assert.strictEqual(store.getAccount(guestId).tokens,bal0,'no credit before webhook');
+    const order=store.orders.find(o=>o.id===co.body.orderId);
+    assert.ok(order&&order.status==='pending'&&order.stripeSessionId==='cs_test_123','order recorded pending');
+    console.log('checkout session + coupon pricing + order pending ok');
+
+    const event=JSON.stringify({type:'checkout.session.completed',data:{object:{
+      id:'cs_test_123',payment_status:'paid',payment_intent:'pi_test_1',
+      amount_total:1620,currency:'hkd',
+      metadata:{order_id:order.id,player_id:guestId,product_id:'pack_small'}}}});
+    const sign=(payload,secret)=>{
+      const t=Math.floor(Date.now()/1000);
+      const v1=crypto.createHmac('sha256',secret).update(t+'.'+payload).digest('hex');
+      return `t=${t},v1=${v1}`;};
+    const hook=async(payload,sig)=>{
+      const r=await fetch(base+'/api/stripe/webhook',{method:'POST',
+        headers:{'Content-Type':'application/json','stripe-signature':sig},body:payload});
+      return{status:r.status,body:await r.json().catch(()=>({}))};};
+    let wh=await hook(event,sign(event,'whsec_wrong'));
+    assert.strictEqual(wh.status,400,'invalid webhook signature rejected');
+    assert.strictEqual(store.getAccount(guestId).tokens,bal0);
+    wh=await hook(event,sign(event,'whsec_test_mock'));
+    assert.strictEqual(wh.status,200,JSON.stringify(wh.body));
+    assert.strictEqual(store.getAccount(guestId).tokens,bal0+500,'webhook credits tokens');
+    assert.strictEqual(order.status,'paid');
+    const claim=store.offerClaims.find(c=>c.id==='test-coupon-claim');
+    assert.strictEqual(claim.coupon.used,true,'coupon marked used after payment');
+    wh=await hook(event,sign(event,'whsec_test_mock'));
+    assert.strictEqual(wh.body.idempotent,true,'webhook retry idempotent');
+    assert.strictEqual(store.getAccount(guestId).tokens,bal0+500,'credit once only');
+    console.log('webhook signature + idempotent credit + coupon used once ok');
+
+    // admin orders: CS can view, cannot refund; owner can refund via Stripe mock
+    const owner2=await post('/api/admin/login',{username:'owner1',password:'owner-new-pass-22'});
+    assert.strictEqual(owner2.status,200,JSON.stringify(owner2.body));
+    let ost=await get('/api/admin/status',owner2.cookie);
+    const oCsrf=ost.body.csrfToken;
+    const aPost2=async(p,b,cookie,csrf)=>{const r=await fetch(base+p,{method:'POST',
+      headers:{'Content-Type':'application/json',Cookie:cookie||'',
+        ...(csrf?{'x-csrf-token':csrf}:{})},body:JSON.stringify(b||{})});
+      return{status:r.status,body:await r.json().catch(()=>({}))};};
+    const cs2Create=await aPost2('/api/admin/staff',
+      {username:'cs02',temporaryPassword:'cs-temp-pass-456',role:'customer_service'},
+      owner2.cookie,oCsrf);
+    assert.strictEqual(cs2Create.status,201,JSON.stringify(cs2Create.body));
+    const cs2=await post('/api/admin/login',{username:'cs02',password:'cs-temp-pass-456'});
+    ost=await get('/api/admin/status',cs2.cookie);
+    let orders=await get('/api/admin/orders?q='+order.id,cs2.cookie);
+    assert.strictEqual(orders.status,200,'CS can view orders');
+    assert.ok(orders.body.orders.some(o=>o.id===order.id&&o.status==='paid'));
+    let csRefund=await aPost2('/api/admin/orders/'+order.id+'/refund',
+      {reason:'CS 試退款',confirm:true},cs2.cookie,ost.body.csrfToken);
+    assert.strictEqual(csRefund.status,403,'CS cannot refund');
+    let refund=await aPost2('/api/admin/orders/'+order.id+'/refund',
+      {reason:'測試退款',confirm:true},owner2.cookie,oCsrf);
+    assert.strictEqual(refund.status,200,JSON.stringify(refund.body));
+    assert.strictEqual(order.status,'refunded');
+    assert.strictEqual(order.refund.stripeRefundId,'re_test_1');
+    // catalog edit permission: CS cannot, owner can
+    let csProd=await aPost2('/api/admin/products',
+      {id:'cs_product',name:'CS 產品',prices:{hkd:1000}},cs2.cookie,ost.body.csrfToken);
+    assert.strictEqual(csProd.status,403,'CS cannot edit catalog');
+    let prod=await aPost2('/api/admin/products',
+      {id:'test_pack',name:'測試包',kind:'tokens',tokens:100,prices:{hkd:1000,twd:4000},
+       reason:'測試新增產品'},owner2.cookie,oCsrf);
+    assert.strictEqual(prod.status,201,JSON.stringify(prod.body));
+    console.log('admin orders permission + refund + catalog edit ok');
+
+    // legal pages
+    for(const path of ['/terms','/privacy','/refund']){
+      const r=await fetch(base+path);
+      assert.strictEqual(r.status,200,path);
+      assert.ok((await r.text()).includes('草稿'),path+' marked draft');
+    }
+    console.log('terms/privacy/refund draft pages ok');
+    mock.close();
+    delete process.env.STRIPE_SECRET_KEY; delete process.env.STRIPE_WEBHOOK_SECRET;
+    delete process.env.STRIPE_PUBLISHABLE_KEY; delete process.env.STRIPE_API_BASE;
+  }
+
   // ---- original room/game behaviour ----
   const host=await post('/api/rooms',{name:'Host',deviceId:'test-host',mode:'room',sizeKey:'short',specialMode:'random'});
   assert.strictEqual(host.status,201,JSON.stringify(host.body));
@@ -407,7 +609,7 @@ async function main(){
   console.log('ai mode ok');
 
   const bill=await post('/api/billing/checkout',{pack:'pack_small'});
-  assert.strictEqual(bill.status,501); console.log('billing stub ok (no real charging)');
+  assert.strictEqual(bill.status,501); console.log('legacy billing path points to shop ok');
 
   server.close();
   try{fs.unlinkSync(TMP_DATA);}catch{}
