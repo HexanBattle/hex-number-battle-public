@@ -1,0 +1,16 @@
+# Render (recommended first deploy): https://render.com
+# New > Blueprint > connect the GitHub repo containing this folder.
+services:
+  - type: web
+    name: hex-number-battle
+    runtime: node
+    plan: free
+    buildCommand: echo "no build step"
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      # TODO(charging): add these in Render dashboard only when Stripe is ready.
+      # - key: STRIPE_SECRET_KEY
+      #   sync: false
