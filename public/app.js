@@ -480,7 +480,7 @@ function render(){
   $('redName').textContent=(state.players.red?.name||t('waitingJoin'))+' · '+t('red');
   $('blueScore').textContent=state.scores.blue;
   $('redScore').textContent=state.scores.red;
-  $('roomInfo').textContent=state.mode==='room'?t('room',{code:state.code}):t(state.mode==='ai'?'modeAI':'modeLocal');
+  $('roomInfo').textContent=state.mode==='room'?t('room',{code:state.code})+' ⧉':t(state.mode==='ai'?'modeAI':'modeLocal');$('roomInfo').dataset.code=state.mode==='room'?state.code:'';
   const mine=myColor();
   $('turnInfo').textContent=state.gameStatus==='finished'
     ?t(state.winner==='draw'?'draw':state.winner==='blue'?'blueWins':'redWins')
@@ -558,3 +558,11 @@ async function place(q,r){
   }catch(e){$('gameMsg').textContent=t('placeFail',{msg:friendlyError(e.message)});}
 }
 refreshWallet();
+
+$('roomInfo').addEventListener('click',async()=>{
+ const code=$('roomInfo').dataset.code; if(!code)return;
+ const text=location.origin+'/?room='+code+'\n'+t('room',{code});
+ try{await navigator.clipboard.writeText(text);$('gameMsg').textContent='✓ '+t('room',{code});}
+ catch(e){const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();$('gameMsg').textContent='✓ '+t('room',{code});}
+});
+(function(){const q=new URLSearchParams(location.search).get('room');if(q&&$('joinCode'))$('joinCode').value=q.toUpperCase();})();
