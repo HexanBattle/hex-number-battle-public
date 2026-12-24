@@ -151,7 +151,7 @@ Render Logs 會記低 Brevo 回覆狀態碼（唔會記 API key 或者登入連�
 如果之後升級 Render 付費 plan，或者喺自己電腦行，
 程式仍然支援 SMTP：填 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、
 `SMTP_PASS`、`SMTP_FROM` 就得（例如 Gmail App Password）。
-冇 `BREVO_API_KEY` 嗰陣先會用 SMTP。
+冇 `BREVO_API_KEY` 嗰陣先會用 SMTP。**正式環境（production）SMTP 要加 `EMAIL_ALLOW_SMTP=true` 先會當已設定**（付費 plan 先好開）；未開嗰陣電郵登入會顯示「即將推出」，唔會俾玩家撳到寄唔出嘅掣。
 
 ### 4. 永久紀錄：Render Postgres
 

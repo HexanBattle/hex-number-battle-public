@@ -370,6 +370,12 @@ async function main(){
       delete process.env.BREVO_API_KEY; delete process.env.EMAIL_FROM;
     }
     assert.strictEqual(_test.providerConfig().emailBrevo,false);
+    // SMTP-only in production must not present broken email UI (Render free)
+    const serverSrc=fs.readFileSync('./server.js','utf8');
+    assert.ok(serverSrc.includes("EMAIL_ALLOW_SMTP==='true'"),
+      'prod SMTP gated behind EMAIL_ALLOW_SMTP');
+    assert.ok(indexHtml.includes('/i18n.js?v=')&&indexHtml.includes('/app.js?v=')&&
+      indexHtml.includes('/style.css?v='),'cache-busting asset versions');
     console.log('brevo https email ok');
   }
 
@@ -473,6 +479,125 @@ async function main(){
     assert.ok(I18N.story.en.includes('Final Chapter: Forever Rivals, Forever Friends'));
     for(const code of codes)assert.ok(I18N.dict[code].storyFallback,code+' story fallback note');
     console.log('i18n 13 languages ok');
+  }
+
+  // REGRESSION (2026-12-24): i18n.js + app.js executed together in one
+  // browser-like global scope. A global t() in i18n collided with app.js
+  // const t -> SyntaxError killed the whole app (language switch dead,
+  // player bar stuck loading, cannot play). Also covers: language switch
+  // updates DOM + persists, mode tab click, start vs AI flow, join guard.
+  {
+    const vm=require('vm');
+    class El{
+      constructor(tag){this.tagName=tag||'div';this.children=[];this.dataset={};
+        this.style={};this.value='';this.textContent='';this.innerHTML='';
+        this.disabled=false;this._cls=new Set();this._listeners={};
+        const self=this;
+        this.classList={add:c=>self._cls.add(c),remove:c=>self._cls.delete(c),
+          contains:c=>self._cls.has(c),
+          toggle:(c,f)=>{if(f===undefined)f=!self._cls.has(c);
+            f?self._cls.add(c):self._cls.delete(c);return f;}};}
+      setAttribute(k,v){this['attr_'+k]=v;} removeAttribute(k){delete this['attr_'+k];}
+      addEventListener(ev,fn){(this._listeners[ev]=this._listeners[ev]||[]).push(fn);}
+      appendChild(c){this.children.push(c);return c;}
+      hasChildNodes(){return this.children.length>0;}
+      cloneNode(){return new El(this.tagName);}
+      focus(){this.focused=true;}
+      click(){if(this.onclick)return this.onclick();}
+      showModal(){this.open=true;}
+    }
+    const byId={};
+    const getEl=id=>byId[id]||(byId[id]=new El('div'));
+    getEl('size').value='short'; getEl('special').value='random';
+    const langSelects=[new El('select'),new El('select')];
+    const navBtns=['home','profile','shop','offers','help'].map(v=>{
+      const b=new El('button');b.dataset.view=v;return b;});
+    const modeBtns=['room','ai','local'].map(m=>{
+      const b=new El('button');b.dataset.mode=m;return b;});
+    const i18nEls=['title','navHome','navProfile','modeAI'].map(k=>{
+      const e=new El('span');e.dataset.i18n=k;return e;});
+    const story=getEl('storyArticle'); story.innerHTML='<h3>story</h3>';
+    const listeners={};
+    const storage={};
+    const calls=[];
+    const aiState={mode:'ai',code:'TESTAI',status:'playing',gameStatus:'playing',
+      players:{blue:{name:'Man'},red:{name:'電腦'}},scores:{blue:0,red:0},
+      deckCounts:{blue:10,red:10},turn:'blue',size:20,moveNo:0,winner:null,
+      cells:[{q:0,r:0,owner:null,value:null},{q:1,r:0,owner:null,value:null}],
+      hands:{blue:[{id:'c1',type:'num',value:5}],red:[]},
+      reveal:{status:'none',requestedBy:null}};
+    const documentStub={
+      title:'',documentElement:{},body:new El('body'),
+      getElementById:getEl,
+      createElement:t=>new El(t),
+      addEventListener:(ev,fn)=>{(listeners['doc:'+ev]=listeners['doc:'+ev]||[]).push(fn);},
+      querySelector:sel=>sel.includes('.active')?modeBtns[0]:null,
+      querySelectorAll:sel=>{
+        if(sel==='[data-i18n]')return i18nEls;
+        if(sel==='.lang-select')return langSelects;
+        if(sel==='#bottomNav .navbtn')return navBtns;
+        if(sel==='[data-mode]')return modeBtns;
+        return [];},
+    };
+    const windowStub={
+      addEventListener:(ev,fn)=>{(listeners[ev]=listeners[ev]||[]).push(fn);},
+      dispatchEvent:ev=>{(listeners[ev.type]||[]).forEach(fn=>fn(ev));return true;},
+      scrollTo:()=>{},
+    };
+    class CustomEventStub{constructor(type,opts){this.type=type;this.detail=opts&&opts.detail;}}
+    const ctx=vm.createContext({
+      console,document:documentStub,window:windowStub,
+      navigator:{languages:['zh-HK'],language:'zh-HK'},
+      localStorage:{getItem:k=>storage[k]??null,setItem:(k,v)=>{storage[k]=String(v);}},
+      location:{search:'',pathname:'/'},history:{replaceState:()=>{}},
+      CustomEvent:CustomEventStub,URLSearchParams,
+      setInterval:()=>1,clearInterval:()=>{},
+      prompt:()=>'10',confirm:()=>true,
+      fetch:async(path,opts)=>{
+        calls.push({path,body:opts&&opts.body?JSON.parse(opts.body):null});
+        const json=path==='/api/auth/me'?{user:null,providers:{email:true}}
+          :path==='/api/shop'?{configured:false,products:[]}
+          :path==='/api/rooms'?{code:'TESTAI',token:'tok',color:'blue',state:aiState}
+          :{ok:true};
+        return {ok:true,status:200,json:async()=>json};},
+    });
+    ctx.window=windowStub; windowStub.window=windowStub;
+    // Sequential load in ONE global scope: redeclaration throws here.
+    vm.runInContext(i18nJs,ctx,{filename:'i18n.js'});
+    vm.runInContext(appJs,ctx,{filename:'app.js'});
+    assert.ok(windowStub.I18N,'window.I18N exposed');
+    await new Promise(r=>setTimeout(r,20));
+    assert.strictEqual(getEl('wallet').textContent,
+      windowStub.I18N.t('tapPlay'),'player bar finishes loading (not stuck)');
+    // Language switch via selector updates DOM + persists
+    langSelects[0].value='en';
+    langSelects[0]._listeners.change.forEach(fn=>fn());
+    assert.strictEqual(storage.hexLang,'en','language persists');
+    assert.strictEqual(i18nEls[1].textContent,'Home','nav switches to English');
+    assert.strictEqual(langSelects[1].value,'en','both selectors sync');
+    langSelects[0].value='de';
+    langSelects[0]._listeners.change.forEach(fn=>fn());
+    assert.strictEqual(i18nEls[1].textContent,windowStub.I18N.dict.de.navHome,
+      'German nav text applied');
+    langSelects[0].value='zh-TW';
+    langSelects[0]._listeners.change.forEach(fn=>fn());
+    assert.strictEqual(i18nEls[1].textContent,'首頁','Taiwan Traditional applied');
+    // Mode tab click (t-shadowing regression) + start vs AI
+    await modeBtns[1].click();
+    assert.strictEqual(getEl('createBtn').textContent,
+      windowStub.I18N.t('startAI'),'AI mode sets start label');
+    await getEl('createBtn').click();
+    const create=calls.find(c=>c.path==='/api/rooms');
+    assert.ok(create&&create.body.mode==='ai','start vs AI calls API with mode ai');
+    assert.ok(getEl('game')._cls.has('hidden')===false,'game view shown');
+    assert.strictEqual(getEl('hand').children.length,1,'hand rendered');
+    // Join validation: bad code rejected client-side, no API call
+    const before=calls.length;
+    getEl('joinCode').value='x';
+    await getEl('joinBtn').click();
+    assert.strictEqual(calls.length,before,'invalid room code does not call API');
+    assert.ok(getEl('lobbyMsg').textContent.length>0,'join validation message shown');
+    console.log('browser-scope i18n+app regression ok');
   }
 
 

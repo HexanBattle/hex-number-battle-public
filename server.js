@@ -102,7 +102,12 @@ function parseEmailAddress(value){
 }
 const emailFrom = () => process.env.EMAIL_FROM || process.env.SMTP_FROM || '';
 const brevoConfigured = () => !!(process.env.BREVO_API_KEY && parseEmailAddress(emailFrom()));
-const smtpConfigured = () => !!(process.env.SMTP_HOST && parseEmailAddress(emailFrom()));
+const smtpRawConfigured = () => !!(process.env.SMTP_HOST && parseEmailAddress(emailFrom()));
+// Render free blocks outbound SMTP: in production SMTP alone must NOT show
+// a working-looking email UI. Only Brevo HTTPS, or SMTP explicitly allowed
+// (paid plan) via EMAIL_ALLOW_SMTP=true, counts as configured.
+const smtpConfigured = () => smtpRawConfigured() &&
+  (!IS_PROD || process.env.EMAIL_ALLOW_SMTP==='true');
 const providerConfig = () => ({
   google: !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
   apple: !!(process.env.APPLE_CLIENT_ID && process.env.APPLE_TEAM_ID &&
