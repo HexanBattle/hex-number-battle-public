@@ -151,6 +151,27 @@ function normalizeAccount(a){
 function isGuestOnly(a){
   return !a.providers.google && !a.providers.apple && !a.providers.email;
 }
+// Player-facing display name: formal accounts show their chosen name; guests
+// (whose stored name is usually the generic default) get 訪客·XXXX with a
+// short account-id suffix so different guests are distinguishable in-game
+// and in match history. A formal account that never set a name likewise
+// gets 玩家·XXXX instead of the indistinguishable generic default.
+function shortAccountSuffix(id){
+  return String(id||'').replace(/[^a-z0-9]/gi,'').slice(-4).toUpperCase() || '????';
+}
+function accountDisplayName(acct, fallback){
+  if (!acct) return fallback || '對手';
+  normalizeAccount(acct);
+  if (isGuestOnly(acct)) return '訪客·' + shortAccountSuffix(acct.id);
+  const name = String(acct.name || fallback || '').trim();
+  if (!name || name === '玩家') return '玩家·' + shortAccountSuffix(acct.id);
+  return name;
+}
+function playerDisplayName(player){
+  if (!player) return null;
+  const acct = player.accountId ? store.getAccount(player.accountId) : null;
+  return accountDisplayName(acct, player.name);
+}
 function refreshEnergy(acct){
   const now = Date.now();
   while (acct.energy < ENERGY_CAP && acct.energyUpdatedAt + ENERGY_REGEN_MS <= now){
@@ -1515,7 +1536,7 @@ function formalPair(room){
 }
 function recordChatMessage(room,color,text){
   const msg={ id:uid(), accountId:room.players[color].accountId||null,
-    name:room.players[color].name, color, text, at:Date.now() };
+    name:playerDisplayName(room.players[color]), color, text, at:Date.now() };
   room.messages=(room.messages||[]).concat(msg).slice(-100);
   const pair=formalPair(room);
   if (pair){
@@ -1564,8 +1585,8 @@ function publicState(room, viewerColor){
     : g.hands[color].map(()=>({ hidden:true }));
   return {
     code:room.code, mode:room.mode, status:room.status,
-    players:{ blue:room.players.blue?{name:room.players.blue.name}:null,
-              red:room.players.red?{name:room.players.red.name}:null },
+    players:{ blue:room.players.blue?{name:playerDisplayName(room.players.blue)}:null,
+              red:room.players.red?{name:playerDisplayName(room.players.red)}:null },
     you:viewerColor, spectator,
     spectators:(room.spectators||[]).map(sp=>({name:sp.name})),
     firstPlayer:g.firstPlayer, turn:g.turn, moveNo:g.moveNo,
@@ -1590,7 +1611,7 @@ function publicState(room, viewerColor){
       const opp=room.players[oppColor];
       if(!opp||!opp.accountId) return null;
       const acct=store.getAccount(opp.accountId);
-      return { accountId:opp.accountId, name:opp.name,
+      return { accountId:opp.accountId, name:playerDisplayName(opp),
         loggedIn:!!(acct && !isGuestOnly(acct)) }; })(),
   };
 }
@@ -1612,7 +1633,7 @@ function awardIfFinished(room){
     acct.history.unshift({
       at:new Date().toISOString(), mode:room.mode, sizeKey:g.sizeKey, boardSize:g.size,
       opponentType: room.mode==='ai' ? 'ai' : room.mode==='local' ? 'local' : 'player',
-      opponentName: room.players[oppColor] ? room.players[oppColor].name : '對手',
+      opponentName: room.players[oppColor] ? playerDisplayName(room.players[oppColor]) : '對手',
       color, result: won?'win':draw?'draw':'loss',
       scoreFor:s[color], scoreAgainst:s[oppColor],
       xpEarned, tokensEarned, levelAfter:levelFromXp(acct.xp) });
@@ -2587,7 +2608,7 @@ const server = http.createServer(async (req,res)=>{
         for (const other of room.joinRequests||[])
           if (other.accountId!==acct.id)
             joinOutcomes.set(other.accountId,{status:'declined',code:room.code,
-              hostName:room.players.blue.name,at:Date.now()});
+              hostName:playerDisplayName(room.players.blue),at:Date.now()});
         room.joinRequests=[];
         return send(res,200,{ code:room.code,color:'red',token:room.players.red.token,
           account:publicAccount(acct,true), state:publicState(room,'red') });
@@ -2607,9 +2628,9 @@ const server = http.createServer(async (req,res)=>{
           account:publicAccount(me)});
         room.joinRequests=room.joinRequests||[];
         if (!room.joinRequests.some(r=>r.accountId===me.id))
-          room.joinRequests.push({accountId:me.id,name:me.name,at:Date.now()});
+          room.joinRequests.push({accountId:me.id,name:accountDisplayName(me),at:Date.now()});
         joinOutcomes.set(me.id,{status:'pending',code:room.code,
-          hostName:room.players.blue.name,at:Date.now()});
+          hostName:playerDisplayName(room.players.blue),at:Date.now()});
         touchPresence(me);
         return send(res,200,{ok:true,pending:true});
       }
@@ -2654,7 +2675,7 @@ const server = http.createServer(async (req,res)=>{
         const [reqEntry]=room.joinRequests.splice(idx,1);
         if (!b.accept){
           joinOutcomes.set(reqEntry.accountId,{status:'declined',code:room.code,
-            hostName:room.players.blue.name,at:Date.now()});
+            hostName:playerDisplayName(room.players.blue),at:Date.now()});
           return send(res,200,{ state:publicState(room,color) });
         }
         if (room.players.red||room.status!=='waiting')
@@ -2664,7 +2685,7 @@ const server = http.createServer(async (req,res)=>{
           return send(res,404,{error:'player_not_found'});
         if (!spendEnergy(acct)){
           joinOutcomes.set(acct.id,{status:'declined',code:room.code,
-            reason:'out_of_energy',hostName:room.players.blue.name,at:Date.now()});
+            reason:'out_of_energy',hostName:playerDisplayName(room.players.blue),at:Date.now()});
           return send(res,402,{error:'out_of_energy'});
         }
         room.players.red={name:acct.name,accountId:acct.id,token:uid()};
@@ -2678,10 +2699,10 @@ const server = http.createServer(async (req,res)=>{
         room.status='playing';
         for (const other of room.joinRequests)
           joinOutcomes.set(other.accountId,{status:'declined',code:room.code,
-            hostName:room.players.blue.name,at:Date.now()});
+            hostName:playerDisplayName(room.players.blue),at:Date.now()});
         room.joinRequests=[];
         joinOutcomes.set(acct.id,{status:'approved',code:room.code,color:'red',
-          token:room.players.red.token,hostName:room.players.blue.name,at:Date.now()});
+          token:room.players.red.token,hostName:playerDisplayName(room.players.blue),at:Date.now()});
         return send(res,200,{ state:publicState(room,color) });
       }
       if (action==='chat'){
@@ -2779,5 +2800,5 @@ module.exports={ server, store, PersistentStore, newGame, applyMove, scores,
     ensureCatalog, stripeConfig, verifyStripeSignature, processPaidSession,
     validateProductBody, findCoupon, discountedAmount, providerConfig,
     parseEmailAddress, sendEmail, brevoSend, magicRate,
-    presence, joinOutcomes, friendsPayload, normalizeAccount,
+    presence, joinOutcomes, friendsPayload, normalizeAccount, accountDisplayName, playerDisplayName, publicState,
     chatPairKey, pruneChatHistory, CHAT_RETENTION_MS, CHAT_PERMANENT_COST } };
