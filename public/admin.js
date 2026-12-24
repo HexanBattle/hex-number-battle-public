@@ -210,8 +210,29 @@ async function loadPlayer(id){
     `<li>${fmt(l.at)}｜${esc(l.type)}｜${l.tokens>0?'+':''}${l.tokens}｜結餘 ${l.balance??'—'}${l.reason?'｜'+esc(l.reason):''}</li>`
   ).join('')||'<li>冇帳目。</li>';
   $('playerAuditList').innerHTML=(p.audit||[]).map(auditLine).join('')||'<li>冇後台更改。</li>';
+  // Chat content is supervisor-only and loaded on demand (each view is
+  // audit-logged server-side); CS never sees the section or the content.
+  const canChats=['owner','admin'].includes(myRole)&&p.canViewChats!==false;
+  $('chatBox').classList.toggle('hidden',!canChats);
+  $('chatList').innerHTML='';
+  $('viewChatsBtn').disabled=false;
   $('detailBox').scrollIntoView({behavior:'smooth'});
 }
+$('viewChatsBtn').addEventListener('click',async()=>{
+  if(!currentPlayer||!['owner','admin'].includes(myRole)) return;
+  $('viewChatsBtn').disabled=true;
+  try{
+    const d=await api('/api/admin/players/'+encodeURIComponent(currentPlayer.id)+'/chats');
+    $('chatList').innerHTML=(d.chats||[]).map(c=>`
+      <h4>同 ${esc(c.otherName)}（${esc(c.otherId||'—')}）嘅對話
+        ${c.permanentSelf?'｜呢位玩家已永久保存':''}${c.permanentOther?'｜對方已永久保存':''}
+        ${c.truncated?'｜只顯示最近 500 條（共 '+c.messageCount+' 條）':''}</h4>
+      <ul class="history">${(c.messages||[]).map(m=>
+        `<li>${fmt(m.at)}｜<b>${esc(m.name)}</b>：${esc(m.text)}</li>`).join('')}</ul>`
+    ).join('')||'<p>呢位玩家未有保存嘅對話紀錄。</p>';
+  }catch(err){ msg(err.message); }
+  finally{ $('viewChatsBtn').disabled=false; }
+});
 $('grantForm').addEventListener('submit',async e=>{
   e.preventDefault(); if(!currentPlayer) return;
   try{
