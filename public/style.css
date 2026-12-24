@@ -499,3 +499,6 @@ body{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
  font:inherit;font-size:18px;line-height:1;cursor:pointer}
 .chat-send:active{transform:scale(.96)}
 .chat-send:disabled{opacity:.55}
+
+.actions .friend-action{border-color:#38bdf8;background:rgba(8,47,73,.65);color:#e0f2fe;white-space:nowrap}
+.actions .friend-bind-chip{border-color:rgba(250,204,21,.7);background:rgba(54,40,2,.45);color:#fef9c3;font-size:13px;padding:8px 12px}

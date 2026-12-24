@@ -445,7 +445,7 @@ $('leaveBtn').onclick=()=>{
   gameMenuOpen=false;clearInterval(poll);session=null;state=null;
   $('game').classList.add('hidden');$('lobby').classList.remove('hidden');
   document.body.classList.remove('in-game');showView('home');
-  refreshWallet();loadFriends(true);};
+refreshWallet();loadFriends(true);};
 $('guestBindBtn').onclick=()=>{ $('leaveBtn').click(); showView('profile'); };
 $('rematchBtn').onclick=async()=>{
   if(isSpectator())return;
@@ -738,9 +738,15 @@ function renderChat(){
   const canPermanent=!spec&&!!(opp&&opp.loggedIn&&currentUser&&!currentUser.guestOnly&&opp.accountId!==currentUser.id);
   $('chatPermanentBtn').classList.toggle('hidden',!(canPermanent&&!state.chatPermanent));
   $('chatPermanentDone').classList.toggle('hidden',!(canPermanent&&state.chatPermanent));
-  $('addFriendBtn').classList.toggle('hidden',
-    spec||!(opp&&opp.loggedIn&&currentUser&&!currentUser.guestOnly&&
-      opp.accountId!==currentUser.id&&!isFriend&&!requestedFriendIds.has(opp.accountId)));
+  const meFormal=!!(currentUser&&!currentUser.guestOnly);
+  const canAdd=!!(opp&&opp.loggedIn&&meFormal&&
+      opp.accountId!==currentUser.id&&!isFriend&&!requestedFriendIds.has(opp.accountId));
+  $('addFriendBtn').classList.toggle('hidden',spec||!canAdd);
+  const bindChip=$('friendBindChip');
+  const showBind=!spec&&!!opp&&opp.accountId!==currentUser?.id&&!isFriend&&
+    !requestedFriendIds.has(opp.accountId)&&(!meFormal||!opp.loggedIn);
+  bindChip.classList.toggle('hidden',!showBind);
+  if(showBind)bindChip.textContent=t(!meFormal?'friendBindMe':'friendBindOpp');
   const msgs=state.messages||[];
   const roomKey=state.code+':'+(state.opponent?.accountId||'');
   if(roomKey!==chatRoomKey){chatRoomKey=roomKey;lastChatCount=msgs.length;chatUnreadCount=0;chatExpanded=false;}
@@ -796,6 +802,10 @@ $('addFriendBtn').onclick=async()=>{
     $('gameMsg').textContent=t('friendRequestToOpponent');
     renderChat(); loadFriends(true);
   }catch(e){$('gameMsg').textContent=friendlyError(e.message);}
+};
+$('friendBindChip').onclick=()=>{
+  if(currentUser&&currentUser.guestOnly){$('leaveBtn').click();showView('profile');}
+  else $('gameMsg').textContent=t('friendBindOppMsg');
 };
 
 refreshWallet();
