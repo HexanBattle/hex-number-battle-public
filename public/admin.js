@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=ts=>ts?new Date(ts).toLocaleString('zh-Hant'):'—';
 const roleName={owner:'Owner（主管理員）',admin:'Admin',customer_service:'客戶服務'};
-const offerTypeName={token_grant:'送代幣',energy_grant:'送體力',discount_coupon:'折扣券',
+const offerTypeName={token_grant:'送代幣',energy_grant:'送對戰次數',discount_coupon:'折扣券',
   free_reveal:'免費公開手牌',special_unlock:'解鎖特別牌'};
 let csrf=null,myRole=null,page=1,pages=1,currentPlayer=null,offers=[],currentOrder=null,products=[];
 
@@ -156,7 +156,7 @@ async function loadPlayers(){
   $('pageInfo').textContent=`第 ${d.page} / ${d.pages} 頁（共 ${d.total} 位玩家）`;
   $('playerList').innerHTML=d.players.map(p=>`
     <button class="player-card" type="button" data-player="${esc(p.id)}">
-      <b>${esc(p.name)}</b>　Lv.${p.level}　XP ${p.xp}　代幣 ${p.tokens}　體力 ${p.energy}/${p.energyCap}
+      <b>${esc(p.name)}</b>　Lv.${p.level}　XP ${p.xp}　代幣 ${p.tokens}　對戰次數 ${p.energy}/${p.energyCap}
       <div class="meta">${esc(p.email||'（冇電郵）')}｜${p.providers.map(x=>esc(x.provider)).join('、')||'訪客'}
       ｜勝 ${p.wins} 負 ${p.losses} 和 ${p.draws}｜${p.matchCount} 局
       <br>ID：${esc(p.id)}｜建立：${fmt(p.createdAt)}｜最後登入：${fmt(p.lastLoginAt)}</div>
@@ -186,7 +186,7 @@ async function loadPlayer(id){
     <div><b>電郵</b>${esc(p.email||'—')}</div>
     <div><b>登入方式</b>${p.providers.map(x=>esc(x.provider)+(x.email?'（'+esc(x.email)+'）':'')).join('、')||'訪客'}</div>
     <div><b>等級／經驗</b>Lv.${p.level}／${p.xp} XP</div>
-    <div><b>代幣／體力</b>${p.tokens}／${p.energy}/${p.energyCap}</div>
+    <div><b>代幣／對戰次數</b>${p.tokens}／${p.energy}/${p.energyCap}</div>
     <div><b>勝／負／和</b>${p.wins}／${p.losses}／${p.draws}（${p.matchCount} 局）</div>
     <div><b>免費公開手牌</b>${p.revealCredits} 次</div>
     <div><b>已解鎖特別牌</b>${(p.unlockedSpecials||[]).join('、')||'—'}</div>

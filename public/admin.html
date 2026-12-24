@@ -80,7 +80,7 @@
         <h3>快速派獎</h3>
         <form id="grantForm" class="searchbar">
           <input id="g_tokens" type="number" min="0" step="1" placeholder="派代幣數量">
-          <input id="g_energy" type="number" min="0" max="5" step="1" placeholder="派體力（上限 5）">
+          <input id="g_energy" type="number" min="0" max="5" step="1" placeholder="派對戰次數（上限 5）">
           <input id="g_reason" maxlength="500" placeholder="派獎原因（必填）">
           <button class="authbtn" type="submit">派俾玩家</button>
         </form>
@@ -99,7 +99,7 @@
             <label>等級 Lv.（1–10）<input id="f_level" type="number" min="1" max="10" step="1"></label>
             <label>經驗 XP<input id="f_xp" type="number" min="0" step="1"></label>
             <label>代幣<input id="f_tokens" type="number" min="0" step="1"></label>
-            <label>體力（0–5）<input id="f_energy" type="number" min="0" max="5" step="1"></label>
+            <label>對戰次數（0–5）<input id="f_energy" type="number" min="0" max="5" step="1"></label>
             <label>勝場<input id="f_wins" type="number" min="0" step="1"></label>
             <label>負場<input id="f_losses" type="number" min="0" step="1"></label>
             <label>和局<input id="f_draws" type="number" min="0" step="1"></label>
@@ -140,13 +140,13 @@
             <label>類型
               <select id="o_type">
                 <option value="token_grant">送代幣</option>
-                <option value="energy_grant">送體力</option>
+                <option value="energy_grant">送對戰次數</option>
                 <option value="discount_coupon">折扣券（未來商店用）</option>
                 <option value="free_reveal">免費公開手牌次數</option>
                 <option value="special_unlock">解鎖特別牌</option>
               </select>
             </label>
-            <label>數量（代幣／體力／次數）<input id="o_amount" type="number" min="0" step="1"></label>
+            <label>數量（代幣／對戰次數／次數）<input id="o_amount" type="number" min="0" step="1"></label>
             <label>折扣類型
               <select id="o_discountType">
                 <option value="percent">百分比 %</option>
@@ -207,7 +207,7 @@
         </form>
         <form id="compensateForm" class="searchbar">
           <input id="c_tokens" type="number" min="0" step="1" placeholder="補償代幣">
-          <input id="c_energy" type="number" min="0" max="5" step="1" placeholder="補償體力">
+          <input id="c_energy" type="number" min="0" max="5" step="1" placeholder="補償對戰次數">
           <input id="c_reason" maxlength="500" placeholder="補償原因（必填）">
           <button class="authbtn" type="submit">派補償</button>
         </form>
@@ -226,10 +226,10 @@
           <label>名稱<input id="pr_name"></label>
           <label>說明<input id="pr_description"></label>
           <label>類型<select id="pr_kind"><option value="tokens">代幣</option>
-            <option value="energy">體力</option><option value="reveal">公開手牌</option>
+            <option value="energy">對戰次數</option><option value="reveal">公開手牌</option>
             <option value="pass">月費 Pass</option></select></label>
           <label>代幣數量<input id="pr_tokens" type="number" min="0" step="1"></label>
-          <label>體力數量<input id="pr_energy" type="number" min="0" step="1"></label>
+          <label>對戰次數數量<input id="pr_energy" type="number" min="0" step="1"></label>
           <label>免費公開手牌次數<input id="pr_reveal" type="number" min="0" step="1"></label>
           <label>Pass 日數<input id="pr_passDays" type="number" min="0" step="1"></label>
           <label>HKD 價錢（分，HK$18=1800）<input id="pr_hkd" type="number" min="0" step="1"></label>
@@ -262,7 +262,7 @@
         </div>
         <button class="bigbtn" type="submit">新增員工</button>
       </form>
-      <p class="hint">客戶服務可以睇玩家、派代幣／體力、派現有優惠、改玩家參數（要填原因）；
+      <p class="hint">客戶服務可以睇玩家、派代幣／對戰次數、派現有優惠、改玩家參數（要填原因）；
         唔可以管理員工、開新優惠或者睇完整更改紀錄。</p>
     </section>
 

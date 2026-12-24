@@ -20,7 +20,7 @@ let currentUser=null, authProviders={}, profileRefreshedFor=null;
 let leavePromptShown=false, suppressLeavePrompt=false, lastGuestLevel=null;
 const providerLabel=p=>p==='email'?t('emailWord'):p==='guest'?t('guest'):p==='google'?'Google':'Apple';
 function friendlyError(msg){
-  const map={out_of_energy:t('outEnergy'),room_not_found:t('joinPlaceholder'),
+  const map={out_of_energy:t('outEnergy'),opponent_out_of_energy:t('outEnergyOpponent'),game_not_finished:t('draw'),tickets_full:t('outEnergy'),room_not_found:t('joinPlaceholder'),
     room_full:t('joinPlaceholder'),waiting_for_opponent:t('waitingJoin'),
     game_finished:t('draw'),not_your_turn:t('oppTurn'),
     card_not_in_hand:t('pickCard'),cell_occupied:t('coachSelected'),
@@ -192,7 +192,7 @@ function renderAuth(){
     (hist?`<div>${t('recent')}</div><ul class="history">${hist}</ul>`:'<div>'+t('noHistory')+'</div>');
   $('playerName').textContent=u.name||t('player');
   $('playerStatus').textContent=t(u.guestOnly?'guest':'loggedIn');
-  $('wallet').textContent=`Lv ${u.level} · ⚡${u.energy}/${u.energyCap} · 🪙${u.tokens}`+
+  $('wallet').textContent=`Lv ${u.level} · 🎟️${u.energy}/${u.energyCap} · 🪙${u.tokens}`+
     (u.revealCredits?' · '+t('revealCredits',{n:u.revealCredits}):'');
   loadOffers(); loadShop();
   updateFriendsUi();
@@ -231,7 +231,7 @@ async function loadShop(){
     $('shopList').innerHTML=(shopData.products||[]).map(pr=>{
       const pt=productText(pr);
       const price=pr.prices&&pr.prices[shopCurrency];
-      const grants=[pr.tokens?pr.tokens+' '+t('tokens'):'',pr.energy?'⚡ +'+pr.energy:'',
+      const grants=[pr.tokens?pr.tokens+' '+t('tokens'):'',pr.energy?'🎟️ +'+pr.energy:'',
         pr.revealCredits?t('revealCredits',{n:pr.revealCredits}):'',
         pr.passDays?'Pass '+pr.passDays+'d':''].filter(Boolean).join(' · ');
       const canBuy=shopData.configured&&price;
@@ -412,6 +412,15 @@ function myColor(){
   if(state.mode==='local') return state.turn;
   return session.color;
 }
+// No battle counts left: offer 500 tokens to refill 1, then retry once.
+async function offerTicketRefill(retry){
+  if(!window.confirm(t('buyTicketPrompt')))return false;
+  const d=await api('/api/tickets/buy',{});
+  if(d.account)currentUser=d.account;
+  refreshWallet();
+  await retry();
+  return true;
+}
 $('createBtn').onclick=async()=>{
   if($('createBtn').disabled)return; $('createBtn').disabled=true;
   try{ localStorage.setItem('hexName',$('name').value);
@@ -419,7 +428,14 @@ $('createBtn').onclick=async()=>{
       sizeKey:$('size').value,specialMode:$('special').value});
     enterGame(d);
     if(mode==='room') $('gameMsg').textContent=t('roomCodeMsg',{code:d.code});
-  }catch(e){ $('lobbyMsg').textContent=e.message==='out_of_energy'?t('outEnergy'):t('startFail',{msg:friendlyError(e.message)}); }
+  }catch(e){
+    if(e.message==='out_of_energy'){
+      $('createBtn').disabled=false;
+      try{ if(await offerTicketRefill(()=>$('createBtn').onclick()))return; }
+      catch(e2){ $('lobbyMsg').textContent=friendlyError(e2.message); return; }
+      $('lobbyMsg').textContent=t('outEnergy');
+    }else $('lobbyMsg').textContent=t('startFail',{msg:friendlyError(e.message)});
+  }
   finally{ $('createBtn').disabled=false; }
 };
 $('joinBtn').onclick=async()=>{
@@ -431,7 +447,14 @@ $('joinBtn').onclick=async()=>{
   try{ localStorage.setItem('hexName',$('name').value);
     const d=await api(`/api/rooms/${code}/join`,{name:$('name').value,deviceId});
     enterGame(d);
-  }catch(e){ $('lobbyMsg').textContent=t('joinFail',{msg:friendlyError(e.message)}); }
+  }catch(e){
+    if(e.message==='out_of_energy'){
+      $('joinBtn').disabled=false;
+      try{ if(await offerTicketRefill(()=>$('joinBtn').onclick()))return; }
+      catch(e2){ $('lobbyMsg').textContent=friendlyError(e2.message); return; }
+      $('lobbyMsg').textContent=t('outEnergy');
+    }else $('lobbyMsg').textContent=t('joinFail',{msg:friendlyError(e.message)});
+  }
   finally{ $('joinBtn').disabled=false; }
 };
 window.addEventListener('hex-lang-change',()=>{
@@ -448,10 +471,19 @@ $('leaveBtn').onclick=()=>{
 refreshWallet();loadFriends(true);};
 $('guestBindBtn').onclick=()=>{ $('leaveBtn').click(); showView('profile'); };
 $('rematchBtn').onclick=async()=>{
-  if(isSpectator())return;
-  gameMenuOpen=false;
-  const d=await api(`/api/rooms/${session.code}/rematch`,{token:session.token});
-  state=d.state;selected=null;render();
+  if(isSpectator()||$('rematchBtn').disabled)return;
+  gameMenuOpen=false; $('rematchBtn').disabled=true;
+  try{
+    const d=await api(`/api/rooms/${session.code}/rematch`,{token:session.token});
+    state=d.state;selected=null;render();refreshWallet();
+  }catch(e){
+    if(e.message==='out_of_energy'){
+      $('rematchBtn').disabled=false;
+      try{ if(await offerTicketRefill(()=>$('rematchBtn').onclick()))return; }
+      catch(e2){ $('gameMsg').textContent=friendlyError(e2.message); return; }
+      $('gameMsg').textContent=t('outEnergy');
+    }else $('gameMsg').textContent=friendlyError(e.message);
+  }finally{ $('rematchBtn').disabled=false; }
 };
 $('revealBtn').onclick=async()=>{
   if(isSpectator())return;
@@ -700,7 +732,13 @@ $('friendsBox').addEventListener('click',async e=>{
       const d=await api(`/api/rooms/${spectate.dataset.friendSpectate}/spectate`,{});
       enterGame(d);
     }
-  }catch(err){$('friendsMsg').textContent=friendlyError(err.message);
+  }catch(err){
+    if(err.message==='out_of_energy'&&join){
+      join.disabled=false;
+      try{ if(await offerTicketRefill(async()=>{join.click();}))return; }
+      catch(e2){ $('friendsMsg').textContent=friendlyError(e2.message); return; }
+    }
+    $('friendsMsg').textContent=friendlyError(err.message);
     if(join)join.disabled=false;
     if(spectate)spectate.disabled=false;}
 });
