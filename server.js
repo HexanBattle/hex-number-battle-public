@@ -1272,8 +1272,8 @@ function flipWithNumber(g, placed, color){
 }
 function applyMove(g, color, card, q, r, wildValue){
   const cell = cellAt(g,q,r);
-  if (!cell) return '格不存在';
-  if (cell.owner!==null) return '嗰格已經有牌';
+  if (!cell) return 'cell_not_found';
+  if (cell.owner!==null) return 'cell_occupied';
   const opp = color==='blue'?'red':'blue';
   let extraTurn = false;
   if (card.type==='num' || card.special==='wild' || card.special==='copy'){
@@ -1346,7 +1346,7 @@ function publicState(room, viewerColor){
     players:{ blue:room.players.blue?{name:room.players.blue.name}:null,
               red:room.players.red?{name:room.players.red.name}:null },
     you:viewerColor, firstPlayer:g.firstPlayer, turn:g.turn, moveNo:g.moveNo,
-    size:g.size, sizeKey:g.sizeKey, specialMode:g.specialMode,
+    size:g.size, sizeKey:g.sizeKey, specialMode:g.specialMode, level:g.level,
     cells:g.cells, scores:scores(g), winner:g.winner, gameStatus:g.status,
     hands:{ blue:handFor('blue'), red:handFor('red') },
     deckCounts:{ blue:g.decks.blue.length, red:g.decks.red.length },
@@ -1998,6 +1998,15 @@ const server = http.createServer(async (req,res)=>{
       }
       return send(res,404,{error:'not_found'});
     }
+    if (p==='/api/auth/name' && req.method==='POST'){
+      if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
+      if (!me) return send(res,401,{error:'login_required'});
+      const b=await readBody(req);
+      const name=String(b.name||'').trim().slice(0,24);
+      if (name) me.name=name;
+      store.save();
+      return send(res,200,{ok:true,user:publicAccount(me,true)});
+    }
     if (p==='/api/auth/guest' && req.method==='POST'){
       if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
       const b=await readBody(req);
@@ -2021,7 +2030,7 @@ const server = http.createServer(async (req,res)=>{
       const cfg=providerConfig();
       if (!cfg.emailBrevo && !cfg.emailSmtp && IS_PROD)
         return send(res,501,{ error:'email_not_configured',
-          message:'電郵登入未設定，請先用 Google／Apple 或者訪客模式。' });
+          message:'電郵登入未開放，請先用訪客模式。' });
       if (!magicRateOk(email) || !magicRateOk(req.socket.remoteAddress||''))
         return send(res,429,{error:'too_many_requests'});
       const token=randomToken();
@@ -2163,13 +2172,15 @@ const server = http.createServer(async (req,res)=>{
       const acct=playerAccount(b);
       if (!spendEnergy(acct)) return send(res,402,{error:'out_of_energy',account:publicAccount(acct)});
       const mode=['room','ai','local'].includes(b.mode)?b.mode:'room';
-      const level=Math.min(10,Math.max(1,parseInt(b.level)||levelFromXp(acct.xp)));
+      const level=levelFromXp(acct.xp); // server-authoritative; never trust client level
       const code=roomCode();
       const room={ code, mode, status: mode==='room'?'waiting':'playing',
         players:{ blue:{name:acct.name,accountId:acct.id,token:uid()},
                   red: mode==='ai'?{name:'電腦',accountId:null,token:uid()}
                      : mode==='local'?{name:'紅方（同機）',accountId:null,token:uid()}:null },
         game:newGame({sizeKey:b.sizeKey,specialMode:b.specialMode,level,unlockedSpecials:acct.unlockedSpecials}),
+        poolLevel:level,poolUnlocked:(acct.unlockedSpecials||[]).slice(),
+        creatorLevel:level,creatorUnlocked:(acct.unlockedSpecials||[]).slice(),
         reveal:{status:'none',requestedBy:null} };
       store.setRoom(code,room);
       return send(res,201,{ code, color:'blue', token:room.players.blue.token,
@@ -2195,6 +2206,16 @@ const server = http.createServer(async (req,res)=>{
         const acct=playerAccount(b);
         if (!spendEnergy(acct)) return send(res,402,{error:'out_of_energy',account:publicAccount(acct)});
         room.players.red={name:acct.name,accountId:acct.id,token:uid()};
+        // Fair pool: lower of the two players' levels; offer-unlocked
+        // specials only if both have them. Game has not started (waiting),
+        // so rebuild board/decks now with the agreed pool.
+        const joinerLevel=levelFromXp(acct.xp);
+        room.poolLevel=Math.min(room.creatorLevel||room.game.level,joinerLevel);
+        room.poolUnlocked=(room.creatorUnlocked||[]).filter(id=>
+          (acct.unlockedSpecials||[]).includes(id));
+        room.game=newGame({sizeKey:room.game.sizeKey,
+          specialMode:room.game.specialMode,level:room.poolLevel,
+          firstPlayer:room.game.firstPlayer,unlockedSpecials:room.poolUnlocked});
         room.status='playing';
         return send(res,200,{ code:room.code,color:'red',token:room.players.red.token,
           account:publicAccount(acct,true), state:publicState(room,'red') });
@@ -2224,7 +2245,8 @@ const server = http.createServer(async (req,res)=>{
       if (action==='rematch'){
         const nextFirst = room.game.firstPlayer==='blue'?'red':'blue';
         room.game=newGame({sizeKey:room.game.sizeKey,specialMode:room.game.specialMode,
-          level:room.game.level,firstPlayer:nextFirst});
+          level:room.poolLevel||room.game.level,firstPlayer:nextFirst,
+          unlockedSpecials:room.poolUnlocked||[]});
         room.reveal={status:'none',requestedBy:null}; room.status='playing';
         if (room.mode==='ai' && room.game.turn==='red'){
           const mv=aiMove(room.game);
@@ -2235,6 +2257,21 @@ const server = http.createServer(async (req,res)=>{
         return send(res,200,{ state:publicState(room,color) });
       }
       if (action==='reveal'){
+        if (room.mode==='local'){
+          room.reveal={status:'accepted',requestedBy:color};
+          return send(res,200,{ state:publicState(room,color) });
+        }
+        if (room.mode==='ai' && b.op==='request'){
+          // Computer opponent consents immediately; requester pays as usual.
+          const reqPlayer=room.players[color];
+          const acct=reqPlayer&&reqPlayer.accountId?store.getAccount(reqPlayer.accountId):null;
+          if (acct){
+            if ((acct.revealCredits||0)>0){ acct.revealCredits--; store.save(); }
+            else if(acct.tokens<REVEAL_COST) return send(res,402,{error:'not_enough_tokens'});
+            else { addTokens(acct,-REVEAL_COST,'reveal_hand'); store.save(); } }
+          room.reveal={status:'accepted',requestedBy:color};
+          return send(res,200,{ state:publicState(room,color) });
+        }
         if (b.op==='request'){ room.reveal={status:'requested',requestedBy:color}; }
         else if (b.op==='cancel' && room.reveal.requestedBy===color){ room.reveal={status:'none',requestedBy:null}; }
         else if (b.op==='accept' && room.reveal.status==='requested' && room.reveal.requestedBy!==color){

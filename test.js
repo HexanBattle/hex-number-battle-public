@@ -421,14 +421,25 @@ async function main(){
       'Compete. Grow. Level Up Together.','互相較量，共同成長，一起升級'])
     assert.ok(indexHtml.includes(txt),'story missing: '+txt);
   for(let i=1;i<=5;i++)
-    assert.ok(indexHtml.includes('/story/image'+i+'.png'),'story image '+i+' missing');
+    assert.ok(indexHtml.includes('data-story-diagram="'+i+'"'),'story diagram '+i+' missing');
+  assert.ok(!indexHtml.includes('/story/image'),'unrealistic story PNGs removed from player UI');
   assert.ok(!indexHtml.includes('師兄')&&!indexHtml.includes('夜街')&&
     !indexHtml.includes('藍紅霓虹'),'old story removed');
   assert.ok(appJs.includes('openStory')&&appJs.includes('storyArticle'));
-  for(let i=1;i<=5;i++){
-    const img=await fetch(base+'/story/image'+i+'.png');
-    assert.strictEqual(img.status,200,'story image '+i+' serves');
-    assert.ok((img.headers.get('content-type')||'').includes('image/png'));
+  {
+    const I18N=require('./public/i18n.js');
+    for(let i=1;i<=5;i++){
+      const svg=I18N.storyDiagram(i);
+      assert.ok(svg.includes('<svg'),'story diagram '+i+' inline svg');
+      assert.ok(!/>1[1-9]</.test(svg)&&!/>2\d</.test(svg),
+        'story diagram '+i+' numbers only 1-10');
+    }
+    const board=I18N.storyDiagram(2);
+    for(const cls of ['red','blue','empty','special','neutral','sealed'])
+      assert.ok(board.includes('story-cell '+cls),'diagram board has '+cls);
+    assert.ok(I18N.storyDiagram(3).includes('9 &gt; 7')&&
+      I18N.storyDiagram(3).includes('7 = 7'),'flip/equal diagram');
+    assert.ok(I18N.storyDiagram(5).includes('Lv 10'),'level diagram');
   }
   console.log('story 紅藍之境 ok');
 
@@ -480,12 +491,25 @@ async function main(){
       assert.ok(I18N.dict[code][k],code+' missing used key '+k);
     // story: full zh-TW + en chapters, fallback note for other languages
     for(const code of ['zh-TW','en']){
-      assert.ok(I18N.story[code].includes('/story/image5.png'),code+' story images');
+      assert.ok(I18N.story[code].includes('data-story-diagram="5"'),code+' story diagrams');
+      assert.ok(!I18N.story[code].includes('/story/image'),code+' no story PNGs');
       assert.ok(I18N.story[code].length>1500,code+' full story');
     }
     assert.ok(I18N.story['zh-TW'].includes('最終章：永遠的對手，永遠的朋友'));
     assert.ok(I18N.story.en.includes('Final Chapter: Forever Rivals, Forever Friends'));
     for(const code of codes)assert.ok(I18N.dict[code].storyFallback,code+' story fallback note');
+    for(const code of codes){
+      const d=I18N.dict[code];
+      assert.ok(d.short.includes('20')&&d.medium.includes('36')&&d.long.includes('50'),code+' board sizes');
+      assert.ok(d.howPlay.includes('1–10'),code+' number cards 1-10');
+      assert.ok(d.handHelp.includes('4')&&d.handHelp.includes('11'),code+' hand/special pool');
+      assert.ok(d.specialHelp.includes('Lv1')&&d.specialHelp.includes('Lv10'),code+' special unlocks');
+      assert.ok(d.levelHelp.includes('300')&&d.levelHelp.includes('200'),code+' starter/reveal tokens');
+      assert.ok(d.energyHelp.includes('5')&&d.energyHelp.includes('12'),code+' energy rules');
+      assert.ok(!/Stripe|Apple|Google/.test(d.shopFooter+d.shopGuest+d.shopBuyNote),
+        code+' no unconfigured provider/payment named in shop copy');
+      assert.ok(d.formalSoonReward.length>0,code+' formal login coming-soon reward copy');
+    }
     console.log('i18n 13 languages ok');
   }
 
@@ -569,7 +593,7 @@ async function main(){
       prompt:()=>'10',confirm:()=>true,
       fetch:async(path,opts)=>{
         calls.push({path,body:opts&&opts.body?JSON.parse(opts.body):null});
-        const json=path==='/api/auth/me'?{user:null,providers:{email:true}}
+        const json=path==='/api/auth/me'?{user:null,providers:{google:false,apple:false,email:false}}
           :path==='/api/shop'?{configured:false,products:[]}
           :path==='/api/rooms'?{code:'TESTAI',token:'tok',color:'blue',state:aiState}
           :{ok:true};
@@ -583,6 +607,15 @@ async function main(){
     await new Promise(r=>setTimeout(r,20));
     assert.strictEqual(getEl('wallet').textContent,
       windowStub.I18N.t('tapPlay'),'player bar finishes loading (not stuck)');
+    assert.ok(getEl('homeNewAccountBtn')._cls.has('hidden'),
+      'no provider configured -> new-account button hidden');
+    assert.ok(!getEl('homeGuestBtn')._cls.has('hidden'),
+      'guest play remains primary when no provider configured');
+    assert.ok(getEl('newAccountTitle')._cls.has('hidden'),
+      'no new-account title when no provider configured');
+    assert.ok(!/Apple|Google/.test(getEl('comingSoon').textContent+
+      getEl('authStatus').textContent+getEl('bindingRewardBox').textContent),
+      'unconfigured Apple/Google not named in player UI');
     // Globe picker: opens modal with 13 native-name options, current checked
     const langOptions=getEl('langList').children;
     assert.strictEqual(langOptions.length,13,'picker lists 13 languages');
@@ -965,7 +998,8 @@ async function main(){
   }
 
   // ---- original room/game behaviour ----
-  const host=await post('/api/rooms',{name:'Host',deviceId:'test-host',mode:'room',sizeKey:'short',specialMode:'random'});
+  const host=await post('/api/rooms',{name:'Host',deviceId:'test-host',mode:'room',sizeKey:'short',specialMode:'random',level:10});
+  assert.strictEqual(host.body.state.level,1,'client cannot spoof level for special pool');
   assert.strictEqual(host.status,201,JSON.stringify(host.body));
   assert.strictEqual(host.body.state.hands.blue.length,4);
   assert.ok(host.body.state.hands.red.every(c=>c.hidden),'opponent hand must be redacted');
@@ -977,11 +1011,13 @@ async function main(){
   assert.ok(joiner.body.state.hands.blue.every(c=>c.hidden));
   console.log('join ok');
 
-  const hb=host.body.state.hands.blue, gr=joiner.body.state.hands.red;
+  const hostAfter=await get(`/api/rooms/${host.body.code}?token=${host.body.token}`);
+  assert.strictEqual(hostAfter.body.state.level,1,'room pool uses lower player level');
+  const hb=hostAfter.body.state.hands.blue, gr=joiner.body.state.hands.red;
   hb.forEach((c,i)=>{assert.strictEqual(c.type,gr[i].type);assert.strictEqual(c.value,gr[i].value);assert.strictEqual(c.special,gr[i].special);});
   console.log('identical draw order ok');
 
-  const cell=host.body.state.cells.find(c=>c.owner===null);
+  const cell=hostAfter.body.state.cells.find(c=>c.owner===null);
   const mv=await post(`/api/rooms/${host.body.code}/move`,
     {token:host.body.token,cardId:hb[0].id,q:cell.q,r:cell.r,wildValue:10});
   assert.strictEqual(mv.status,200,JSON.stringify(mv.body));
@@ -1001,6 +1037,14 @@ async function main(){
   assert.strictEqual(am.status,200,JSON.stringify(am.body));
   assert.strictEqual(am.body.state.moveNo,2,'AI should reply');
   console.log('ai mode ok');
+  const reveal=await post(`/api/rooms/${ai.body.code}/reveal`,
+    {token:ai.body.token,op:'request'});
+  assert.strictEqual(reveal.status,200,JSON.stringify(reveal.body));
+  assert.strictEqual(reveal.body.state.reveal.status,'accepted',
+    'AI reveal consents immediately instead of hanging');
+  const renamed=await post('/api/auth/name',{name:'Solo Renamed'},ai.cookie);
+  assert.strictEqual(renamed.status,200,JSON.stringify(renamed.body));
+  assert.strictEqual(renamed.body.user.name,'Solo Renamed','profile name saves');
 
   const bill=await post('/api/billing/checkout',{pack:'pack_small'});
   assert.strictEqual(bill.status,501); console.log('legacy billing path points to shop ok');

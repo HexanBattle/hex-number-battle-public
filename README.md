@@ -17,7 +17,7 @@ GitHub：https://github.com/HexanBattle/hex-number-battle-public
 - 11 張功能牌（鎖、炸彈、反轉、封格、強化、削弱、萬能、多一回合、
   交換、複製、修復），牌面用 icon 顯示，按等級逐步解鎖
 - 香港霓虹設計：白色字芯薄光暈、迷幻紫藍粉底色、闊邊六角棋
-- 故事《Hexa Clash：紅藍之境》（Rex 赤克斯／Blu 布魯，數域大陸 Numeria）喺主頁「讀故事」同玩法頁入面，連劇本插圖
+- 故事《Hexa Clash：紅藍之境》（Rex 赤克斯／Blu 布魯，數域大陸 Numeria）喺主頁「讀故事」同玩法頁入面，連準確遊戲示範圖（不規則棋盤、紅藍空格混合、數字 1–10、特別牌 icon）
 - 體力上限 5、12 分鐘回 1 點、開局用 1 點；代幣新手 300、贏一局 +100；
   公開手牌要對方同意，同意後提出嗰方扣 200 代幣
 
@@ -27,10 +27,11 @@ GitHub：https://github.com/HexanBattle/hex-number-battle-public
 存喺伺服器資料庫，換機登入都搵得返，用嚟升 level（500 XP 一級，最高 Lv 10；
 贏 +100 XP、和 +50、輸 +30）。
 
-- **訪客試玩**：唔使登入即玩，紀錄跟住訪客帳戶。主頁同檔案頁都有
-  「訪客試玩」同「開新帳戶登入」兩個清楚選擇。
-- **開新帳戶登入**：一開始就可以用 Google、Apple 或者電郵開新帳戶登入
-  （邊種未設定就細字顯示即將推出，唔會出灰色掣）。
+- **訪客試玩**：唔使登入即玩，紀錄跟住訪客帳戶。未有任何正式登入
+  設定好之前，主頁只推訪客試玩，唔會顯示開新帳戶掣扮已經開通。
+- **開新帳戶登入**：只顯示已經設定好嘅登入方式；未設定嘅
+  Google／Apple／電郵唔會喺玩家介面出現或者提及，後台程式保留，
+  設定好環境變數重新部署後先自動出現。
 - **綁定／升級**：訪客之後隨時可以綁定 Google、Apple 或者電郵，
   等級同紀錄原封不動保留。
 - **綁定獎勵**：第一次綁定正式帳戶（訪客綁定，或者開新帳戶第一次登入）
@@ -48,12 +49,12 @@ GitHub：https://github.com/HexanBattle/hex-number-battle-public
   可以登出而家帳戶，再用嗰個方式登入返另一個帳戶。
   同一帳戶已經綁咗一個 Google，就唔可以再換另一個 Google（要先聯絡管理員處理）。
 
-邊種登入未設定好，畫面會顯示「未設定」，唔會壞機，其他方式照玩。
+未設定嘅登入方式唔會喺玩家介面顯示；冇任何一種設定好時，只顯示訪客試玩同「正式登入即將推出 · 綁定送 100 代幣」。
 
 ### 未設定之前，咩用到、咩用唔到
 
-- 未填 Google／Apple／電郵（Brevo／SMTP）任何 key：訪客試玩照玩；Google／Apple／電郵掣
-  顯示「未設定」。
+- 未填 Google／Apple／電郵（Brevo／SMTP）任何 key：訪客試玩照玩；
+  玩家介面唔顯示未設定嘅登入方式，亦唔顯示開新帳戶掣。
 - 未設定 `DATABASE_URL`：紀錄存喺伺服器本地檔案，喺自己電腦試玩可以保留；
   但 **Render 嘅檔案系統係暫時性**，重啟／重新部署就會唔見，
   所以公開版一定要設定 Postgres（見下面），先至係真永久紀錄。
@@ -151,7 +152,7 @@ Render Logs 會記低 Brevo 回覆狀態碼（唔會記 API key 或者登入連�
 如果之後升級 Render 付費 plan，或者喺自己電腦行，
 程式仍然支援 SMTP：填 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、
 `SMTP_PASS`、`SMTP_FROM` 就得（例如 Gmail App Password）。
-冇 `BREVO_API_KEY` 嗰陣先會用 SMTP。**正式環境（production）SMTP 要加 `EMAIL_ALLOW_SMTP=true` 先會當已設定**（付費 plan 先好開）；未開嗰陣電郵登入會顯示「即將推出」，唔會俾玩家撳到寄唔出嘅掣。
+冇 `BREVO_API_KEY` 嗰陣先會用 SMTP。**正式環境（production）SMTP 要加 `EMAIL_ALLOW_SMTP=true` 先會當已設定**（付費 plan 先好開）；未開嗰陣玩家介面唔會顯示電郵登入選項，唔會俾玩家撳到寄唔出嘅掣。
 
 ### 4. 永久紀錄：Render Postgres
 
@@ -293,7 +294,7 @@ node server.js
 
 ## Stripe 收錢商店（測試模式就緒，未開通唔會收錢）
 
-商店已經接好 Stripe Checkout，但**未填 Stripe keys 之前唔會收任何錢**：
+商店保留 Stripe Checkout 後台結構，但**目前唔正式開通任何收錢平台、唔填 keys、唔會收任何錢**：
 玩家版面會顯示「商店即將推出」，購買掣唔會去到付款頁。
 填咗測試 keys（`sk_test_`）之後會顯示「測試模式 · 唔會真扣款」。
 
