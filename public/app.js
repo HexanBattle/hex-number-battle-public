@@ -26,6 +26,9 @@ function friendlyError(msg){
     card_not_in_hand:t('pickCard'),cell_occupied:t('coachSelected'),
     cell_not_found:t('coachSelected'),not_enough_tokens:t('reveal'),
     shop_not_configured:t('shopSoon'),guest_must_bind:t('buyGuest'),
+    player_not_found:t('friendNotFound'),multiple_matches:t('friendMultiple'),
+    cannot_add_self:t('friendSelf'),not_friends:t('friendNotFound'),
+    room_not_waiting:t('friendJoinDeclined'),
     login_required:t('buyLogin')};
   return map[msg]||t('serverFail');
 }
@@ -166,6 +169,7 @@ function renderAuth(){
     $('playerName').textContent=$('name').value||t('player');
     $('playerStatus').textContent=t('notLoggedIn');
     $('wallet').textContent=t('tapPlay');
+    updateFriendsUi();
     return;
   }
   $('authStatus').textContent=t(u.guestOnly?'guestPlaying':'loggedIn')+'：'+u.name+
@@ -190,6 +194,7 @@ function renderAuth(){
   $('wallet').textContent=`Lv ${u.level} · ⚡${u.energy}/${u.energyCap} · 🪙${u.tokens}`+
     (u.revealCredits?' · '+t('revealCredits',{n:u.revealCredits}):'');
   loadOffers(); loadShop();
+  updateFriendsUi();
   updateGuestReminders();
   if(u.name&&u.name!=='玩家'&&!$('name').value)$('name').value=u.name;
 }
@@ -428,7 +433,7 @@ $('joinBtn').onclick=async()=>{
 };
 window.addEventListener('hex-lang-change',()=>{
   $('createBtn').textContent=t(mode==='room'?'startRoom':mode==='ai'?'startAI':'startLocal');
-  renderAuth(); if(state)render();
+  renderAuth(); renderFriends(); if(state)render();
 });
 $('leaveBtn').onclick=()=>{clearInterval(poll);session=null;state=null;
   $('game').classList.add('hidden');$('lobby').classList.remove('hidden');
@@ -496,6 +501,7 @@ function render(){
     if(profileRefreshedFor!==key){ profileRefreshedFor=key; refreshWallet(); }
   }
   updateGuestReminders();
+  renderJoinRequests(); renderChat();
   // first-time coach (interactive tutorial hint, dismissible by playing)
   const coach=$('coach');
   if(!localStorage.getItem('hexTutorialDone')&&state.gameStatus==='playing'){
@@ -557,6 +563,160 @@ async function place(q,r){
     $('gameMsg').textContent='';render();
   }catch(e){$('gameMsg').textContent=t('placeFail',{msg:friendlyError(e.message)});}
 }
+
+// ---- friends, presence, join approval, chat ----
+let friendsData={friends:[],requestsIn:[],joinStatus:null};
+let lastFriendsAt=0, handledJoinAt=0;
+const requestedFriendIds=new Set();
+function updateFriendsUi(){
+  const logged=!!(currentUser&&!currentUser.guestOnly);
+  $('friendsGuestNote').classList.toggle('hidden',logged);
+  $('friendsMain').classList.toggle('hidden',!logged);
+  if(logged) loadFriends();
+  else { friendsData={friends:[],requestsIn:[],joinStatus:null}; renderFriends(); }
+}
+async function loadFriends(force){
+  if(!currentUser||currentUser.guestOnly)return;
+  if(!force&&Date.now()-lastFriendsAt<5000)return;
+  lastFriendsAt=Date.now();
+  try{
+    friendsData=await api('/api/friends');
+    renderFriends(); handleJoinStatus();
+    if(state)renderChat();
+  }catch(e){/* presence poll is best-effort */}
+}
+setInterval(()=>loadFriends(true),10000);
+function renderFriends(){
+  const reqs=friendsData.requestsIn||[], list=friendsData.friends||[];
+  $('friendRequests').innerHTML=reqs.length
+    ?'<div style="margin-top:10px"><b>'+t('friendRequests')+'</b></div>'+reqs.map(r=>
+      `<div class="friend-row"><span class="friend-main"><span class="friend-name">${esc(r.name)}</span>
+       <span class="friend-sub">Lv ${r.level}</span></span>
+       <button class="friend-btn primary" type="button" data-friend-accept="${esc(r.id)}">${t('friendAccept')}</button>
+       <button class="friend-btn danger" type="button" data-friend-decline="${esc(r.id)}">${t('friendDecline')}</button></div>`).join('')
+    :'';
+  $('friendsList').innerHTML=list.length?list.map(f=>
+    `<div class="friend-row"><span class="online-dot${f.online?' on':''}" aria-hidden="true"></span>
+     <span class="friend-main"><span class="friend-name">${esc(f.name)}</span>
+     <span class="friend-sub">Lv ${f.level} · ${t(f.online?'friendOnline':'friendOffline')}${f.waitingRoom?' · '+t('friendWaiting'):''}</span></span>
+     ${f.waitingRoom?`<button class="friend-btn primary" type="button" data-friend-join="${esc(f.waitingRoom)}">${t('friendJoinRequest')}</button>`:''}
+     <button class="friend-btn" type="button" data-friend-remove="${esc(f.id)}">${t('friendRemove')}</button></div>`).join('')
+    :'<p class="authnote">'+t('friendsEmpty')+'</p>';
+}
+async function handleJoinStatus(){
+  const js=friendsData.joinStatus;
+  if(!js||js.at===handledJoinAt)return;
+  if(js.status==='pending'){$('friendsMsg').textContent=t('friendJoinPending');return;}
+  handledJoinAt=js.at;
+  if(js.status==='declined'){
+    $('friendsMsg').textContent=t('friendJoinDeclined');
+    $('lobbyMsg').textContent=t('friendJoinDeclined'); return;
+  }
+  if(js.status==='approved'&&js.code&&js.token){
+    if(session&&session.code===js.code)return;
+    try{
+      const r=await api(`/api/rooms/${js.code}?token=${js.token}`);
+      enterGame({code:js.code,color:js.color||'red',token:js.token,state:r.state});
+    }catch(e){$('lobbyMsg').textContent=t('friendJoinDeclined');}
+  }
+}
+$('friendAddBtn').onclick=async()=>{
+  const query=$('friendQuery').value.trim();
+  if(!query)return;
+  $('friendAddBtn').disabled=true;
+  try{
+    const d=await api('/api/friends/request',{query});
+    friendsData=d; renderFriends(); $('friendQuery').value='';
+    $('friendsMsg').textContent=t(d.friendsNow||d.alreadyFriends?'friendNowFriends':'friendRequestSent');
+  }catch(e){$('friendsMsg').textContent=friendlyError(e.message);}
+  finally{$('friendAddBtn').disabled=false;}
+};
+$('friendsBox').addEventListener('click',async e=>{
+  const acc=e.target.closest('[data-friend-accept]');
+  const dec=e.target.closest('[data-friend-decline]');
+  const rem=e.target.closest('[data-friend-remove]');
+  const join=e.target.closest('[data-friend-join]');
+  try{
+    if(acc||dec){
+      friendsData=await api('/api/friends/respond',
+        {fromId:(acc||dec).dataset.friendAccept||(acc||dec).dataset.friendDecline,accept:!!acc});
+      renderFriends();
+      if(acc)$('friendsMsg').textContent=t('friendNowFriends');
+    }else if(rem){
+      friendsData=await api('/api/friends/remove',{id:rem.dataset.friendRemove});
+      renderFriends(); $('friendsMsg').textContent=t('friendRemoved');
+    }else if(join){
+      join.disabled=true;
+      await api(`/api/rooms/${join.dataset.friendJoin}/join-request`,{});
+      $('friendsMsg').textContent=t('friendJoinPending');
+      loadFriends(true);
+    }
+  }catch(err){$('friendsMsg').textContent=friendlyError(err.message);
+    if(join)join.disabled=false;}
+});
+function renderJoinRequests(){
+  const banner=$('joinRequestBanner');
+  const reqs=(state&&state.joinRequests)||[];
+  banner.classList.toggle('hidden',!reqs.length);
+  banner.innerHTML=reqs.map(r=>
+    `<div class="friend-row"><span class="friend-main">${esc(t('joinRequestFrom',{name:r.name}))}</span>
+     <button class="friend-btn primary" type="button" data-join-approve="${esc(r.accountId)}">${t('joinApprove')}</button>
+     <button class="friend-btn danger" type="button" data-join-decline="${esc(r.accountId)}">${t('joinDecline')}</button></div>`).join('');
+}
+$('joinRequestBanner').addEventListener('click',async e=>{
+  const app=e.target.closest('[data-join-approve]');
+  const dec=e.target.closest('[data-join-decline]');
+  if(!app&&!dec)return;
+  const btn=app||dec; btn.disabled=true;
+  try{
+    const d=await api(`/api/rooms/${session.code}/join-decision`,
+      {token:session.token,
+       accountId:btn.dataset.joinApprove||btn.dataset.joinDecline,accept:!!app});
+    state=d.state; render();
+  }catch(err){$('gameMsg').textContent=friendlyError(err.message);btn.disabled=false;}
+});
+let lastChatCount=-1;
+function renderChat(){
+  const box=$('chatBox');
+  const show=!!(state&&state.mode==='room'&&state.players.blue&&state.players.red);
+  box.classList.toggle('hidden',!show);
+  if(!show)return;
+  const opp=state.opponent;
+  const isFriend=opp&&(friendsData.friends||[]).some(f=>f.id===opp.accountId);
+  $('addFriendBtn').classList.toggle('hidden',
+    !(opp&&opp.loggedIn&&currentUser&&!currentUser.guestOnly&&
+      opp.accountId!==currentUser.id&&!isFriend&&!requestedFriendIds.has(opp.accountId)));
+  const msgs=state.messages||[];
+  $('chatMessages').innerHTML=msgs.length?msgs.map(m=>
+    `<div class="chat-msg ${m.color}${m.color===myColor()?' mine':''}"><b>${esc(m.name)}</b> ${esc(m.text)}</div>`).join('')
+    :'<div class="chat-empty">'+t('chatEmpty')+'</div>';
+  if(msgs.length!==lastChatCount){
+    lastChatCount=msgs.length;
+    const el=$('chatMessages'); el.scrollTop=el.scrollHeight;
+  }
+}
+async function sendChat(){
+  const text=$('chatInput').value.trim().slice(0,200);
+  if(!text||!session)return;
+  $('chatSendBtn').disabled=true;
+  try{
+    const d=await api(`/api/rooms/${session.code}/chat`,{token:session.token,text});
+    $('chatInput').value=''; state=d.state; render();
+  }catch(e){$('gameMsg').textContent=friendlyError(e.message);}
+  finally{$('chatSendBtn').disabled=false;}
+}
+$('chatSendBtn').onclick=sendChat;
+$('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat();});
+$('addFriendBtn').onclick=async()=>{
+  const opp=state&&state.opponent; if(!opp)return;
+  try{
+    await api('/api/friends/request',{accountId:opp.accountId});
+    requestedFriendIds.add(opp.accountId);
+    $('gameMsg').textContent=t('friendRequestToOpponent');
+    renderChat(); loadFriends(true);
+  }catch(e){$('gameMsg').textContent=friendlyError(e.message);}
+};
+
 refreshWallet();
 
 $('roomInfo').addEventListener('click',async()=>{

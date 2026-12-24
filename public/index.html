@@ -2,7 +2,7 @@
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>六角數字對戰《Hexa Clash：紅藍之境》</title>
-<link rel="stylesheet" href="/style.css?v=20261224g"></head>
+<link rel="stylesheet" href="/style.css?v=20261224h"></head>
 <body>
 <header class="sign">
 <button class="globe-btn" type="button" data-lang-open aria-label="Language" aria-haspopup="dialog" title="Language"><svg viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg></button>
@@ -87,6 +87,19 @@
         <button id="mergeCancelBtn" class="authbtn" type="button" data-i18n="mergeCancel">唔合併</button>
       </div>
       <p id="authMsg" class="msg"></p>
+    </div>
+    <div class="authbox" id="friendsBox">
+      <div><b data-i18n="friendsTitle">👥 好友</b></div>
+      <p id="friendsGuestNote" class="authnote" data-i18n="friendsGuest">登入正式帳戶之後就可以加好友、睇邊個在線，同埋直接申請入好友間房。</p>
+      <div id="friendsMain" class="hidden">
+        <div class="friend-addrow">
+          <input id="friendQuery" maxlength="80" placeholder="好友名稱或電郵" data-i18n-placeholder="friendAddPlaceholder" aria-label="好友名稱或電郵">
+          <button id="friendAddBtn" class="joinbtn" type="button" data-i18n="friendAdd">加好友</button>
+        </div>
+        <div id="friendRequests"></div>
+        <div id="friendsList"></div>
+      </div>
+      <p id="friendsMsg" class="msg" role="status" aria-live="polite"></p>
     </div>
     <div class="authbox">
       <div><b data-i18n="settings">⚙️ 設定</b></div>
@@ -185,6 +198,7 @@
     <div class="mid"><button id="roomInfo" type="button" class="room-info" title="Copy"></button><div id="turnInfo"></div></div>
     <div class="score red"><span id="redName" data-i18n="red">紅方</span><b id="redScore">0</b></div>
   </div>
+  <div id="joinRequestBanner" class="joinbanner hidden" role="alert"></div>
   <div id="coach" class="coach hidden"></div>
   <div id="guestGameReminder" class="guestbanner hidden" role="alert">
     <b data-i18n="guestNotSaved">⚠️ 訪客紀錄未永久保存</b>
@@ -194,6 +208,15 @@
   <svg id="board" viewBox="-260 -260 520 520" role="img" aria-label="棋盤" data-i18n-aria="boardAria"></svg>
   <div id="hand" class="hand" aria-label="手牌" data-i18n-aria="handAria"></div>
   <p id="gameMsg" class="msg" role="status" aria-live="polite"></p>
+  <div id="chatBox" class="chatbox hidden">
+    <div class="chat-head"><b data-i18n="chatTitle">💬 對話</b>
+      <button id="addFriendBtn" class="linkbtn hidden" type="button" data-i18n="addOpponentFriend">加對手做好友</button></div>
+    <div id="chatMessages" class="chat-messages" aria-live="polite"></div>
+    <div class="chat-row">
+      <input id="chatInput" maxlength="200" placeholder="打句嘢…（最多 200 字）" data-i18n-placeholder="chatPlaceholder" aria-label="對話訊息">
+      <button id="chatSendBtn" class="joinbtn" type="button" data-i18n="chatSend">傳送</button>
+    </div>
+  </div>
   <div class="actions">
     <button id="revealBtn" type="button" data-i18n="reveal">公開手牌（同意後扣 200 代幣）</button>
     <button id="rematchBtn" type="button" class="hidden" data-i18n="rematch">再玩一局</button>
@@ -211,6 +234,6 @@
 <div id="langList" class="lang-list" role="listbox" aria-label="Language"></div>
 </div></dialog>
 
-<script src="/i18n.js?v=20261224g"></script>
-<script src="/app.js?v=20261224g"></script>
+<script src="/i18n.js?v=20261224h"></script>
+<script src="/app.js?v=20261224h"></script>
 </body></html>
