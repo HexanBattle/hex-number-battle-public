@@ -371,3 +371,27 @@ body.in-game{padding-top:10px}
  .accountchoices{grid-template-columns:1fr}
  .accountchoices .choicebtn{min-height:50px}
 }
+
+/* ===== Alignment polish 2026-12-24e: globe, selects, tabs, nav ===== */
+.sign{padding:16px 64px 14px}
+.sign h1{margin:0;line-height:1.15}
+.sign p{margin:6px 0 0;line-height:1.4}
+.globe-btn{top:50%;right:14px;width:38px;height:38px;transform:translateY(-50%);
+ border-width:1.5px;background:rgba(2,6,23,.45);box-shadow:0 0 8px rgba(56,189,248,.4)}
+.globe-btn:active{transform:translateY(-50%) scale(.96)}
+.globe-btn svg{width:22px;height:22px;display:block}
+.compact-grid{gap:12px}
+.compact-grid label{display:flex;flex-direction:column;gap:6px}
+.compact-grid select{height:52px;min-height:52px;margin-top:0;padding:8px 26px 8px 10px;
+ font-size:15px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mode-tabs .tab{display:flex;align-items:center;justify-content:center;min-height:52px;line-height:1.25}
+.accountchoices .choicebtn{display:flex;align-items:center;justify-content:center;min-height:52px;line-height:1.3}
+.playerbar{align-items:center}
+.bottomnav .navbtn{min-height:58px;justify-content:center;gap:2px;line-height:1.2}
+.joinrow{align-items:stretch}
+.joinrow input,.joinrow button{min-height:52px}
+@media (max-width:380px){
+ .sign{padding:14px 56px 12px}
+ .globe-btn{right:10px;width:36px;height:36px}
+ .compact-grid select{font-size:14px;padding-right:22px}
+}
