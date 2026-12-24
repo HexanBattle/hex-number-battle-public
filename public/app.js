@@ -19,6 +19,16 @@ async function api(path,body){
 let currentUser=null, authProviders={}, profileRefreshedFor=null;
 let leavePromptShown=false, suppressLeavePrompt=false, lastGuestLevel=null;
 const providerLabel=p=>p==='email'?t('emailWord'):p==='guest'?t('guest'):p==='google'?'Google':'Apple';
+function friendlyError(msg){
+  const map={out_of_energy:t('outEnergy'),room_not_found:t('joinPlaceholder'),
+    room_full:t('joinPlaceholder'),waiting_for_opponent:t('waitingJoin'),
+    game_finished:t('draw'),not_your_turn:t('oppTurn'),
+    card_not_in_hand:t('pickCard'),cell_occupied:t('coachSelected'),
+    cell_not_found:t('coachSelected'),not_enough_tokens:t('reveal'),
+    shop_not_configured:t('shopSoon'),guest_must_bind:t('buyGuest'),
+    login_required:t('buyLogin')};
+  return map[msg]||t('serverFail');
+}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 // Bottom-nav views: home is play-first; profile/shop/offers/help are
 // separate screens so the lobby is never one long scroll.
@@ -43,12 +53,15 @@ function authUiState(providers,u){
     apple:!!providers.apple&&!bound('apple'),
     email:!!providers.email&&!bound('email')};
   const anyFormal=show.google||show.apple||show.email;
-  const coming=[['google','Google'],['apple','Apple'],['email',t('emailWord')]]
-    .filter(([p])=>!providers[p]&&!bound(p)).map(([,label])=>label);
+  const anyConfigured=!!(providers.google||providers.apple||providers.email);
   const rewardClaimed=!!(u&&u.bindingRewardClaimed);
-  return {show,anyFormal,comingSoon:coming.length?t('comingSoon',{providers:coming.join('／')}):'',
+  // Unconfigured providers are not choices and are not named in player UI
+  // (Apple/Google/email code stays server-side for later activation).
+  return {show,anyFormal,anyConfigured,
+    comingSoon:!anyConfigured&&!rewardClaimed?t('formalSoonReward'):'',
     guest:!u,rewardClaimed,rewardEligible:!rewardClaimed,rewardTokens:100,
-    rewardText:rewardClaimed?t('rewardClaimed'):t('reward')};
+    rewardText:rewardClaimed?t('rewardClaimed')
+      :anyConfigured?t('reward'):t('formalSoonReward')};
 }
 // Guest progress worth protecting: any XP/level/match, or tokens/credits
 // changed from the starter state. Bound accounts and fresh guests: no prompt.
@@ -123,6 +136,7 @@ function renderAuth(){
   $('emailBtn').textContent=t(u?'sendBindLink':'sendLoginLink');
   $('emailBtn').disabled=false;
   $('newAccountTitle').textContent=t(!u?'newAccount':(u.guestOnly?'bindFormal':'bindOther'));
+  $('newAccountTitle').classList.toggle('hidden',!ui.anyFormal);
   const rewardBox=$('bindingRewardBox');
   rewardBox.textContent=ui.rewardText;
   rewardBox.classList.toggle('claimed',ui.rewardClaimed);
@@ -132,10 +146,13 @@ function renderAuth(){
   // Home choices stay compact: guest vs new account before login,
   // bind-for-reward while guest, hidden once formally bound + claimed.
   const choices=$('accountChoices');
-  const showChoices=!u||u.guestOnly||ui.rewardEligible;
+  const showChoices=!u||u.guestOnly||(ui.rewardEligible&&ui.anyFormal);
   choices.classList.toggle('hidden',!showChoices);
   $('homeGuestBtn').classList.toggle('hidden',!!(u&&!u.guestOnly));
   $('homeGuestBtn').textContent=t(u&&u.guestOnly?'guestTrying':'guestTry');
+  // No configured provider -> no new-account button implying login is open.
+  $('homeNewAccountBtn').classList.toggle('hidden',!ui.anyFormal);
+  choices.style.gridTemplateColumns=ui.anyFormal?'': '1fr';
   $('homeNewAccountBtn').textContent=t(!u?'newAccountReward':'bindRewardBtn');
   $('comingSoon').textContent=ui.comingSoon;
   $('comingSoon').classList.toggle('hidden',!ui.comingSoon);
@@ -161,7 +178,7 @@ function renderAuth(){
     const d=new Date(h.at), date=isNaN(d)?'':d.toLocaleDateString(window.I18N.lang);
     const res=t(h.result==='win'?'win':h.result==='draw'?'drawWord':'loss');
     const opp=h.opponentType==='ai'?t('computer'):h.opponentType==='local'?t('localOpponent'):esc(h.opponentName);
-    return `<li>${date} · ${res} ${h.scoreFor}:${h.scoreAgainst} ${t('vs')} ${opp} (${h.boardSize}) · +${h.xpEarned} XP${h.tokensEarned?' · +'+h.tokensEarned+' '+t('tokens'):''}</li>`;
+    return `<li>${date} · ${res} ${h.scoreFor}:${h.scoreAgainst} ${t('vs')} ${opp} (${t(h.boardSize===50?'long':h.boardSize===36?'medium':'short')}) · +${h.xpEarned} XP${h.tokensEarned?' · +'+h.tokensEarned+' '+t('tokens'):''}</li>`;
   }).join('');
   $('profileBox').innerHTML=
     `<div>Lv ${u.level} · ${u.xp} XP${u.xpForNextLevel?t('levelProgress',{n:u.xpForNextLevel-u.xpIntoLevel}):t('maxLevel')}</div>`+
@@ -197,14 +214,23 @@ async function loadShop(){
       $('shopNote').textContent=t('shopBuyNote')+
         (currentUser.passActive?t('passUntil',{date:new Date(currentUser.passUntil).toLocaleDateString(window.I18N.lang)}):'');
     }
+    const productText=pr=>{
+      const known={pack_small:['productPackSmall','productPackSmallDesc'],
+        pack_large:['productPackLarge','productPackLargeDesc'],
+        energy_refill:['productEnergy','productEnergyDesc'],
+        reveal_pack:['productReveal','productRevealDesc'],
+        pass_monthly:['productPass','productPassDesc']}[pr.id];
+      return known?{name:t(known[0]),description:t(known[1])}
+        :{name:pr.name,description:pr.description||''};};
     $('shopList').innerHTML=(shopData.products||[]).map(pr=>{
+      const pt=productText(pr);
       const price=pr.prices&&pr.prices[shopCurrency];
       const grants=[pr.tokens?pr.tokens+' '+t('tokens'):'',pr.energy?'⚡ +'+pr.energy:'',
         pr.revealCredits?t('revealCredits',{n:pr.revealCredits}):'',
         pr.passDays?'Pass '+pr.passDays+'d':''].filter(Boolean).join(' · ');
       const canBuy=shopData.configured&&price;
-      return `<div class="wallet"><b>${esc(pr.name)}</b> — ${price?fmtPrice(price,shopCurrency):t('noPrice')}
-        <div>${esc(pr.description||'')}</div><div>${esc(grants)}</div>
+      return `<div class="wallet"><b>${esc(pt.name)}</b> — ${price?fmtPrice(price,shopCurrency):t('noPrice')}
+        <div>${esc(pt.description)}</div><div>${esc(grants)}</div>
         <button class="authbtn" type="button" data-buy="${esc(pr.id)}" ${canBuy?'':'disabled'} style="margin-top:6px">
         ${shopData.configured?t('buy'):t('comingSoonBtn')}</button></div>`;
     }).join('')||'<div>'+t('noProducts')+'</div>';
@@ -212,7 +238,7 @@ async function loadShop(){
       try{ const od=await api('/api/shop/orders');
         $('myOrders').innerHTML=(od.orders||[]).length
           ?'<div><b>'+t('myOrders')+'</b></div>'+od.orders.map(o=>
-            `<div class="wallet">${new Date(o.createdAt).toLocaleDateString(window.I18N.lang)} · ${esc(o.productName||o.productId)} · ${esc(o.status)} · ${fmtPrice(o.amountTotal||0,o.currency||'hkd')}</div>`).join('')
+            `<div class="wallet">${new Date(o.createdAt).toLocaleDateString(window.I18N.lang)} · ${esc(o.productName||o.productId)} · ${esc(t({pending:'orderPending',paid:'orderPaid',cancelled:'orderCancelled',refunded:'orderRefunded',checkout_failed:'orderFailed'}[o.status]||'orderPending'))} · ${fmtPrice(o.amountTotal||0,o.currency||'hkd')}</div>`).join('')
           :'';
       }catch(e){}
     } else $('myOrders').innerHTML='';
@@ -237,7 +263,7 @@ $('shopList').addEventListener('click',async e=>{
       currency:shopCurrency,couponCode:$('couponInput').value.trim()||undefined});
     location.href=d.url;
   }catch(err){ btn.disabled=false;
-    $('shopMsg').textContent=t('buyFail',{msg:err.message}); }
+    $('shopMsg').textContent=t('buyFail',{msg:friendlyError(err.message)}); }
 });
 
 async function loadOffers(){
@@ -247,7 +273,7 @@ async function loadOffers(){
     const rows=(d.offers||[]).map(o=>{
       const detail=o.type==='discount_coupon'
         ?(o.discountType==='percent'?t('discountPercent',{n:o.discountValue}):t('discountOff',{n:o.discountValue}))
-        :o.type==='special_unlock'?esc(o.specialId):o.amount;
+        :o.type==='special_unlock'?esc(t('special'+String(o.specialId||'').replace(/^./,c=>c.toUpperCase()))):o.amount;
       const end=o.endsAt?t('expires',{date:new Date(o.endsAt).toLocaleDateString(window.I18N.lang)}):'';
       if(o.claimed) return `<div class="wallet">${esc(o.name)} (${offerLabel(o.type)} ${detail}) — ${t('claimed')}${o.coupon?t('couponLabel',{code:esc(o.coupon.code)}):''}</div>`;
       return `<div class="wallet"><b>${esc(o.name)}</b> (${offerLabel(o.type)} ${detail})${end}
@@ -265,7 +291,7 @@ $('offersList').addEventListener('click',async e=>{
       {code:input?input.value:undefined});
     currentUser=d.user; renderAuth();
     $('offersMsg').textContent=t('offerClaimedMsg');
-  }catch(err){ $('offersMsg').textContent=t('offerFail',{msg:err.message}); }
+  }catch(err){ $('offersMsg').textContent=t('offerFail',{msg:friendlyError(err.message)}); }
 });
 async function refreshWallet(){
   try{ const d=await api('/api/auth/me');
@@ -290,6 +316,12 @@ $('homeGuestBtn').onclick=()=>{
   if(!currentUser)$('guestBtn').click();
 };
 $('homeNewAccountBtn').onclick=()=>showView('profile');
+$('name').addEventListener('change',async()=>{
+  const name=$('name').value.trim(); localStorage.setItem('hexName',name);
+  if(!currentUser){$('playerName').textContent=name||t('player');return;}
+  try{const d=await api('/api/auth/name',{name});currentUser=d.user;renderAuth();
+    $('authMsg').textContent=t('nameSaved');}catch(e){$('authMsg').textContent=t('serverFail');}
+});
 $('logoutBtn').onclick=async()=>{
   if(guestHasProgress(currentUser)&&
      !confirm(t('logoutConfirm')))return;
@@ -379,7 +411,7 @@ $('createBtn').onclick=async()=>{
       sizeKey:$('size').value,specialMode:$('special').value});
     enterGame(d);
     if(mode==='room') $('gameMsg').textContent=t('roomCodeMsg',{code:d.code});
-  }catch(e){ $('lobbyMsg').textContent=e.message==='out_of_energy'?t('outEnergy'):t('startFail',{msg:e.message}); }
+  }catch(e){ $('lobbyMsg').textContent=e.message==='out_of_energy'?t('outEnergy'):t('startFail',{msg:friendlyError(e.message)}); }
   finally{ $('createBtn').disabled=false; }
 };
 $('joinBtn').onclick=async()=>{
@@ -391,7 +423,7 @@ $('joinBtn').onclick=async()=>{
   try{ localStorage.setItem('hexName',$('name').value);
     const d=await api(`/api/rooms/${code}/join`,{name:$('name').value,deviceId});
     enterGame(d);
-  }catch(e){ $('lobbyMsg').textContent=t('joinFail',{msg:e.message}); }
+  }catch(e){ $('lobbyMsg').textContent=t('joinFail',{msg:friendlyError(e.message)}); }
   finally{ $('joinBtn').disabled=false; }
 };
 window.addEventListener('hex-lang-change',()=>{
@@ -414,7 +446,7 @@ $('revealBtn').onclick=async()=>{
     else if(state.reveal.status==='requested') op='cancel';
     const d=await api(`/api/rooms/${session.code}/reveal`,{token:currentToken(),op});
     state=d.state;render();
-  }catch(e){$('gameMsg').textContent=t('revealFail',{msg:e.message});}
+  }catch(e){$('gameMsg').textContent=t('revealFail',{msg:friendlyError(e.message)});}
 };
 
 function hexPoints(cx,cy,size){
@@ -455,6 +487,10 @@ function render(){
     :state.status==='waiting'?t('waitingJoin')
     :t(state.turn===mine?'yourTurn':'oppTurn')+' · '+t('deck',{blue:state.deckCounts.blue,red:state.deckCounts.red});
   $('rematchBtn').classList.toggle('hidden',state.gameStatus!=='finished');
+  const revealBtn=$('revealBtn');
+  revealBtn.classList.toggle('hidden',state.mode==='local'||state.reveal.status==='accepted');
+  revealBtn.textContent=t(state.reveal.status==='requested'&&state.reveal.requestedBy!==mine
+    ?'revealAccept':'reveal');
   if(state.gameStatus==='finished'){
     const key=state.code+':'+state.moveNo;
     if(profileRefreshedFor!==key){ profileRefreshedFor=key; refreshWallet(); }
@@ -492,7 +528,9 @@ function render(){
     const b=document.createElement('button');
     b.className='card'+(mine==='red'?' redturn':'')+(selected===card.id?' selected':'');
     b.textContent=card.type==='special'?ICONS[card.special]:card.value;
-    b.title=card.type==='special'?card.special:'';
+    b.title=card.type==='special'
+      ?t('special'+card.special.replace(/^./,c=>c.toUpperCase())):String(card.value);
+    b.setAttribute('aria-label',b.title);
     b.disabled=state.turn!==mine||state.gameStatus!=='playing';
     b.onclick=()=>{selected=selected===card.id?null:card.id;render();};
     $('hand').appendChild(b);
@@ -506,7 +544,10 @@ async function place(q,r){
   const card=(state.hands[mine]||[]).find(c=>c.id===selected);
   let wildValue;
   if(card&&card.special==='wild'){
-    wildValue=parseInt(prompt(t('wildPrompt'),'10'))||10;
+    const raw=prompt(t('wildPrompt'),'10');
+    if(raw===null)return;
+    wildValue=parseInt(raw,10);
+    if(!(wildValue>=1&&wildValue<=10)){$('gameMsg').textContent=t('wildPrompt');return;}
   }
   try{
     const d=await api(`/api/rooms/${session.code}/move`,
@@ -514,6 +555,6 @@ async function place(q,r){
     state=d.state;selected=null;
     localStorage.setItem('hexTutorialDone','1');
     $('gameMsg').textContent='';render();
-  }catch(e){$('gameMsg').textContent=t('placeFail',{msg:e.message});}
+  }catch(e){$('gameMsg').textContent=t('placeFail',{msg:friendlyError(e.message)});}
 }
 refreshWallet();

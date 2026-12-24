@@ -328,3 +328,46 @@ html[lang="id"] .sign p{letter-spacing:.2em;text-indent:.2em;line-height:1.5}
 @media (max-width:380px){
  html[lang="es"] .sign h1,html[lang="pt"] .sign h1,html[lang="fr"] .sign h1{font-size:22px}
 }
+
+/* ===== Accurate story diagrams + detail audit polish (2026-12-24) ===== */
+.story-fig.story-diagram{margin:14px auto;padding:10px 8px;border-radius:14px;
+ background:radial-gradient(circle at 20% 15%,rgba(244,63,94,.22),transparent 45%),
+ radial-gradient(circle at 82% 20%,rgba(56,189,248,.24),transparent 48%),
+ rgba(2,6,23,.62);border:1px solid rgba(250,204,21,.35);
+ box-shadow:inset 0 0 18px rgba(168,85,247,.18)}
+.story-svg{display:block;width:100%;height:auto;max-height:340px}
+.story-cell polygon{stroke-width:5;stroke-linejoin:round}
+.story-cell text{fill:#fff;font-weight:900;font-size:19px;text-anchor:middle;
+ dominant-baseline:central;pointer-events:none}
+.story-cell.red polygon{fill:rgba(54,7,20,.94);stroke:#fb7185;filter:drop-shadow(0 0 5px rgba(251,113,133,.9))}
+.story-cell.blue polygon{fill:rgba(2,32,54,.94);stroke:#38bdf8;filter:drop-shadow(0 0 5px rgba(56,189,248,.9))}
+.story-cell.empty polygon{fill:rgba(15,23,42,.55);stroke:#94a3b8;stroke-width:2.5}
+.story-cell.special polygon{fill:rgba(54,40,2,.95);stroke:#facc15;filter:drop-shadow(0 0 5px rgba(250,204,21,.85))}
+.story-cell.neutral polygon{fill:#334155;stroke:#64748b}
+.story-cell.sealed polygon{fill:#1e293b;stroke:#475569}
+.story-face circle{fill:#fff}.story-face path{fill:none;stroke:#fff;stroke-width:5;stroke-linecap:round}
+.story-name{font-size:19px;font-weight:900;text-anchor:middle}
+.story-name.red{fill:#fda4af}.story-name.blue{fill:#7dd3fc}
+.story-caption{fill:#fef9c3;font-size:24px;font-weight:900;text-anchor:middle}
+.story-arrow{fill:#fde047;font-size:34px;font-weight:900;text-anchor:middle;dominant-baseline:central}
+.story-level{fill:#fff;font-size:20px;font-weight:900;text-anchor:middle}
+.story-icons{fill:#fef9c3;font-size:19px;text-anchor:middle}
+.story-xp-bg{fill:rgba(100,116,139,.4)}.story-xp{fill:#38bdf8}
+.story-close{position:sticky;top:0;float:right;z-index:2;width:38px;height:38px;
+ border-radius:50%;border:2px solid rgba(148,163,184,.65);background:#0f172a;
+ color:#fff;cursor:pointer}
+body.in-game .sign{display:none}
+body.in-game{padding-top:10px}
+.actions button{min-height:48px;line-height:1.3;overflow-wrap:anywhere}
+.wallet{text-align:left;line-height:1.55;overflow-wrap:anywhere}
+.wallet .authbtn{margin-top:8px}
+#profileBox,#authStatus{text-align:left;line-height:1.65;overflow-wrap:anywhere}
+.helpbox p{text-align:left}
+.compact-grid select{white-space:normal}
+@media (max-width:480px){
+ .story-fig.story-diagram{padding:8px 4px}
+ .actions{flex-direction:column}
+ .actions button{width:100%}
+ .accountchoices{grid-template-columns:1fr}
+ .accountchoices .choicebtn{min-height:50px}
+}
