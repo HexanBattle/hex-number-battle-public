@@ -28,6 +28,7 @@ const crypto = require('crypto');
 const net = require('net');
 const tls = require('tls');
 const https = require('https');
+const CHAT_RETENTION_MS = 7*24*60*60*1000; // defined early: store load may prune chat
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -200,6 +201,7 @@ class PersistentStore {
     this.offerClaims = [];          // assignments + claims + coupons
     this.shopProducts = new Map();  // id -> product (admin-editable catalog)
     this.orders = [];               // Stripe orders, newest first
+    this.chatHistory = new Map();   // sorted accountId pair -> {messages:[{id,accountId,name,text,at}],permanentBy:[accountId],permanentFrom:{accountId:cutoffMs}}
     this.dataFile = opts.dataFile !== undefined ? opts.dataFile
       : (process.env.DATA_FILE || path.join(__dirname, 'data.json'));
     this.databaseUrl = opts.databaseUrl !== undefined ? opts.databaseUrl
@@ -217,7 +219,8 @@ class PersistentStore {
       adminSessions:entries(this.adminSessions), adminAudit:this.adminAudit,
       staffAccounts:[...this.staffAccounts.values()],
       offers:[...this.offers.values()], offerClaims:this.offerClaims,
-      shopProducts:[...this.shopProducts.values()], orders:this.orders };
+      shopProducts:[...this.shopProducts.values()], orders:this.orders,
+      chatHistory:[...this.chatHistory.entries()].map(([key,v])=>({key,...v})) };
   }
   loadData(d){
     if (!d) return;
@@ -231,6 +234,11 @@ class PersistentStore {
     this.offerClaims = Array.isArray(d.offerClaims) ? d.offerClaims : [];
     for (const pr of d.shopProducts || []) this.shopProducts.set(pr.id, pr);
     this.orders = Array.isArray(d.orders) ? d.orders : [];
+    this.chatHistory = new Map();
+    for (const r of d.chatHistory || [])
+      if (r && r.key && Array.isArray(r.messages))
+        this.chatHistory.set(r.key, normalizeChatRecord(r));
+    pruneChatHistory(this.chatHistory);
     const now = Date.now();
     for (const [k,s] of this.sessions) if (s.expiresAt < now) this.sessions.delete(k);
     for (const [k,s] of this.magicTokens) if (s.expiresAt < now) this.magicTokens.delete(k);
@@ -414,6 +422,26 @@ function mergeAccounts(from, to){
   // side already claimed, no second reward.
   if (!isGuestOnly(to)) grantBindingReward(to, 'merge');
   to.lastLoginAt = Date.now();
+  for (const [key,rec] of [...store.chatHistory.entries()]){
+    if (!key.split(':').includes(from.id)) continue;
+    store.chatHistory.delete(key);
+    const other=key.split(':').find(id=>id!==from.id);
+    if (!other || other===to.id) continue;
+    const nk=chatPairKey(to.id,other);
+    const remapped=(rec.messages||[]).map(m=>m.accountId===from.id?{...m,accountId:to.id}:m);
+    const dest=chatRecord(nk);
+    dest.messages=[...dest.messages,...remapped].sort((x,y)=>x.at-y.at)
+      .slice((chatPayers(dest).length||chatPayers(rec).length)?-1000:-200);
+    for (const payer of chatPayers(rec)){
+      const np=payer===from.id?to.id:payer;
+      if (!dest.permanentBy.includes(np)) dest.permanentBy.push(np);
+      const fromAt=(rec.permanentFrom&&rec.permanentFrom[payer])||0;
+      dest.permanentFrom[np]=dest.permanentFrom[np]===undefined
+        ? fromAt : Math.min(dest.permanentFrom[np],fromAt);
+    }
+    dest.permanent=dest.permanentBy.length>0;
+  }
+  pruneChatHistory();
   for (const s of store.sessions.values())
     if (s.accountId === from.id) s.accountId = to.id;
   store.accounts.delete(from.id);
@@ -1383,6 +1411,95 @@ function requireFormal(res, me){
   return true;
 }
 
+// ---------------------------------------------------------------- pair chat history (7 days)
+function chatPairKey(a,b){ return [a,b].sort().join(':'); }
+const CHAT_PERMANENT_COST = 100;
+// Each side pays separately: permanentBy lists who paid; permanentFrom[id]
+// is the earliest message time that payer's purchase covers (purchase time
+// minus the free 7-day window), so later messages are kept for them forever
+// while a non-payer only ever sees the last 7 days.
+function chatPayers(rec){
+  if (!rec) return [];
+  if (Array.isArray(rec.permanentBy)) return rec.permanentBy;
+  return rec.permanentBy ? [rec.permanentBy] : []; // legacy single payer
+}
+function normalizeChatRecord(r){
+  const payers=chatPayers(r);
+  const from={...(r.permanentFrom||{})};
+  for (const id of payers)
+    if (from[id]===undefined)
+      from[id]=r.permanentAt ? r.permanentAt-CHAT_RETENTION_MS : 0;
+  return { messages:Array.isArray(r.messages)?r.messages:[],
+    permanent:payers.length>0, permanentBy:payers, permanentFrom:from,
+    permanentAt:r.permanentAt||null };
+}
+function pruneChatHistory(map){
+  const m = map || store.chatHistory, cutoff = Date.now()-CHAT_RETENTION_MS;
+  let changed=false;
+  for (const [key,rec] of m){
+    if (chatPayers(rec).length) continue; // kept in storage for the payer(s)
+    const msgs=(rec && Array.isArray(rec.messages))?rec.messages:[];
+    const kept=msgs.filter(x=>x && x.at>cutoff);
+    if (kept.length!==msgs.length) changed=true;
+    if (kept.length) m.set(key,{...rec,messages:kept});
+    else if (m.has(key)){ m.delete(key); changed=true; }
+  }
+  return changed;
+}
+function chatRecord(key){
+  let rec=store.chatHistory.get(key);
+  if (!rec){ rec={messages:[],permanent:false,permanentBy:[],permanentFrom:{},permanentAt:null};
+    store.chatHistory.set(key,rec); }
+  const norm=normalizeChatRecord(rec);
+  rec.permanent=norm.permanent; rec.permanentBy=norm.permanentBy;
+  rec.permanentFrom=norm.permanentFrom; rec.messages=norm.messages;
+  return rec;
+}
+// Both players must hold formal (non-guest) accounts for chat to persist.
+function formalPair(room){
+  if (!room || room.mode!=='room' || !room.players.blue || !room.players.red) return null;
+  const a=store.getAccount(room.players.blue.accountId);
+  const b=store.getAccount(room.players.red.accountId);
+  if (!a || !b || a.id===b.id || isGuestOnly(a) || isGuestOnly(b)) return null;
+  return { blue:a, red:b, key:chatPairKey(a.id,b.id) };
+}
+function recordChatMessage(room,color,text){
+  const msg={ id:uid(), accountId:room.players[color].accountId||null,
+    name:room.players[color].name, color, text, at:Date.now() };
+  room.messages=(room.messages||[]).concat(msg).slice(-100);
+  const pair=formalPair(room);
+  if (pair){
+    pruneChatHistory();
+    const rec=chatRecord(pair.key);
+    rec.messages=rec.messages.concat(msg).slice(chatPayers(rec).length?-1000:-200);
+    store.save();
+  }
+  return msg;
+}
+function roomMessages(room, viewerColor){
+  const pair=formalPair(room);
+  if (!pair) return (room.messages||[]).slice(-50);
+  if (pruneChatHistory()) store.save();
+  const viewerId=room.players[viewerColor]&&room.players[viewerColor].accountId;
+  const rec=store.chatHistory.get(pair.key);
+  const viewerPaid=!!(viewerId&&chatPayers(rec).includes(viewerId));
+  // Payer: everything from (purchase time - 7 days) onward, forever.
+  // Non-payer: previous history only within the free 7-day window.
+  const historyFrom=viewerPaid
+    ? ((rec.permanentFrom&&rec.permanentFrom[viewerId])||0)
+    : Date.now()-CHAT_RETENTION_MS;
+  const history=((rec&&rec.messages)||[]).filter(m=>m.at>=historyFrom);
+  const seen=new Set(), out=[];
+  for (const m of [...history, ...(room.messages||[])]){
+    const k=m.id || (m.at+':'+(m.accountId||m.name)+':'+m.text);
+    if (seen.has(k)) continue; seen.add(k);
+    // Colour follows the current match, so history stays readable if sides swap.
+    const color=m.accountId===pair.blue.id?'blue':m.accountId===pair.red.id?'red':m.color;
+    out.push({ id:m.id||null, accountId:m.accountId||null, name:m.name, color, text:m.text, at:m.at });
+  }
+  return out.sort((x,y)=>x.at-y.at).slice(-100);
+}
+
 // ---------------------------------------------------------------- rooms / redaction
 function publicState(room, viewerColor){
   const g=room.game, reveal = room.reveal.status==='accepted' || room.mode==='local';
@@ -1400,7 +1517,12 @@ function publicState(room, viewerColor){
     deckCounts:{ blue:g.decks.blue.length, red:g.decks.red.length },
     lastMove:g.lastMove,
     reveal:{ status:room.reveal.status, requestedBy:room.reveal.requestedBy, cost:REVEAL_COST },
-    messages:(room.messages||[]).slice(-50),
+    messages:roomMessages(room,viewerColor),
+    chatPermanent:(()=>{ const pair=formalPair(room);
+      const rec=pair&&store.chatHistory.get(pair.key);
+      const viewerId=room.players[viewerColor]&&room.players[viewerColor].accountId;
+      return !!(viewerId&&chatPayers(rec).includes(viewerId)); })(),
+    chatPermanentCost:CHAT_PERMANENT_COST,
     joinRequests: viewerColor==='blue' && room.mode==='room'
       ? (room.joinRequests||[]).map(r=>({accountId:r.accountId,name:r.name,at:r.at}))
       : [],
@@ -2288,6 +2410,32 @@ const server = http.createServer(async (req,res)=>{
       return send(res,200,{ok:true,...friendsPayload(me)});
     }
 
+    // ---- permanent pair chat (100 tokens per side; only the payer keeps it) ----
+    if (p==='/api/chat/permanent' && req.method==='POST'){
+      if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
+      if (!requireFormal(res,me)) return;
+      const b=await readBody(req);
+      const target=store.getAccount(String(b.accountId||''));
+      if (!target || isGuestOnly(target))
+        return send(res,404,{error:'player_not_found'});
+      if (target.id===me.id) return send(res,400,{error:'cannot_chat_self'});
+      pruneChatHistory();
+      const rec=chatRecord(chatPairKey(me.id,target.id));
+      if (rec.permanentBy.includes(me.id))
+        return send(res,200,{ok:true,alreadyPermanent:true,chatPermanent:true,
+          account:publicAccount(me,true)});
+      if (me.tokens<CHAT_PERMANENT_COST)
+        return send(res,402,{error:'not_enough_tokens',
+          message:'代幣唔夠，要 100 代幣先可以永久保存對話。',
+          account:publicAccount(me,true)});
+      addTokens(me,-CHAT_PERMANENT_COST,'chat_permanent');
+      rec.permanentBy.push(me.id);
+      rec.permanentFrom[me.id]=Date.now()-CHAT_RETENTION_MS;
+      rec.permanent=true; rec.permanentAt=rec.permanentAt||Date.now();
+      store.save();
+      return send(res,200,{ok:true,chatPermanent:true,account:publicAccount(me,true)});
+    }
+
     // ---- rooms ----
     const playerAccount = b => {
       const acct = me || getOrCreateGuestAccount(b.name, b.deviceId);
@@ -2424,9 +2572,7 @@ const server = http.createServer(async (req,res)=>{
           return send(res,409,{error:'chat_unavailable'});
         const text=String(b.text||'').trim().slice(0,200);
         if (!text) return send(res,400,{error:'empty_message'});
-        room.messages=room.messages||[];
-        room.messages.push({name:room.players[color].name,color,text,at:Date.now()});
-        room.messages=room.messages.slice(-100);
+        recordChatMessage(room,color,text);
         return send(res,200,{ state:publicState(room,color) });
       }
       if (action==='move'){
@@ -2515,4 +2661,5 @@ module.exports={ server, store, PersistentStore, newGame, applyMove, scores,
     ensureCatalog, stripeConfig, verifyStripeSignature, processPaidSession,
     validateProductBody, findCoupon, discountedAmount, providerConfig,
     parseEmailAddress, sendEmail, brevoSend, magicRate,
-    presence, joinOutcomes, friendsPayload, normalizeAccount } };
+    presence, joinOutcomes, friendsPayload, normalizeAccount,
+    chatPairKey, pruneChatHistory, CHAT_RETENTION_MS, CHAT_PERMANENT_COST } };
