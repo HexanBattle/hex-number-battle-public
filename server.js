@@ -1412,23 +1412,42 @@ const ONLINE_MS = 30000;
 function touchPresence(acct){ if(acct) presence.set(acct.id, Date.now()); }
 function isOnline(id){ const t=presence.get(id); return !!t && Date.now()-t < ONLINE_MS; }
 function waitingRoomOf(accountId){
-  for (const room of store.rooms.values())
+  // Most recent room wins if a player somehow has several open.
+  for (const room of [...store.rooms.values()].reverse())
     if (room.mode==='room' && room.status==='waiting' && !room.players.red &&
         room.players.blue && room.players.blue.accountId===accountId)
       return room.code;
   return null;
 }
+// A room a friend is actively playing in (both seats taken, game running):
+// friends of either player may spectate it view-only.
+function activeRoomOf(accountId){
+  for (const room of [...store.rooms.values()].reverse())
+    if (room.mode==='room' && room.status==='playing' &&
+        room.game && room.game.status==='playing' &&
+        room.players.blue && room.players.red &&
+        (room.players.blue.accountId===accountId ||
+         room.players.red.accountId===accountId))
+      return room.code;
+  return null;
+}
 function friendSummary(a){
-  return { id:a.id, name:a.name, level:levelFromXp(a.xp),
-    online:isOnline(a.id), waitingRoom:waitingRoomOf(a.id) };
+  const waitingRoom=waitingRoomOf(a.id);
+  const spectateRoom=waitingRoom?null:activeRoomOf(a.id);
+  const online=isOnline(a.id);
+  return { id:a.id, name:a.name, level:levelFromXp(a.xp), online,
+    waitingRoom, spectateRoom,
+    status:waitingRoom?'waiting':spectateRoom?'in_game':online?'online':'offline' };
 }
 function friendsPayload(me){
   touchPresence(me);
   const out = joinOutcomes.get(me.id);
   if (out && Date.now()-out.at > 5*60*1000) joinOutcomes.delete(me.id);
+  const friendList=(me.friends||[]).map(id=>store.getAccount(id))
+    .filter(a=>a && !isGuestOnly(a)).map(friendSummary);
   return {
-    friends:(me.friends||[]).map(id=>store.getAccount(id))
-      .filter(a=>a && !isGuestOnly(a)).map(friendSummary),
+    friends:friendList,
+    onlineCount:friendList.filter(f=>f.online).length,
     requestsIn:(me.friendReqIn||[]).map(id=>store.getAccount(id))
       .filter(a=>a && !isGuestOnly(a))
       .map(a=>({ id:a.id, name:a.name, level:levelFromXp(a.xp) })),
@@ -1508,6 +1527,9 @@ function recordChatMessage(room,color,text){
   return msg;
 }
 function roomMessages(room, viewerColor){
+  // Spectators (viewerColor null) never receive player chat: spectating is
+  // the match only (board/scores/turn), with all messages redacted here.
+  if (!viewerColor) return [];
   const pair=formalPair(room);
   if (!pair) return (room.messages||[]).slice(-50);
   if (pruneChatHistory()) store.save();
@@ -1534,14 +1556,19 @@ function roomMessages(room, viewerColor){
 // ---------------------------------------------------------------- rooms / redaction
 function publicState(room, viewerColor){
   const g=room.game, reveal = room.reveal.status==='accepted' || room.mode==='local';
-  const handFor = color => (reveal || color===viewerColor)
+  const spectator = !viewerColor;
+  // Spectators never see hand contents (counts only via hands/deckCounts),
+  // even if the players revealed hands to each other.
+  const handFor = color => (!spectator && (reveal || color===viewerColor))
     ? g.hands[color]
     : g.hands[color].map(()=>({ hidden:true }));
   return {
     code:room.code, mode:room.mode, status:room.status,
     players:{ blue:room.players.blue?{name:room.players.blue.name}:null,
               red:room.players.red?{name:room.players.red.name}:null },
-    you:viewerColor, firstPlayer:g.firstPlayer, turn:g.turn, moveNo:g.moveNo,
+    you:viewerColor, spectator,
+    spectators:(room.spectators||[]).map(sp=>({name:sp.name})),
+    firstPlayer:g.firstPlayer, turn:g.turn, moveNo:g.moveNo,
     size:g.size, sizeKey:g.sizeKey, specialMode:g.specialMode, level:g.level,
     cells:g.cells, scores:scores(g), winner:g.winner, gameStatus:g.status,
     hands:{ blue:handFor('blue'), red:handFor('red') },
@@ -1549,7 +1576,8 @@ function publicState(room, viewerColor){
     lastMove:g.lastMove,
     reveal:{ status:room.reveal.status, requestedBy:room.reveal.requestedBy, cost:REVEAL_COST },
     messages:roomMessages(room,viewerColor),
-    chatPermanent:(()=>{ const pair=formalPair(room);
+    chatPermanent:(()=>{ if(spectator) return false;
+      const pair=formalPair(room);
       const rec=pair&&store.chatHistory.get(pair.key);
       const viewerId=room.players[viewerColor]&&room.players[viewerColor].accountId;
       return !!(viewerId&&chatPayers(rec).includes(viewerId)); })(),
@@ -1557,7 +1585,8 @@ function publicState(room, viewerColor){
     joinRequests: viewerColor==='blue' && room.mode==='room'
       ? (room.joinRequests||[]).map(r=>({accountId:r.accountId,name:r.name,at:r.at}))
       : [],
-    opponent: (()=>{ const oppColor=viewerColor==='blue'?'red':'blue';
+    opponent: (()=>{ if(spectator) return null;
+      const oppColor=viewerColor==='blue'?'red':'blue';
       const opp=room.players[oppColor];
       if(!opp||!opp.accountId) return null;
       const acct=store.getAccount(opp.accountId);
@@ -2507,13 +2536,13 @@ const server = http.createServer(async (req,res)=>{
         game:newGame({sizeKey:b.sizeKey,specialMode:b.specialMode,level,unlockedSpecials:acct.unlockedSpecials}),
         poolLevel:level,poolUnlocked:(acct.unlockedSpecials||[]).slice(),
         creatorLevel:level,creatorUnlocked:(acct.unlockedSpecials||[]).slice(),
-        reveal:{status:'none',requestedBy:null}, joinRequests:[], messages:[] };
+        reveal:{status:'none',requestedBy:null}, joinRequests:[], messages:[], spectators:[] };
       store.setRoom(code,room);
       return send(res,201,{ code, color:'blue', token:room.players.blue.token,
         localRedToken: mode==='local'?room.players.red.token:null,
         account:publicAccount(acct,true), state:publicState(room,'blue') });
     }
-    const m = p.match(/^\/api\/rooms\/([A-Z0-9]{6})(\/(join|move|rematch|reveal|join-request|join-decision|chat))?$/);
+    const m = p.match(/^\/api\/rooms\/([A-Z0-9]{6})(\/(join|move|rematch|reveal|join-request|join-decision|chat|spectate|spectate-leave))?$/);
     if (m){
       const room=store.getRoom(m[1]);
       if (!room) return send(res,404,{error:'room_not_found'});
@@ -2522,8 +2551,20 @@ const server = http.createServer(async (req,res)=>{
         const token=url.searchParams.get('token');
         const color = room.players.blue&&room.players.blue.token===token?'blue'
                     : room.players.red&&room.players.red.token===token?'red':null;
-        if (!color) return send(res,403,{error:'bad_token'});
-        return send(res,200,{ state:publicState(room,color) });
+        if (color){
+          // Polling a live game counts as presence for the friends list.
+          const acct=room.players[color].accountId &&
+            store.getAccount(room.players[color].accountId);
+          if (acct) touchPresence(acct);
+          return send(res,200,{ state:publicState(room,color) });
+        }
+        const spec=(room.spectators||[]).find(sp=>sp.token===token);
+        if (spec){
+          const acct=store.getAccount(spec.accountId);
+          if (acct) touchPresence(acct);
+          return send(res,200,{ state:publicState(room,null) });
+        }
+        return send(res,403,{error:'bad_token'});
       }
       const b=await readBody(req);
       if (action==='join'){
@@ -2571,6 +2612,35 @@ const server = http.createServer(async (req,res)=>{
           hostName:room.players.blue.name,at:Date.now()});
         touchPresence(me);
         return send(res,200,{ok:true,pending:true});
+      }
+      if (action==='spectate'){
+        if (!requireFormal(res,me)) return;
+        if (room.mode!=='room'||room.status!=='playing'||
+            !room.players.blue||!room.players.red)
+          return send(res,409,{error:'room_not_in_game'});
+        const playerIds=[room.players.blue.accountId,room.players.red.accountId];
+        if (playerIds.includes(me.id))
+          return send(res,400,{error:'cannot_spectate_own_game'});
+        // Friend-only: must be friends with at least one of the players.
+        // Knowing the room code alone is not enough.
+        normalizeAccount(me);
+        if (!playerIds.some(id=>id&&me.friends.includes(id)))
+          return send(res,403,{error:'not_friends'});
+        room.spectators=room.spectators||[];
+        let spec=room.spectators.find(sp=>sp.accountId===me.id);
+        if (!spec){
+          if (room.spectators.length>=20)
+            return send(res,409,{error:'spectators_full'});
+          spec={accountId:me.id,name:me.name,token:uid(),at:Date.now()};
+          room.spectators.push(spec);
+        }
+        touchPresence(me);
+        return send(res,200,{ code:room.code, spectator:true, token:spec.token,
+          state:publicState(room,null) });
+      }
+      if (action==='spectate-leave'){
+        room.spectators=(room.spectators||[]).filter(sp=>sp.token!==b.token);
+        return send(res,200,{ok:true});
       }
       const color = room.players.blue&&room.players.blue.token===b.token?'blue'
                   : room.players.red&&room.players.red.token===b.token?'red':null;
