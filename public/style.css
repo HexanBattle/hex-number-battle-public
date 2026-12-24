@@ -437,3 +437,6 @@ body{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
 .chat-empty{opacity:.75;font-size:14px;text-align:center;padding:6px}
 .chat-row{display:grid;grid-template-columns:1fr auto;gap:8px}
 .chat-row input{margin:0;min-height:48px}
+
+.chat-permanent-done{color:#86efac;font-size:13px;padding:2px 4px}
+#chatPermanentBtn{text-align:left}

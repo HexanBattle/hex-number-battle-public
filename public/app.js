@@ -24,7 +24,7 @@ function friendlyError(msg){
     room_full:t('joinPlaceholder'),waiting_for_opponent:t('waitingJoin'),
     game_finished:t('draw'),not_your_turn:t('oppTurn'),
     card_not_in_hand:t('pickCard'),cell_occupied:t('coachSelected'),
-    cell_not_found:t('coachSelected'),not_enough_tokens:t('reveal'),
+    cell_not_found:t('coachSelected'),not_enough_tokens:t('errNotEnoughTokens'),
     shop_not_configured:t('shopSoon'),guest_must_bind:t('buyGuest'),
     player_not_found:t('friendNotFound'),multiple_matches:t('friendMultiple'),
     cannot_add_self:t('friendSelf'),not_friends:t('friendNotFound'),
@@ -683,6 +683,9 @@ function renderChat(){
   if(!show)return;
   const opp=state.opponent;
   const isFriend=opp&&(friendsData.friends||[]).some(f=>f.id===opp.accountId);
+  const canPermanent=!!(opp&&opp.loggedIn&&currentUser&&!currentUser.guestOnly&&opp.accountId!==currentUser.id);
+  $('chatPermanentBtn').classList.toggle('hidden',!(canPermanent&&!state.chatPermanent));
+  $('chatPermanentDone').classList.toggle('hidden',!(canPermanent&&state.chatPermanent));
   $('addFriendBtn').classList.toggle('hidden',
     !(opp&&opp.loggedIn&&currentUser&&!currentUser.guestOnly&&
       opp.accountId!==currentUser.id&&!isFriend&&!requestedFriendIds.has(opp.accountId)));
@@ -707,6 +710,19 @@ async function sendChat(){
 }
 $('chatSendBtn').onclick=sendChat;
 $('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat();});
+$('chatPermanentBtn').onclick=async()=>{
+  const opp=state&&state.opponent; if(!opp)return;
+  if(!confirm(t('chatPermanentConfirm')))return;
+  $('chatPermanentBtn').disabled=true;
+  try{
+    const d=await api('/api/chat/permanent',{accountId:opp.accountId});
+    if(d.account){currentUser=d.account;refreshWallet();}
+    if(state)state.chatPermanent=true;
+    $('gameMsg').textContent=t('chatPermanentDone');
+    renderChat();
+  }catch(e){$('gameMsg').textContent=friendlyError(e.message);}
+  finally{$('chatPermanentBtn').disabled=false;}
+};
 $('addFriendBtn').onclick=async()=>{
   const opp=state&&state.opponent; if(!opp)return;
   try{
