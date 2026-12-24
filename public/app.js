@@ -182,7 +182,7 @@ function renderAuth(){
   const hist=(u.history||[]).map(h=>{
     const d=new Date(h.at), date=isNaN(d)?'':d.toLocaleDateString(window.I18N.lang);
     const res=t(h.result==='win'?'win':h.result==='draw'?'drawWord':'loss');
-    const opp=h.opponentType==='ai'?t('computer'):h.opponentType==='local'?t('localOpponent'):esc(h.opponentName);
+    const opp=h.opponentType==='ai'?t('computer'):h.opponentType==='local'?t('localOpponent'):esc(h.opponentName||t('player'));
     return `<li>${date} · ${res} ${h.scoreFor}:${h.scoreAgainst} ${t('vs')} ${opp} (${t(h.boardSize===50?'long':h.boardSize===36?'medium':'short')}) · +${h.xpEarned} XP${h.tokensEarned?' · +'+h.tokensEarned+' '+t('tokens'):''}</li>`;
   }).join('');
   $('profileBox').innerHTML=
