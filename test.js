@@ -441,8 +441,16 @@ async function main(){
       ['廣東話','繁體中文（台灣）','English','日本語','한국어','简体中文','Español',
        'Português','Français','Deutsch','ไทย','Tiếng Việt','Bahasa Indonesia'],
       'native language names');
-    assert.strictEqual((indexHtml.match(/class="lang-select"/g)||[]).length,2,
-      'language selector on home header and in settings');
+    assert.ok(!indexHtml.includes('lang-select'),
+      'no visible language dropdown taking header space');
+    assert.strictEqual((indexHtml.match(/data-lang-open/g)||[]).length,2,
+      'globe language button in header and profile settings');
+    assert.ok(indexHtml.includes('class="globe-btn"')&&indexHtml.includes('🌐'),
+      'globe icon button present');
+    assert.ok(indexHtml.includes('id="langDialog"')&&indexHtml.includes('id="langList"'),
+      'language picker modal present');
+    assert.ok(i18nJs.includes('buildLangPicker')&&i18nJs.includes('lang-option'),
+      'picker builds 13 language options');
     assert.ok(indexHtml.indexOf('/i18n.js')<indexHtml.indexOf('/app.js'),
       'i18n loads before app');
     assert.ok(i18nJs.includes("localStorage.setItem('hexLang'"),'language persists');
@@ -503,13 +511,16 @@ async function main(){
       hasChildNodes(){return this.children.length>0;}
       cloneNode(){return new El(this.tagName);}
       focus(){this.focused=true;}
-      click(){if(this.onclick)return this.onclick();}
-      showModal(){this.open=true;}
+      click(){const r=this.onclick?this.onclick():undefined;
+        (this._listeners.click||[]).forEach(fn=>fn({target:this}));return r;}
+      showModal(){this.open=true;} close(){this.open=false;}
     }
     const byId={};
     const getEl=id=>byId[id]||(byId[id]=new El('div'));
     getEl('size').value='short'; getEl('special').value='random';
-    const langSelects=[new El('select'),new El('select')];
+    const langOpenBtns=[new El('button'),new El('button')];
+    const langCurrent=[new El('span')];
+    const langCloseBtns=[new El('button')];
     const navBtns=['home','profile','shop','offers','help'].map(v=>{
       const b=new El('button');b.dataset.view=v;return b;});
     const modeBtns=['room','ai','local'].map(m=>{
@@ -534,7 +545,10 @@ async function main(){
       querySelector:sel=>sel.includes('.active')?modeBtns[0]:null,
       querySelectorAll:sel=>{
         if(sel==='[data-i18n]')return i18nEls;
-        if(sel==='.lang-select')return langSelects;
+        if(sel==='[data-lang-open]')return langOpenBtns;
+        if(sel==='[data-lang-current]')return langCurrent;
+        if(sel==='[data-lang-close]')return langCloseBtns;
+        if(sel==='.lang-option')return getEl('langList').children;
         if(sel==='#bottomNav .navbtn')return navBtns;
         if(sel==='[data-mode]')return modeBtns;
         return [];},
@@ -569,19 +583,34 @@ async function main(){
     await new Promise(r=>setTimeout(r,20));
     assert.strictEqual(getEl('wallet').textContent,
       windowStub.I18N.t('tapPlay'),'player bar finishes loading (not stuck)');
-    // Language switch via selector updates DOM + persists
-    langSelects[0].value='en';
-    langSelects[0]._listeners.change.forEach(fn=>fn());
+    // Globe picker: opens modal with 13 native-name options, current checked
+    const langOptions=getEl('langList').children;
+    assert.strictEqual(langOptions.length,13,'picker lists 13 languages');
+    assert.deepStrictEqual(langOptions.map(b=>b.dataset.lang),
+      ['zh-HK','zh-TW','en','ja','ko','zh-CN','es','pt','fr','de','th','vi','id'],
+      'picker language order');
+    assert.strictEqual(langOptions[0].children[0].textContent,'廣東話','native name shown');
+    assert.strictEqual(langOptions[0].children[1].textContent,'✓','current language checked');
+    assert.ok(langOptions[0]._cls.has('active'),'current language highlighted');
+    langOpenBtns[0].click();
+    assert.strictEqual(getEl('langDialog').open,true,'globe opens language picker');
+    // Selecting English updates DOM, persists, closes picker
+    langOptions[2].click();
     assert.strictEqual(storage.hexLang,'en','language persists');
     assert.strictEqual(i18nEls[1].textContent,'Home','nav switches to English');
-    assert.strictEqual(langSelects[1].value,'en','both selectors sync');
-    langSelects[0].value='de';
-    langSelects[0]._listeners.change.forEach(fn=>fn());
+    assert.strictEqual(getEl('langDialog').open,false,'picker closes after selection');
+    assert.strictEqual(langCurrent[0].textContent,'English','settings row shows current language');
+    assert.strictEqual(langOptions[2].children[1].textContent,'✓','English now checked');
+    assert.strictEqual(langOptions[0].children[1].textContent,'','previous check cleared');
+    // Settings globe reopens; German + Taiwan Traditional apply
+    langOpenBtns[1].click();
+    assert.strictEqual(getEl('langDialog').open,true,'settings row opens same picker');
+    langOptions[9].click();
     assert.strictEqual(i18nEls[1].textContent,windowStub.I18N.dict.de.navHome,
       'German nav text applied');
-    langSelects[0].value='zh-TW';
-    langSelects[0]._listeners.change.forEach(fn=>fn());
+    langOpenBtns[0].click(); langOptions[1].click();
     assert.strictEqual(i18nEls[1].textContent,'首頁','Taiwan Traditional applied');
+    assert.strictEqual(storage.hexLang,'zh-TW','Taiwan Traditional persists');
     // Mode tab click (t-shadowing regression) + start vs AI
     await modeBtns[1].click();
     assert.strictEqual(getEl('createBtn').textContent,
