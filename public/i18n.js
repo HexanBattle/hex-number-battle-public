@@ -32,11 +32,11 @@ function translate(key,vars){
 }
 function i18nApply(root){
   const scope=root||document;
-  scope.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n);});
-  scope.querySelectorAll('[data-i18n-html]').forEach(el=>{el.innerHTML=t(el.dataset.i18nHtml);});
-  scope.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{el.placeholder=t(el.dataset.i18nPlaceholder);});
-  scope.querySelectorAll('[data-i18n-aria]').forEach(el=>{el.setAttribute('aria-label',t(el.dataset.i18nAria));});
-  document.querySelectorAll('.lang-select').forEach(sel=>{sel.value=currentLang;});
+  scope.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=translate(el.dataset.i18n);});
+  scope.querySelectorAll('[data-i18n-html]').forEach(el=>{el.innerHTML=translate(el.dataset.i18nHtml);});
+  scope.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{el.placeholder=translate(el.dataset.i18nPlaceholder);});
+  scope.querySelectorAll('[data-i18n-aria]').forEach(el=>{el.setAttribute('aria-label',translate(el.dataset.i18nAria));});
+  syncLangPicker();
   const article=document.getElementById('storyArticle');
   if(article){
     if(originalStoryHtml===null)originalStoryHtml=article.innerHTML;
@@ -46,6 +46,62 @@ function i18nApply(root){
     const body=document.getElementById('storyDialogBody');
     if(body)body.innerHTML='';
   }
+}
+
+function currentLangName(){
+  const found=I18N_LANGS.find(l=>l.code===currentLang);
+  return found?found.name:currentLang;
+}
+function syncLangPicker(){
+  if(typeof document==='undefined')return;
+  document.querySelectorAll('[data-lang-current]').forEach(el=>{
+    el.textContent=currentLangName();});
+  document.querySelectorAll('.lang-option').forEach(btn=>{
+    const active=btn.dataset.lang===currentLang;
+    btn.classList.toggle('active',active);
+    btn.setAttribute('aria-selected',active?'true':'false');
+    const check=btn.children&&btn.children[1];
+    if(check)check.textContent=active?'✓':'';
+  });
+}
+function closeLangPicker(){
+  const dialog=document.getElementById('langDialog');
+  if(!dialog)return;
+  if(typeof dialog.close==='function'&&dialog.open)dialog.close();
+  else dialog.removeAttribute('open');
+}
+function openLangPicker(){
+  const dialog=document.getElementById('langDialog');
+  if(!dialog)return;
+  syncLangPicker();
+  if(typeof dialog.showModal==='function'){
+    if(!dialog.open)dialog.showModal();
+  }else dialog.setAttribute('open','');
+}
+function buildLangPicker(){
+  const list=document.getElementById('langList');
+  if(list&&!list.hasChildNodes()){
+    I18N_LANGS.forEach(lang=>{
+      const btn=document.createElement('button');
+      btn.type='button';btn.className='lang-option';btn.dataset.lang=lang.code;
+      btn.setAttribute('role','option');
+      const name=document.createElement('span');
+      name.className='lang-option-name';name.textContent=lang.name;
+      const check=document.createElement('span');
+      check.className='lang-option-check';check.setAttribute('aria-hidden','true');
+      btn.appendChild(name);btn.appendChild(check);
+      btn.addEventListener('click',()=>{setLanguage(lang.code);closeLangPicker();});
+      list.appendChild(btn);
+    });
+  }
+  document.querySelectorAll('[data-lang-open]').forEach(btn=>{
+    btn.addEventListener('click',openLangPicker);});
+  document.querySelectorAll('[data-lang-close]').forEach(btn=>{
+    btn.addEventListener('click',closeLangPicker);});
+  const dialog=document.getElementById('langDialog');
+  if(dialog)dialog.addEventListener('click',event=>{
+    if(event.target===dialog)closeLangPicker();});
+  syncLangPicker();
 }
 function setLanguage(code,opts){
   if(!I18N_DICT[code])code='zh-HK';
@@ -66,12 +122,10 @@ function i18nInit(){
   let saved=null;
   try{saved=localStorage.getItem('hexLang');}catch(e){}
   setLanguage(saved&&I18N_DICT[saved]?saved:i18nDetect(),{persist:!!saved});
-  document.querySelectorAll('.lang-select').forEach(sel=>{
-    sel.addEventListener('change',()=>setLanguage(sel.value));
-  });
+  buildLangPicker();
 }
 const I18N={langs:I18N_LANGS,dict:I18N_DICT,story:I18N_STORY,t:translate,setLanguage,
-  apply:i18nApply,detect:i18nDetect,init:i18nInit,
+  apply:i18nApply,detect:i18nDetect,init:i18nInit,openLangPicker,closeLangPicker,
   get lang(){return currentLang;}};
 if(typeof window!=='undefined')window.I18N=I18N;
 if(typeof module!=='undefined'&&module.exports)module.exports=I18N;

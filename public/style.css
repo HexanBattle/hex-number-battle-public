@@ -251,3 +251,80 @@ input,select{font-size:16px}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
  outline:3px solid #fde047;outline-offset:2px}
 button:disabled{opacity:.55;cursor:wait}
+
+/* ===== Globe language picker + compact centred header (2026-12-24) =====
+   Language lives behind 🌐 (top-right, absolute) so the sign header is
+   just the centred title/subtitle — no dropdown row, no blank band. */
+.sign{position:relative;padding:14px 56px 12px;margin-bottom:10px}
+.sign h1{text-align:center}
+.sign p{text-align:center}
+.globe-btn{position:absolute;top:10px;right:10px;width:42px;height:42px;
+ display:flex;align-items:center;justify-content:center;padding:0;
+ border-radius:50%;border:2px solid rgba(56,189,248,.8);
+ background:rgba(2,6,23,.65);color:#fff;font-size:20px;line-height:1;
+ cursor:pointer;box-shadow:0 0 10px rgba(56,189,248,.55)}
+.globe-btn:active{transform:scale(.96)}
+.lang-setting-row{display:flex;align-items:center;gap:10px;width:100%;
+ min-height:52px;margin:12px 0;padding:10px 14px;border-radius:12px;
+ border:2px solid rgba(56,189,248,.55);background:rgba(2,6,23,.55);
+ color:#fff;font-size:15px;font-weight:700;cursor:pointer;text-align:left}
+.lang-setting-globe{font-size:19px;line-height:1}
+.lang-current{flex:1;text-align:right;color:#bae6fd;font-weight:700;
+ overflow-wrap:anywhere}
+.lang-setting-arrow{font-size:20px;line-height:1;color:#fde047}
+dialog.lang-dialog{position:fixed;inset:auto 0 0 0;width:min(100%,480px);
+ max-width:480px;max-height:84dvh;margin:0 auto;padding:0;border:none;
+ border-radius:20px 20px 0 0;background:#0f172a;color:#fff;
+ box-shadow:0 -8px 34px rgba(0,0,0,.55),0 0 22px rgba(56,189,248,.35)}
+dialog.lang-dialog::backdrop{background:rgba(2,6,23,.68);backdrop-filter:blur(3px)}
+.lang-sheet{padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+.lang-sheet-head{position:relative;display:flex;align-items:center;
+ justify-content:center;min-height:42px;margin-bottom:8px}
+.lang-sheet-head h2{margin:0;font-size:18px;letter-spacing:.08em;text-align:center}
+.lang-close{position:absolute;right:0;top:50%;transform:translateY(-50%);
+ width:38px;height:38px;display:flex;align-items:center;justify-content:center;
+ padding:0;border-radius:50%;border:2px solid rgba(148,163,184,.65);
+ background:rgba(2,6,23,.55);color:#fff;font-size:15px;cursor:pointer}
+.lang-list{display:flex;flex-direction:column;gap:6px;overflow-y:auto;
+ max-height:calc(84dvh - 92px);padding:2px}
+.lang-option{position:relative;display:flex;align-items:center;justify-content:center;
+ min-height:52px;padding:10px 44px;border-radius:12px;
+ border:2px solid rgba(100,116,139,.55);background:rgba(15,23,42,.72);
+ color:#e2e8f0;font-size:16px;font-weight:700;line-height:1.3;
+ text-align:center;cursor:pointer;overflow-wrap:anywhere}
+.lang-option.active{border-color:#38bdf8;color:#fff;background:rgba(8,47,73,.78);
+ box-shadow:0 0 10px rgba(56,189,248,.55)}
+.lang-option-check{position:absolute;right:14px;top:50%;transform:translateY(-50%);
+ width:22px;text-align:center;color:#4ade80;font-size:17px;font-weight:900}
+/* Centred, balanced home grid */
+.view-title,.choice-title{text-align:center}
+.story-line{text-align:center}
+.compact-grid label{text-align:center}
+.compact-grid select{text-align:center;text-align-last:center}
+.accountchoices,.mode-tabs{align-items:stretch}
+.choicebtn,.mode-tabs .tab{height:100%}
+.playbtn,.joinbtn,.authbtn{text-align:center}
+.joinrow input{text-align:center}
+.bottomnav .navbtn{align-items:center;text-align:center}
+.msg{text-align:center}
+@media (min-width:641px){
+ dialog.lang-dialog{inset:0;height:fit-content;border-radius:20px}
+ .lang-list{max-height:min(70dvh,620px)}
+}
+@media (max-width:380px){
+ .sign{padding:12px 50px 10px}
+ .globe-btn{top:8px;right:8px;width:38px;height:38px;font-size:18px}
+ .lang-option{min-height:50px;font-size:15px}
+}
+/* Long Latin-script titles: tighter tracking so they stay centred on one
+   or two balanced lines instead of crowding the globe button. */
+html[lang="en"] .sign h1,html[lang="es"] .sign h1,html[lang="pt"] .sign h1,
+html[lang="fr"] .sign h1,html[lang="de"] .sign h1,html[lang="vi"] .sign h1,
+html[lang="id"] .sign h1{font-size:25px;letter-spacing:.04em;text-indent:0;
+ overflow-wrap:anywhere}
+html[lang="en"] .sign p,html[lang="es"] .sign p,html[lang="pt"] .sign p,
+html[lang="fr"] .sign p,html[lang="de"] .sign p,html[lang="vi"] .sign p,
+html[lang="id"] .sign p{letter-spacing:.2em;text-indent:.2em;line-height:1.5}
+@media (max-width:380px){
+ html[lang="es"] .sign h1,html[lang="pt"] .sign h1,html[lang="fr"] .sign h1{font-size:22px}
+}
