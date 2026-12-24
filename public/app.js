@@ -25,8 +25,10 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function showView(name){
   for(const v of ['home','profile','shop','offers','help'])
     $('view-'+v).classList.toggle('hidden',v!==name);
-  document.querySelectorAll('#bottomNav .navbtn').forEach(b=>
-    b.classList.toggle('active',b.dataset.view===name));
+  document.querySelectorAll('#bottomNav .navbtn').forEach(b=>{
+    b.classList.toggle('active',b.dataset.view===name);
+    if(b.dataset.view===name)b.setAttribute('aria-current','page');
+    else b.removeAttribute('aria-current');});
   window.scrollTo({top:0});
 }
 document.querySelectorAll('#bottomNav .navbtn').forEach(b=>
@@ -222,7 +224,7 @@ async function loadShop(){
 $('shopCurrency').addEventListener('click',e=>{
   const b=e.target.closest('[data-cur]'); if(!b)return;
   shopCurrency=b.dataset.cur;
-  document.querySelectorAll('#shopCurrency .tab').forEach(t=>t.classList.toggle('active',t===b));
+  document.querySelectorAll('#shopCurrency .tab').forEach(el=>el.classList.toggle('active',el===b));
   loadShop();
 });
 $('shopList').addEventListener('click',async e=>{
@@ -337,9 +339,10 @@ $('emailBtn').onclick=async()=>{
   if(err||ok||merge){ showView('profile');
     history.replaceState(null,'',location.pathname); }
 })();
-document.querySelectorAll('[data-mode]').forEach(t=>t.onclick=()=>{
-  document.querySelectorAll('[data-mode]').forEach(x=>x.classList.remove('active'));
-  t.classList.add('active'); mode=t.dataset.mode;
+document.querySelectorAll('[data-mode]').forEach(el=>el.onclick=()=>{
+  document.querySelectorAll('[data-mode]').forEach(x=>{x.classList.remove('active');
+    x.setAttribute('aria-pressed','false');});
+  el.classList.add('active'); el.setAttribute('aria-pressed','true'); mode=el.dataset.mode;
   $('joinBox').style.display=mode==='room'?'':'none';
   $('createBtn').textContent=t(mode==='room'?'startRoom':mode==='ai'?'startAI':'startLocal');
 });
@@ -370,28 +373,35 @@ function myColor(){
   return session.color;
 }
 $('createBtn').onclick=async()=>{
+  if($('createBtn').disabled)return; $('createBtn').disabled=true;
   try{ localStorage.setItem('hexName',$('name').value);
     const d=await api('/api/rooms',{name:$('name').value,deviceId,mode,
       sizeKey:$('size').value,specialMode:$('special').value});
     enterGame(d);
     if(mode==='room') $('gameMsg').textContent=t('roomCodeMsg',{code:d.code});
   }catch(e){ $('lobbyMsg').textContent=e.message==='out_of_energy'?t('outEnergy'):t('startFail',{msg:e.message}); }
+  finally{ $('createBtn').disabled=false; }
 };
 $('joinBtn').onclick=async()=>{
+  const code=$('joinCode').value.trim().toUpperCase();
+  if(!/^[A-Z0-9]{6}$/.test(code)){
+    $('lobbyMsg').textContent=t('joinFail',{msg:t('joinPlaceholder')});
+    $('joinCode').focus(); return; }
+  if($('joinBtn').disabled)return; $('joinBtn').disabled=true;
   try{ localStorage.setItem('hexName',$('name').value);
-    const code=$('joinCode').value.trim().toUpperCase();
     const d=await api(`/api/rooms/${code}/join`,{name:$('name').value,deviceId});
     enterGame(d);
   }catch(e){ $('lobbyMsg').textContent=t('joinFail',{msg:e.message}); }
+  finally{ $('joinBtn').disabled=false; }
 };
-$('leaveBtn').onclick=()=>{clearInterval(poll);session=null;state=null;
-  $('game').classList.add('hidden');$('lobby').classList.remove('hidden');
-  document.body.classList.remove('in-game');showView('home');window.addEventListener('hex-lang-change',()=>{
-  const active=document.querySelector('[data-mode].active');
-  if(active)$('createBtn').textContent=t(mode==='room'?'startRoom':mode==='ai'?'startAI':'startLocal');
+window.addEventListener('hex-lang-change',()=>{
+  $('createBtn').textContent=t(mode==='room'?'startRoom':mode==='ai'?'startAI':'startLocal');
   renderAuth(); if(state)render();
 });
-refreshWallet();};
+$('leaveBtn').onclick=()=>{clearInterval(poll);session=null;state=null;
+  $('game').classList.add('hidden');$('lobby').classList.remove('hidden');
+  document.body.classList.remove('in-game');showView('home');
+  refreshWallet();};
 $('guestBindBtn').onclick=()=>{ $('leaveBtn').click(); showView('profile'); };
 $('rematchBtn').onclick=async()=>{
   const d=await api(`/api/rooms/${session.code}/rematch`,{token:session.token});

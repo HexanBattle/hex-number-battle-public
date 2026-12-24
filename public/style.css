@@ -183,3 +183,71 @@ dialog#story{width:min(92vw,560px);max-height:88vh;overflow:auto}
 .compact-grid select{max-width:100%}
 .story-fallback{text-align:center;color:#fde047;font-weight:700}
 @media (max-width:380px){.lang-row select{max-width:68vw}.sign h1{letter-spacing:.12em}}
+
+/* ===== Typography scale + spacing rhythm (2026-12-24 polish) =====
+   One scale everywhere: title 28 / view-title 18 / body 15 / button 15 /
+   label+small 13 / caption 12. Uniform control heights: 48px standard,
+   58px primary start. Neon look unchanged. */
+:root{--fs-title:28px;--fs-view:18px;--fs-body:15px;--fs-btn:15px;
+ --fs-label:13px;--fs-small:12px;--ctl-h:48px;--gap:10px}
+body{font-size:var(--fs-body);line-height:1.5;padding:12px 12px calc(82px + env(safe-area-inset-bottom))}
+.sign{margin-bottom:var(--gap);padding:12px 14px 10px}
+.sign h1{font-size:var(--fs-title);line-height:1.15;letter-spacing:.22em;text-indent:.22em}
+.sign p{font-size:var(--fs-small);letter-spacing:.42em;text-indent:.42em;margin-top:4px}
+.lang-row{margin:10px auto 0;font-size:var(--fs-label);gap:8px}
+.lang-row select{height:40px;padding:6px 10px;font-size:14px;border-radius:10px}
+.panel{padding:14px}
+.view-title{font-size:var(--fs-view);letter-spacing:.08em;margin:2px 0 12px}
+.playerbar{min-height:56px;padding:8px 12px;gap:8px;font-size:var(--fs-body)}
+.playerbar-main{gap:8px}
+.playerbar-main b{font-size:var(--fs-body)}
+.chip{font-size:var(--fs-small);padding:2px 9px;margin:0}
+.playerbar-wallet{font-size:var(--fs-label);line-height:1.4}
+.playerbar-arrow{font-size:20px;line-height:1}
+.accountchoices{grid-template-columns:.85fr 1.35fr;gap:8px;margin-top:var(--gap)}
+.choicebtn{min-height:var(--ctl-h);padding:8px 10px;font-size:14px;line-height:1.3;
+ display:flex;align-items:center;justify-content:center;text-align:center}
+.story-line{margin:12px 2px 0;font-size:14px;line-height:1.6}
+.linkbtn{font-size:14px;padding:2px 4px}
+.mode-tabs{margin:14px 0 2px;gap:8px}
+.mode-tabs .tab,.tabs .tab{min-height:var(--ctl-h);padding:8px 4px;font-size:var(--fs-btn);
+ line-height:1.3;display:flex;align-items:center;justify-content:center;text-align:center}
+.compact-grid{gap:10px}
+.compact-grid label{margin:10px 0 0;font-size:var(--fs-label);font-weight:700;letter-spacing:.04em}
+.compact-grid select{height:46px;margin-top:6px;padding:8px 10px;font-size:var(--fs-btn)}
+.playbtn{min-height:58px;padding:12px;margin:14px 0 var(--gap);font-size:20px;
+ letter-spacing:.18em;text-indent:.18em;line-height:1.25}
+.joinrow{gap:8px}
+.joinrow input{height:var(--ctl-h);padding:8px 10px;font-size:var(--fs-btn);letter-spacing:.12em}
+.joinbtn{min-height:var(--ctl-h);padding:8px 16px;font-size:var(--fs-btn);line-height:1.3}
+.msg{min-height:20px;margin:8px 0 0;font-size:var(--fs-label);line-height:1.45}
+.guestbanner.compact{font-size:var(--fs-label);margin-top:var(--gap)}
+.authbox{padding:12px;margin:var(--gap) 0}
+.authbtn{min-height:var(--ctl-h);padding:10px 12px;font-size:var(--fs-btn);line-height:1.35;
+ display:flex;align-items:center;justify-content:center;text-align:center}
+.authbtn.guestbtn{min-height:52px;padding:12px;font-size:16px;letter-spacing:.06em}
+.choice-title{font-size:16px;margin:14px 0 6px}
+.authnote{font-size:var(--fs-label);line-height:1.6}
+.comingsoon{font-size:var(--fs-small)}
+label{font-size:var(--fs-label)}
+input,select{font-size:16px}
+.emailbox input{height:var(--ctl-h)}
+.bottomnav{padding:5px 8px calc(5px + env(safe-area-inset-bottom))}
+.navbtn{min-height:54px;padding:5px 2px;gap:2px;font-size:var(--fs-small);line-height:1.2}
+.navbtn span:first-child{font-size:19px;line-height:1.1}
+.helpbox{font-size:14px;line-height:1.7}
+.wallet{font-size:14px}
+@media (max-width:380px){
+ :root{--fs-title:24px}
+ .sign h1{letter-spacing:.14em;text-indent:.14em}
+ .mode-tabs .tab{font-size:13px}
+ .choicebtn{font-size:13px;padding:8px 6px}
+ .accountchoices{grid-template-columns:.8fr 1.4fr}
+ .playerbar-wallet{font-size:12px}
+ .joinbtn{padding:8px 12px}
+ .playbtn{font-size:18px}
+}
+/* Accessibility: visible keyboard focus, disabled state */
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
+ outline:3px solid #fde047;outline-offset:2px}
+button:disabled{opacity:.55;cursor:wait}

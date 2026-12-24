@@ -2,7 +2,7 @@
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>六角數字對戰《Hexa Clash：紅藍之境》</title>
-<link rel="stylesheet" href="/style.css"></head>
+<link rel="stylesheet" href="/style.css?v=20261224b"></head>
 <body>
 <header class="sign"><h1 data-i18n="title">六角對戰</h1><p data-i18n="subtitle">紅 藍 之 境</p>
 <label class="lang-row"><span data-i18n="language">語言</span>
@@ -39,9 +39,9 @@
     </div>
 
     <div class="tabs mode-tabs" role="tablist" aria-label="對戰模式">
-      <button data-mode="room" class="tab active" type="button" data-i18n="modeRoom">🏠 房號對戰</button>
-      <button data-mode="ai" class="tab" type="button" data-i18n="modeAI">🤖 對電腦</button>
-      <button data-mode="local" class="tab" type="button" data-i18n="modeLocal">👥 同機雙人</button>
+      <button data-mode="room" class="tab active" aria-pressed="true" type="button" data-i18n="modeRoom">🏠 房號對戰</button>
+      <button data-mode="ai" class="tab" aria-pressed="false" type="button" data-i18n="modeAI">🤖 對電腦</button>
+      <button data-mode="local" class="tab" aria-pressed="false" type="button" data-i18n="modeLocal">👥 同機雙人</button>
     </div>
 
     <div class="compact-grid">
@@ -61,7 +61,7 @@
       <input id="joinCode" maxlength="6" placeholder="輸入 6 位房號" data-i18n-placeholder="joinPlaceholder" aria-label="房號" style="text-transform:uppercase">
       <button id="joinBtn" class="joinbtn" type="button" data-i18n="joinRoom">加入房間</button>
     </div>
-    <p id="lobbyMsg" class="msg"></p>
+    <p id="lobbyMsg" class="msg" role="status" aria-live="polite"></p>
   </section>
 
   <!-- ===== 我的檔案：登入／綁定／等級／紀錄／設定 ===== -->
@@ -203,19 +203,19 @@
     <span id="guestGameReminderText"></span>
     <button id="guestBindBtn" class="authbtn" type="button" data-i18n="guestBindBtn">返大廳登入綁定，保留紀錄</button>
   </div>
-  <svg id="board" viewBox="-260 -260 520 520" aria-label="棋盤"></svg>
-  <div id="hand" class="hand"></div>
-  <p id="gameMsg" class="msg"></p>
+  <svg id="board" viewBox="-260 -260 520 520" role="img" aria-label="棋盤"></svg>
+  <div id="hand" class="hand" aria-label="手牌"></div>
+  <p id="gameMsg" class="msg" role="status" aria-live="polite"></p>
   <div class="actions">
-    <button id="revealBtn" data-i18n="reveal">公開手牌（要對方同意）</button>
-    <button id="rematchBtn" class="hidden" data-i18n="rematch">再玩一局</button>
-    <button id="leaveBtn" data-i18n="leave">返大廳</button>
+    <button id="revealBtn" type="button" data-i18n="reveal">公開手牌（要對方同意）</button>
+    <button id="rematchBtn" type="button" class="hidden" data-i18n="rematch">再玩一局</button>
+    <button id="leaveBtn" type="button" data-i18n="leave">返大廳</button>
   </div>
 </section>
 
 <dialog id="story"><div id="storyDialogBody"></div>
-<button onclick="document.getElementById('story').close()" class="bigbtn" data-i18n="understood">明白</button></dialog>
+<button type="button" onclick="document.getElementById('story').close()" class="bigbtn" data-i18n="understood">明白</button></dialog>
 
-<script src="/i18n.js"></script>
-<script src="/app.js"></script>
+<script src="/i18n.js?v=20261224b"></script>
+<script src="/app.js?v=20261224b"></script>
 </body></html>
