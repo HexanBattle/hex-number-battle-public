@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const t=(k,v)=>window.I18N.t(k,v);
 window.I18N.init();
 const ICONS={lock:'🔒',bomb:'💣',reverse:'⇄',seal:'⛔',boost:'⬆',weaken:'⬇',wild:'★',extra:'↺',swap:'⇋',copy:'⧉',repair:'✚'};
-let mode='room', session=null, state=null, selected=null, poll=null;
+let mode='room', session=null, state=null, selected=null, poll=null, gameMenuOpen=false;
 let deviceId=localStorage.getItem('hexDeviceId');
 if(!deviceId){deviceId=Math.random().toString(36).slice(2)+Date.now();localStorage.setItem('hexDeviceId',deviceId);}
 $('name').value=localStorage.getItem('hexName')||'';
@@ -435,12 +435,14 @@ window.addEventListener('hex-lang-change',()=>{
   $('createBtn').textContent=t(mode==='room'?'startRoom':mode==='ai'?'startAI':'startLocal');
   renderAuth(); renderFriends(); if(state)render();
 });
-$('leaveBtn').onclick=()=>{clearInterval(poll);session=null;state=null;
+$('gameMenuBtn').onclick=()=>{gameMenuOpen=!gameMenuOpen;render();};
+$('leaveBtn').onclick=()=>{gameMenuOpen=false;clearInterval(poll);session=null;state=null;
   $('game').classList.add('hidden');$('lobby').classList.remove('hidden');
   document.body.classList.remove('in-game');showView('home');
   refreshWallet();};
 $('guestBindBtn').onclick=()=>{ $('leaveBtn').click(); showView('profile'); };
 $('rematchBtn').onclick=async()=>{
+  gameMenuOpen=false;
   const d=await api(`/api/rooms/${session.code}/rematch`,{token:session.token});
   state=d.state;selected=null;render();
 };
@@ -491,11 +493,23 @@ function render(){
     ?t(state.winner==='draw'?'draw':state.winner==='blue'?'blueWins':'redWins')
     :state.status==='waiting'?t('waitingJoin')
     :t(state.turn===mine?'yourTurn':'oppTurn')+' · '+t('deck',{blue:(state.deckCounts.blue+state.hands.blue.length)+'('+state.deckCounts.blue+')',red:(state.deckCounts.red+state.hands.red.length)+'('+state.deckCounts.red+')'});
-  $('rematchBtn').classList.toggle('hidden',state.gameStatus!=='finished');
+  const finished=state.gameStatus==='finished';
+  if(finished)gameMenuOpen=false;
+  $('rematchBtn').classList.toggle('hidden',!finished);
+  $('gameMenuBtn').classList.toggle('hidden',finished);
+  $('gameMenuBtn').setAttribute('aria-expanded',gameMenuOpen?'true':'false');
+  $('gameMenuBtn').setAttribute('aria-label',t('menu'));
+  $('gameMenuBtn').title=t('menu');
+  $('leaveBtn').classList.toggle('hidden',!finished&&!gameMenuOpen);
   const revealBtn=$('revealBtn');
-  revealBtn.classList.toggle('hidden',state.mode==='local'||state.reveal.status==='accepted');
-  revealBtn.textContent=t(state.reveal.status==='requested'&&state.reveal.requestedBy!==mine
-    ?'revealAccept':'reveal');
+  const revealAccept=state.reveal.status==='requested'&&state.reveal.requestedBy!==mine;
+  const revealPending=state.reveal.status==='requested'&&state.reveal.requestedBy===mine;
+  revealBtn.classList.toggle('hidden',finished||state.mode==='local'||state.reveal.status==='accepted');
+  revealBtn.classList.toggle('is-accept',revealAccept);
+  revealBtn.classList.toggle('is-pending',revealPending);
+  revealBtn.textContent=revealAccept?'✓ 👁️ 200🪙':revealPending?'👁️ 200🪙 …':'👁️ 200🪙';
+  revealBtn.setAttribute('aria-label',t(revealAccept?'revealAccept':'reveal'));
+  revealBtn.title=t(revealAccept?'revealAccept':'reveal');
   if(state.gameStatus==='finished'){
     const key=state.code+':'+state.moveNo;
     if(profileRefreshedFor!==key){ profileRefreshedFor=key; refreshWallet(); }

@@ -2,7 +2,7 @@
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>六角數字對戰《Hexa Clash：紅藍之境》</title>
-<link rel="stylesheet" href="/style.css?v=20261224n"></head>
+<link rel="stylesheet" href="/style.css?v=20261224o"></head>
 <body>
 <header class="sign">
 <button class="globe-btn" type="button" data-lang-open aria-label="Language" aria-haspopup="dialog" title="Language"><svg viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg></button>
@@ -219,10 +219,11 @@
       <button id="chatSendBtn" class="joinbtn" type="button" data-i18n="chatSend">傳送</button>
     </div>
   </div>
-  <div class="actions">
-    <button id="revealBtn" type="button" data-i18n="reveal">公開手牌（同意後扣 200 代幣）</button>
-    <button id="rematchBtn" type="button" class="hidden" data-i18n="rematch">再玩一局</button>
-    <button id="leaveBtn" type="button" data-i18n="leave">返大廳</button>
+  <div class="actions" id="gameActions">
+    <button id="revealBtn" class="game-action reveal-chip" type="button" aria-label="公開手牌（同意後扣 200 代幣）" title="公開手牌（同意後扣 200 代幣）">👁️ 200🪙</button>
+    <button id="rematchBtn" class="game-action rematch-action hidden" type="button" data-i18n="rematch">再玩一局</button>
+    <button id="gameMenuBtn" class="game-action menu-action" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="leaveBtn" aria-label="選單" title="選單">☰</button>
+    <button id="leaveBtn" class="game-action home-action hidden" type="button" data-i18n="leave">返大廳</button>
   </div>
 </section>
 
@@ -236,6 +237,6 @@
 <div id="langList" class="lang-list" role="listbox" aria-label="Language"></div>
 </div></dialog>
 
-<script src="/i18n.js?v=20261224n"></script>
-<script src="/app.js?v=20261224n"></script>
+<script src="/i18n.js?v=20261224o"></script>
+<script src="/app.js?v=20261224o"></script>
 </body></html>

@@ -440,3 +440,32 @@ body{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
 
 .chat-permanent-done{color:#86efac;font-size:13px;padding:2px 4px}
 #chatPermanentBtn{text-align:left}
+
+/* ===== Compact in-game actions (2026-12-24o) =====
+   One centred row of small auto-width buttons. During play: reveal chip +
+   menu (home stays behind the menu); at game end: rematch + home.
+   44px touch height, wraps instead of overflowing in long languages. */
+.actions{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;
+ align-items:center;gap:8px;margin-top:10px}
+.actions .game-action{flex:0 1 auto;width:auto;min-width:44px;max-width:100%;
+ min-height:44px;padding:8px 14px;border-radius:999px;border:2px solid #94a3b8;
+ background:rgba(2,6,23,.55);color:#fff;font:inherit;font-size:15px;font-weight:700;
+ line-height:1.25;text-align:center;cursor:pointer;overflow-wrap:anywhere}
+.actions .game-action:active{transform:scale(.97)}
+.actions .reveal-chip{padding:8px 14px;border-color:rgba(250,204,21,.8);
+ background:rgba(54,40,2,.55);color:#fef9c3;white-space:nowrap;
+ box-shadow:0 0 8px rgba(250,204,21,.35)}
+.actions .reveal-chip.is-accept{border-color:#4ade80;background:rgba(5,46,22,.65);
+ color:#bbf7d0;box-shadow:0 0 10px rgba(74,222,128,.55)}
+.actions .reveal-chip.is-pending{opacity:.75;border-style:dashed}
+.actions .rematch-action{border-color:#4ade80;background:rgba(22,101,52,.65);
+ color:#f0fdf4;box-shadow:0 0 10px rgba(74,222,128,.5)}
+.actions .home-action{border-color:rgba(148,163,184,.75);background:transparent;
+ color:#e2e8f0}
+.actions .menu-action{width:44px;padding:8px 0;font-size:18px;line-height:1;
+ border-color:rgba(148,163,184,.75);background:transparent;color:#e2e8f0}
+@media (max-width:480px){
+ .actions{flex-direction:row}
+ .actions .game-action{width:auto}
+ .actions .menu-action{width:44px}
+}
