@@ -490,7 +490,7 @@ function render(){
   $('turnInfo').textContent=state.gameStatus==='finished'
     ?t(state.winner==='draw'?'draw':state.winner==='blue'?'blueWins':'redWins')
     :state.status==='waiting'?t('waitingJoin')
-    :t(state.turn===mine?'yourTurn':'oppTurn')+' · '+t('deck',{blue:state.deckCounts.blue,red:state.deckCounts.red});
+    :t(state.turn===mine?'yourTurn':'oppTurn')+' · '+t('deck',{blue:(state.deckCounts.blue+state.hands.blue.length)+'('+state.deckCounts.blue+')',red:(state.deckCounts.red+state.hands.red.length)+'('+state.deckCounts.red+')'});
   $('rematchBtn').classList.toggle('hidden',state.gameStatus!=='finished');
   const revealBtn=$('revealBtn');
   revealBtn.classList.toggle('hidden',state.mode==='local'||state.reveal.status==='accepted');
