@@ -395,3 +395,11 @@ body.in-game{padding-top:10px}
  .globe-btn{right:10px;width:36px;height:36px}
  .compact-grid select{font-size:14px;padding-right:22px}
 }
+
+/* Alignment polish f */
+.sign{position:relative}
+.globe-btn{top:50%!important;transform:translateY(-50%)!important;margin:0}
+.bottomnav .navbtn span,.bottomnav .navbtn{white-space:nowrap}
+.bottomnav .navbtn{font-size:15px;overflow:hidden}
+body{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+.joinrow input{font-size:15px}
