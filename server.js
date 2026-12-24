@@ -626,6 +626,9 @@ function adminSession(req){
   return { ...s, token, staff, admin:staff.username, role:staff.role };
 }
 function canManageStaff(admin){ return admin && ['owner','admin'].includes(admin.role); }
+// Chat content is supervisor-only: owner/admin may review it for safety or
+// complaints; customer_service must never receive it from the server.
+function canViewPlayerChats(admin){ return canManageStaff(admin); }
 function canManageTargetStaff(admin, target){
   if (!canManageStaff(admin)) return false;
   if (target && target.role === 'owner' && admin.role !== 'owner') return false;
@@ -664,6 +667,34 @@ function adminPlayerDetail(a){
     history:(a.history || []).slice(0,50),
     ledger:(a.ledger || []).slice(-50).reverse(),
     audit:store.adminAudit.filter(e => e.playerId === a.id).slice(0,50) };
+}
+// Supervisor-only view of a player's stored pair chats. Callers MUST gate
+// this behind canViewPlayerChats() and audit-log every view; never include
+// the result in the ordinary player detail payload.
+function adminPlayerChats(a){
+  if (pruneChatHistory()) store.save();
+  const pairs=[];
+  for (const [key,rec] of store.chatHistory){
+    const ids=String(key).split(':');
+    if (!ids.includes(a.id)) continue;
+    const otherId=ids.find(id=>id!==a.id) || null;
+    const other=otherId ? store.getAccount(otherId) : null;
+    const all=[...((rec && rec.messages) || [])]
+      .filter(m=>m && typeof m.text==='string')
+      .sort((x,y)=>(x.at||0)-(y.at||0));
+    if (!all.length) continue;
+    const payers=chatPayers(rec);
+    pairs.push({ otherId, otherName:other ? other.name : '（已刪除帳戶）',
+      permanentSelf:payers.includes(a.id),
+      permanentOther:!!(otherId && payers.includes(otherId)),
+      messageCount:all.length, truncated:all.length>500,
+      lastAt:all[all.length-1].at || null,
+      messages:all.slice(-500).map(m=>({ id:m.id||null,
+        accountId:m.accountId||null, name:m.name||'玩家',
+        mine:m.accountId===a.id, text:m.text, at:m.at||null })) });
+  }
+  pairs.sort((x,y)=>(y.lastAt||0)-(x.lastAt||0));
+  return pairs.slice(0,50);
 }
 
 const ADMIN_EDITABLE = ['name','level','xp','tokens','energy','wins','losses','draws'];
@@ -2149,11 +2180,27 @@ const server = http.createServer(async (req,res)=>{
         store.save();
         return send(res,200,{ok:true,offer:publicOffer(offer,null)});
       }
-      const am=p.match(/^\/api\/admin\/players\/([A-Za-z0-9_-]+)(\/grant)?$/);
+      const am=p.match(/^\/api\/admin\/players\/([A-Za-z0-9_-]+)(\/(grant|chats))?$/);
+      if (am && req.method==='GET' && am[2]==='/chats'){
+        // Supervisor-only: CS gets 403 and no chat content whatsoever.
+        if (!canViewPlayerChats(admin)) return send(res,403,{error:'forbidden',
+          message:'對話紀錄只限 owner／admin（supervisor）查看，一般客戶服務唔可以睇內容。'});
+        const acct=store.getAccount(am[1]);
+        if (!acct) return send(res,404,{error:'player_not_found'});
+        const chats=adminPlayerChats(acct);
+        recordAudit({type:'chat_view',admin:admin.admin,role:admin.role,
+          playerId:acct.id,playerName:acct.name,
+          reason:'查看玩家對話紀錄（安全／投訴處理）',
+          changes:[{field:'chat_pairs_viewed',old:null,new:chats.length},
+                   {field:'chat_messages_viewed',old:null,
+                    new:chats.reduce((n,c)=>n+c.messages.length,0)}]});
+        return send(res,200,{ playerId:acct.id, chats });
+      }
       if (am && req.method==='GET' && !am[2]){
         const acct=store.getAccount(am[1]);
         if (!acct) return send(res,404,{error:'player_not_found'});
         const detail=adminPlayerDetail(acct);
+        detail.canViewChats=canViewPlayerChats(admin);
         if (!canManageStaff(admin))
           detail.audit=detail.audit.filter(e=>e.admin===admin.admin);
         detail.offers=[...store.offers.values()]
@@ -2163,7 +2210,7 @@ const server = http.createServer(async (req,res)=>{
           .map(c=>({offerId:c.offerId,...c.coupon}));
         return send(res,200,{ player:detail });
       }
-      if (am && (req.method==='PATCH' || req.method==='POST')){
+      if (am && am[2]!=='/chats' && (req.method==='PATCH' || req.method==='POST')){
         if (!csrfGuard()) return send(res,403,{ error:'bad_csrf',
           message:'安全驗證失敗，請重新整理後台再試。' });
         const acct=store.getAccount(am[1]);
@@ -2656,7 +2703,8 @@ module.exports={ server, store, PersistentStore, newGame, applyMove, scores,
   _test:{ resolveProviderLogin, mergeAccounts, awardIfFinished, createAccount,
     grantBindingReward, BINDING_REWARD_TOKENS,
     getOrCreateGuestAccount, publicAccount, levelFromXp, accountHasProgress, appleClientSecret,
-    adminConfig, adminEditPlayer, adminPlayerSummary, createStaffAccount,
+    adminConfig, adminEditPlayer, adminPlayerSummary, adminPlayerChats,
+    canViewPlayerChats, createStaffAccount,
     ensureBootstrapStaff, claimOffer, grantToPlayer, validateOfferBody,
     ensureCatalog, stripeConfig, verifyStripeSignature, processPaidSession,
     validateProductBody, findCoupon, discountedAmount, providerConfig,
