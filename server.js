@@ -57,6 +57,7 @@ const SPECIAL_POOL = [
 const BOARD_SIZES = { short:20, medium:36, long:50 };
 const ENERGY_CAP = 5, ENERGY_REGEN_MS = 12*60*1000;
 const STARTER_TOKENS = 300, WIN_TOKENS = 100, REVEAL_COST = 200;
+const TICKET_TOKEN_COST = 500; // 500 tokens refill 1 battle count (對戰次數)
 const BINDING_REWARD_TOKENS = 100; // one-time, first formal provider binding
 const XP_WIN = 100, XP_DRAW = 50, XP_LOSS = 30, XP_PER_LEVEL = 500, MAX_LEVEL = 10;
 const TOKEN_PACKS = [ // legacy ids kept for /api/config compatibility
@@ -72,7 +73,7 @@ const DEFAULT_PRODUCTS = [
   { id:'pack_large', name:'代幣包 · 大', description:'1,500 代幣', kind:'tokens',
     tokens:1500, energy:0, revealCredits:0, passDays:0, active:true, sort:2,
     prices:{ hkd:4500, twd:19000 } },
-  { id:'energy_refill', name:'體力補滿', description:'即刻補滿體力（上限 5）', kind:'energy',
+  { id:'energy_refill', name:'對戰次數補滿', description:'即刻補滿對戰次數（上限 5 次）', kind:'energy',
     tokens:0, energy:5, revealCredits:0, passDays:0, active:true, sort:3,
     prices:{ hkd:1200, twd:5000 } },
   { id:'reveal_pack', name:'公開手牌包', description:'5 次免費公開手牌', kind:'reveal',
@@ -1105,8 +1106,8 @@ function grantToPlayer(acct, body, adminLabel){
   const energy=body.energy===undefined?0:body.energy;
   if(!Number.isInteger(tokens)||tokens<0||tokens>1000000 ||
      !Number.isInteger(energy)||energy<0||energy>ENERGY_CAP)
-    return {status:400,error:'bad_value',message:'代幣／體力數量唔啱。'};
-  if(!tokens && !energy) return {status:400,error:'no_changes',message:'要派代幣或者體力。'};
+    return {status:400,error:'bad_value',message:'代幣／對戰次數數量唔啱。'};
+  if(!tokens && !energy) return {status:400,error:'no_changes',message:'要派代幣或者對戰次數。'};
   refreshEnergy(acct);
   const changes=[];
   if(tokens){ changes.push({field:'tokens',old:acct.tokens,new:acct.tokens+tokens});
@@ -2533,6 +2534,22 @@ const server = http.createServer(async (req,res)=>{
       return send(res,200,{ok:true,chatPermanent:true,account:publicAccount(me,true)});
     }
 
+    // ---- battle-count refill: 500 tokens -> +1 對戰次數 ----
+    if (p==='/api/tickets/buy' && req.method==='POST'){
+      await readBody(req);
+      if (!me) return send(res,401,{error:'login_required'});
+      refreshEnergy(me);
+      if (me.energy>=ENERGY_CAP)
+        return send(res,409,{error:'tickets_full',account:publicAccount(me,true)});
+      if (me.tokens<TICKET_TOKEN_COST)
+        return send(res,402,{error:'not_enough_tokens',account:publicAccount(me,true)});
+      addTokens(me,-TICKET_TOKEN_COST,'ticket_purchase');
+      me.energy++;
+      if (me.energy>=ENERGY_CAP) me.energyUpdatedAt=Date.now();
+      store.save();
+      return send(res,200,{ok:true,account:publicAccount(me,true)});
+    }
+
     // ---- rooms ----
     const playerAccount = b => {
       const acct = me || getOrCreateGuestAccount(b.name, b.deviceId);
@@ -2733,6 +2750,33 @@ const server = http.createServer(async (req,res)=>{
         return send(res,200,{ state:publicState(room,color) });
       }
       if (action==='rematch'){
+        // A rematch is a brand-new game: every human player pays 1 battle
+        // count (對戰次數) again — both players in a room, the host in
+        // AI/local. Only from a finished game, so a double-click or both
+        // players tapping at once cannot start (and charge for) two games.
+        if (room.status!=='playing'||room.game.status!=='finished')
+          return send(res,409,{error:'game_not_finished'});
+        const payerColors=room.mode==='room'?['blue','red']:['blue'];
+        const payers=[]; const seenAcct=new Set();
+        for (const c of payerColors){
+          const pl=room.players[c];
+          if (!pl||!pl.accountId) continue;
+          if (seenAcct.has(pl.accountId)) continue;
+          seenAcct.add(pl.accountId);
+          const acct=store.getAccount(pl.accountId);
+          if (acct) payers.push({color:c,acct});
+        }
+        for (const {acct} of payers) refreshEnergy(acct);
+        const lacking=payers.find(({acct})=>acct.energy<1);
+        if (lacking){
+          const mine=payers.find(x=>x.color===color);
+          // Nobody is charged when either side cannot pay.
+          return send(res,402,{
+            error:lacking.color===color?'out_of_energy':'opponent_out_of_energy',
+            outOfEnergyColor:lacking.color,
+            account:mine?publicAccount(mine.acct,true):undefined});
+        }
+        for (const {acct} of payers) spendEnergy(acct);
         const nextFirst = room.game.firstPlayer==='blue'?'red':'blue';
         room.game=newGame({sizeKey:room.game.sizeKey,specialMode:room.game.specialMode,
           level:room.poolLevel||room.game.level,firstPlayer:nextFirst,
@@ -2745,7 +2789,9 @@ const server = http.createServer(async (req,res)=>{
             room.game.hands.red=room.game.hands.red.filter(c=>c.id!==mv.cardId);
             applyMove(room.game,'red',ai,mv.q,mv.r,10); }
         }
-        return send(res,200,{ state:publicState(room,color) });
+        const mine=payers.find(x=>x.color===color);
+        return send(res,200,{ state:publicState(room,color),
+          account:mine?publicAccount(mine.acct,true):undefined });
       }
       if (action==='reveal'){
         if (room.mode==='local'){
