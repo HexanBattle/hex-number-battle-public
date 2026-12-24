@@ -142,6 +142,8 @@ function normalizeAccount(a){
   if (a.bindingRewardClaimed === undefined)
     a.bindingRewardClaimed = !isGuestOnly(a);
   a.unlockedSpecials = a.unlockedSpecials || [];
+  a.friends = [...new Set(Array.isArray(a.friends)?a.friends:[])];
+  a.friendReqIn = [...new Set(Array.isArray(a.friendReqIn)?a.friendReqIn:[])];
   a.passUntil = a.passUntil || null;
   return a;
 }
@@ -397,6 +399,15 @@ function mergeAccounts(from, to){
   for (const [p,v] of Object.entries(from.providers))
     if (!to.providers[p]) to.providers[p] = v;
   if (!to.email && from.email) to.email = from.email;
+  to.friends = [...new Set([...(to.friends||[]),...(from.friends||[])])]
+    .filter(id=>id!==to.id && id!==from.id);
+  to.friendReqIn = [...new Set([...(to.friendReqIn||[]),...(from.friendReqIn||[])])]
+    .filter(id=>id!==to.id && id!==from.id && !to.friends.includes(id));
+  for (const other of store.accounts.values()){
+    if (other.id===from.id||other.id===to.id) continue;
+    other.friends=[...new Set((other.friends||[]).map(id=>id===from.id?to.id:id))];
+    other.friendReqIn=[...new Set((other.friendReqIn||[]).map(id=>id===from.id?to.id:id))];
+  }
   to.bindingRewardClaimed = rewardAlreadyClaimed;
   // Neither side had claimed and the merged account holds a formal
   // identity: grant the one-time reward once, on the merge. If either
@@ -1335,6 +1346,43 @@ function aiMove(g){
   return best;
 }
 
+// ---------------------------------------------------------------- friends / presence
+const presence = new Map();      // accountId -> lastSeen ms (in-memory only)
+const joinOutcomes = new Map();  // accountId -> {status,code,color,token,hostName,at}
+const ONLINE_MS = 30000;
+function touchPresence(acct){ if(acct) presence.set(acct.id, Date.now()); }
+function isOnline(id){ const t=presence.get(id); return !!t && Date.now()-t < ONLINE_MS; }
+function waitingRoomOf(accountId){
+  for (const room of store.rooms.values())
+    if (room.mode==='room' && room.status==='waiting' && !room.players.red &&
+        room.players.blue && room.players.blue.accountId===accountId)
+      return room.code;
+  return null;
+}
+function friendSummary(a){
+  return { id:a.id, name:a.name, level:levelFromXp(a.xp),
+    online:isOnline(a.id), waitingRoom:waitingRoomOf(a.id) };
+}
+function friendsPayload(me){
+  touchPresence(me);
+  const out = joinOutcomes.get(me.id);
+  if (out && Date.now()-out.at > 5*60*1000) joinOutcomes.delete(me.id);
+  return {
+    friends:(me.friends||[]).map(id=>store.getAccount(id))
+      .filter(a=>a && !isGuestOnly(a)).map(friendSummary),
+    requestsIn:(me.friendReqIn||[]).map(id=>store.getAccount(id))
+      .filter(a=>a && !isGuestOnly(a))
+      .map(a=>({ id:a.id, name:a.name, level:levelFromXp(a.xp) })),
+    joinStatus: joinOutcomes.get(me.id) || null,
+  };
+}
+function requireFormal(res, me){
+  if (!me){ send(res,401,{error:'login_required'}); return false; }
+  if (isGuestOnly(me)){ send(res,403,{error:'guest_must_bind',
+    message:'好友功能要登入正式帳戶先用到。'}); return false; }
+  return true;
+}
+
 // ---------------------------------------------------------------- rooms / redaction
 function publicState(room, viewerColor){
   const g=room.game, reveal = room.reveal.status==='accepted' || room.mode==='local';
@@ -1352,6 +1400,16 @@ function publicState(room, viewerColor){
     deckCounts:{ blue:g.decks.blue.length, red:g.decks.red.length },
     lastMove:g.lastMove,
     reveal:{ status:room.reveal.status, requestedBy:room.reveal.requestedBy, cost:REVEAL_COST },
+    messages:(room.messages||[]).slice(-50),
+    joinRequests: viewerColor==='blue' && room.mode==='room'
+      ? (room.joinRequests||[]).map(r=>({accountId:r.accountId,name:r.name,at:r.at}))
+      : [],
+    opponent: (()=>{ const oppColor=viewerColor==='blue'?'red':'blue';
+      const opp=room.players[oppColor];
+      if(!opp||!opp.accountId) return null;
+      const acct=store.getAccount(opp.accountId);
+      return { accountId:opp.accountId, name:opp.name,
+        loggedIn:!!(acct && !isGuestOnly(acct)) }; })(),
   };
 }
 function awardIfFinished(room){
@@ -2157,6 +2215,79 @@ const server = http.createServer(async (req,res)=>{
         message:'商店已經搬去 /api/shop/checkout。未設定 Stripe 之前唔會收錢。' });
     }
 
+    // ---- friends / presence (formal accounts only) ----
+    if (p==='/api/friends' && req.method==='GET'){
+      if (!requireFormal(res,me)) return;
+      return send(res,200,friendsPayload(me));
+    }
+    if (p==='/api/friends/request' && req.method==='POST'){
+      if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
+      if (!requireFormal(res,me)) return;
+      const b=await readBody(req);
+      let target=null;
+      if (b.accountId) target=store.getAccount(String(b.accountId));
+      else {
+        const q=String(b.query||'').trim();
+        if (!q) return send(res,400,{error:'query_required'});
+        const matches=[...store.accounts.values()].filter(a=>
+          (a.email && a.email.toLowerCase()===q.toLowerCase()) || a.name===q);
+        const formal=matches.filter(a=>!isGuestOnly(a));
+        if (formal.length>1)
+          return send(res,409,{error:'multiple_matches',
+            message:'有幾個玩家同名，請用電郵加好友。'});
+        target=formal[0]||null;
+      }
+      if (!target || isGuestOnly(target))
+        return send(res,404,{error:'player_not_found',
+          message:'搵唔到呢位已登入玩家，請檢查名稱／電郵。'});
+      if (target.id===me.id) return send(res,400,{error:'cannot_add_self'});
+      normalizeAccount(me); normalizeAccount(target);
+      if (me.friends.includes(target.id))
+        return send(res,200,{ok:true,alreadyFriends:true,...friendsPayload(me)});
+      if (me.friendReqIn.includes(target.id)){
+        // They already asked us: accepting both ways makes us friends now.
+        me.friendReqIn=me.friendReqIn.filter(id=>id!==target.id);
+        target.friendReqIn=target.friendReqIn.filter(id=>id!==me.id);
+        me.friends.push(target.id); target.friends.push(me.id);
+        store.save();
+        return send(res,200,{ok:true,friendsNow:true,...friendsPayload(me)});
+      }
+      if (!target.friendReqIn.includes(me.id)) target.friendReqIn.push(me.id);
+      store.save();
+      return send(res,200,{ok:true,requested:true,...friendsPayload(me)});
+    }
+    if (p==='/api/friends/respond' && req.method==='POST'){
+      if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
+      if (!requireFormal(res,me)) return;
+      const b=await readBody(req);
+      const from=store.getAccount(String(b.fromId||''));
+      normalizeAccount(me);
+      if (!from || !me.friendReqIn.includes(from.id))
+        return send(res,404,{error:'request_not_found'});
+      me.friendReqIn=me.friendReqIn.filter(id=>id!==from.id);
+      if (b.accept && !isGuestOnly(from)){
+        normalizeAccount(from);
+        if (!me.friends.includes(from.id)) me.friends.push(from.id);
+        if (!from.friends.includes(me.id)) from.friends.push(me.id);
+        from.friendReqIn=from.friendReqIn.filter(id=>id!==me.id);
+      }
+      store.save();
+      return send(res,200,{ok:true,...friendsPayload(me)});
+    }
+    if (p==='/api/friends/remove' && req.method==='POST'){
+      if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
+      if (!requireFormal(res,me)) return;
+      const b=await readBody(req);
+      const id=String(b.id||'');
+      normalizeAccount(me);
+      me.friends=me.friends.filter(x=>x!==id);
+      const other=store.getAccount(id);
+      if (other){ normalizeAccount(other);
+        other.friends=other.friends.filter(x=>x!==me.id); }
+      store.save();
+      return send(res,200,{ok:true,...friendsPayload(me)});
+    }
+
     // ---- rooms ----
     const playerAccount = b => {
       const acct = me || getOrCreateGuestAccount(b.name, b.deviceId);
@@ -2181,13 +2312,13 @@ const server = http.createServer(async (req,res)=>{
         game:newGame({sizeKey:b.sizeKey,specialMode:b.specialMode,level,unlockedSpecials:acct.unlockedSpecials}),
         poolLevel:level,poolUnlocked:(acct.unlockedSpecials||[]).slice(),
         creatorLevel:level,creatorUnlocked:(acct.unlockedSpecials||[]).slice(),
-        reveal:{status:'none',requestedBy:null} };
+        reveal:{status:'none',requestedBy:null}, joinRequests:[], messages:[] };
       store.setRoom(code,room);
       return send(res,201,{ code, color:'blue', token:room.players.blue.token,
         localRedToken: mode==='local'?room.players.red.token:null,
         account:publicAccount(acct,true), state:publicState(room,'blue') });
     }
-    const m = p.match(/^\/api\/rooms\/([A-Z0-9]{6})(\/(join|move|rematch|reveal))?$/);
+    const m = p.match(/^\/api\/rooms\/([A-Z0-9]{6})(\/(join|move|rematch|reveal|join-request|join-decision|chat))?$/);
     if (m){
       const room=store.getRoom(m[1]);
       if (!room) return send(res,404,{error:'room_not_found'});
@@ -2217,12 +2348,87 @@ const server = http.createServer(async (req,res)=>{
           specialMode:room.game.specialMode,level:room.poolLevel,
           firstPlayer:room.game.firstPlayer,unlockedSpecials:room.poolUnlocked});
         room.status='playing';
+        for (const other of room.joinRequests||[])
+          if (other.accountId!==acct.id)
+            joinOutcomes.set(other.accountId,{status:'declined',code:room.code,
+              hostName:room.players.blue.name,at:Date.now()});
+        room.joinRequests=[];
         return send(res,200,{ code:room.code,color:'red',token:room.players.red.token,
           account:publicAccount(acct,true), state:publicState(room,'red') });
+      }
+      if (action==='join-request'){
+        if (!requireFormal(res,me)) return;
+        if (room.mode!=='room'||room.status!=='waiting'||room.players.red)
+          return send(res,409,{error:'room_not_waiting'});
+        const hostId=room.players.blue&&room.players.blue.accountId;
+        if (!hostId||hostId===me.id)
+          return send(res,400,{error:'cannot_join_own_room'});
+        normalizeAccount(me);
+        if (!me.friends.includes(hostId))
+          return send(res,403,{error:'not_friends'});
+        refreshEnergy(me);
+        if (me.energy<1) return send(res,402,{error:'out_of_energy',
+          account:publicAccount(me)});
+        room.joinRequests=room.joinRequests||[];
+        if (!room.joinRequests.some(r=>r.accountId===me.id))
+          room.joinRequests.push({accountId:me.id,name:me.name,at:Date.now()});
+        joinOutcomes.set(me.id,{status:'pending',code:room.code,
+          hostName:room.players.blue.name,at:Date.now()});
+        touchPresence(me);
+        return send(res,200,{ok:true,pending:true});
       }
       const color = room.players.blue&&room.players.blue.token===b.token?'blue'
                   : room.players.red&&room.players.red.token===b.token?'red':null;
       if (!color) return send(res,403,{error:'bad_token'});
+      if (action==='join-decision'){
+        if (color!=='blue'||room.mode!=='room')
+          return send(res,403,{error:'host_only'});
+        room.joinRequests=room.joinRequests||[];
+        const idx=room.joinRequests.findIndex(r=>r.accountId===String(b.accountId||''));
+        if (idx<0) return send(res,404,{error:'join_request_not_found'});
+        const [reqEntry]=room.joinRequests.splice(idx,1);
+        if (!b.accept){
+          joinOutcomes.set(reqEntry.accountId,{status:'declined',code:room.code,
+            hostName:room.players.blue.name,at:Date.now()});
+          return send(res,200,{ state:publicState(room,color) });
+        }
+        if (room.players.red||room.status!=='waiting')
+          return send(res,409,{error:'room_full'});
+        const acct=store.getAccount(reqEntry.accountId);
+        if (!acct||isGuestOnly(acct))
+          return send(res,404,{error:'player_not_found'});
+        if (!spendEnergy(acct)){
+          joinOutcomes.set(acct.id,{status:'declined',code:room.code,
+            reason:'out_of_energy',hostName:room.players.blue.name,at:Date.now()});
+          return send(res,402,{error:'out_of_energy'});
+        }
+        room.players.red={name:acct.name,accountId:acct.id,token:uid()};
+        const joinerLevel=levelFromXp(acct.xp);
+        room.poolLevel=Math.min(room.creatorLevel||room.game.level,joinerLevel);
+        room.poolUnlocked=(room.creatorUnlocked||[]).filter(id=>
+          (acct.unlockedSpecials||[]).includes(id));
+        room.game=newGame({sizeKey:room.game.sizeKey,
+          specialMode:room.game.specialMode,level:room.poolLevel,
+          firstPlayer:room.game.firstPlayer,unlockedSpecials:room.poolUnlocked});
+        room.status='playing';
+        for (const other of room.joinRequests)
+          joinOutcomes.set(other.accountId,{status:'declined',code:room.code,
+            hostName:room.players.blue.name,at:Date.now()});
+        room.joinRequests=[];
+        joinOutcomes.set(acct.id,{status:'approved',code:room.code,color:'red',
+          token:room.players.red.token,hostName:room.players.blue.name,at:Date.now()});
+        return send(res,200,{ state:publicState(room,color) });
+      }
+      if (action==='chat'){
+        if (room.mode!=='room'||!room.players.blue||!room.players.red)
+          return send(res,409,{error:'chat_unavailable'});
+        const text=String(b.text||'').trim().slice(0,200);
+        if (!text) return send(res,400,{error:'empty_message'});
+        room.messages=room.messages||[];
+        room.messages.push({name:room.players[color].name,color,text,at:Date.now()});
+        room.messages=room.messages.slice(-100);
+        return send(res,200,{ state:publicState(room,color) });
+      }
       if (action==='move'){
         const g=room.game;
         if (room.status!=='playing') return send(res,409,{error:'waiting_for_opponent'});
@@ -2248,6 +2454,7 @@ const server = http.createServer(async (req,res)=>{
           level:room.poolLevel||room.game.level,firstPlayer:nextFirst,
           unlockedSpecials:room.poolUnlocked||[]});
         room.reveal={status:'none',requestedBy:null}; room.status='playing';
+        room.joinRequests=[]; room.messages=[];
         if (room.mode==='ai' && room.game.turn==='red'){
           const mv=aiMove(room.game);
           if (mv){ const ai=room.game.hands.red.find(c=>c.id===mv.cardId);
@@ -2307,4 +2514,5 @@ module.exports={ server, store, PersistentStore, newGame, applyMove, scores,
     ensureBootstrapStaff, claimOffer, grantToPlayer, validateOfferBody,
     ensureCatalog, stripeConfig, verifyStripeSignature, processPaidSession,
     validateProductBody, findCoupon, discountedAmount, providerConfig,
-    parseEmailAddress, sendEmail, brevoSend, magicRate } };
+    parseEmailAddress, sendEmail, brevoSend, magicRate,
+    presence, joinOutcomes, friendsPayload, normalizeAccount } };
