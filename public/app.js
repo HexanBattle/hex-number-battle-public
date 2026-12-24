@@ -28,7 +28,8 @@ function friendlyError(msg){
     shop_not_configured:t('shopSoon'),guest_must_bind:t('buyGuest'),
     player_not_found:t('friendNotFound'),multiple_matches:t('friendMultiple'),
     cannot_add_self:t('friendSelf'),not_friends:t('friendNotFound'),
-    room_not_waiting:t('friendJoinDeclined'),
+    room_not_waiting:t('friendJoinDeclined'),room_not_in_game:t('spectateUnavailable'),
+    cannot_spectate_own_game:t('spectateUnavailable'),spectators_full:t('spectateUnavailable'),
     login_required:t('buyLogin')};
   return map[msg]||t('serverFail');
 }
@@ -405,7 +406,9 @@ function currentToken(){
   if(state&&state.mode==='local'&&state.turn==='red'&&session.localRedToken) return session.localRedToken;
   return session.token;
 }
+function isSpectator(){ return !!(session&&session.spectator); }
 function myColor(){
+  if(isSpectator()) return null;
   if(state.mode==='local') return state.turn;
   return session.color;
 }
@@ -436,17 +439,22 @@ window.addEventListener('hex-lang-change',()=>{
   renderAuth(); renderFriends(); if(state)render();
 });
 $('gameMenuBtn').onclick=()=>{gameMenuOpen=!gameMenuOpen;render();};
-$('leaveBtn').onclick=()=>{gameMenuOpen=false;clearInterval(poll);session=null;state=null;
+$('leaveBtn').onclick=()=>{
+  if(isSpectator())api(`/api/rooms/${session.code}/spectate-leave`,
+    {token:session.token}).catch(()=>{});
+  gameMenuOpen=false;clearInterval(poll);session=null;state=null;
   $('game').classList.add('hidden');$('lobby').classList.remove('hidden');
   document.body.classList.remove('in-game');showView('home');
-  refreshWallet();};
+  refreshWallet();loadFriends(true);};
 $('guestBindBtn').onclick=()=>{ $('leaveBtn').click(); showView('profile'); };
 $('rematchBtn').onclick=async()=>{
+  if(isSpectator())return;
   gameMenuOpen=false;
   const d=await api(`/api/rooms/${session.code}/rematch`,{token:session.token});
   state=d.state;selected=null;render();
 };
 $('revealBtn').onclick=async()=>{
+  if(isSpectator())return;
   try{
     let op='request';
     if(state.reveal.status==='requested'&&state.reveal.requestedBy!==myColor()) op='accept';
@@ -487,30 +495,40 @@ function render(){
   $('redName').textContent=(state.players.red?.name||t('waitingJoin'))+' · '+t('red');
   $('blueScore').textContent=state.scores.blue;
   $('redScore').textContent=state.scores.red;
-  $('roomInfo').textContent=state.mode==='room'?t('room',{code:state.code})+' ⧉':t(state.mode==='ai'?'modeAI':'modeLocal');$('roomInfo').dataset.code=state.mode==='room'?state.code:'';
+  const spec=isSpectator();
+  $('roomInfo').textContent=spec?t('spectating')
+    :state.mode==='room'?t('room',{code:state.code})+' ⧉':t(state.mode==='ai'?'modeAI':'modeLocal');
+  $('roomInfo').dataset.code=!spec&&state.mode==='room'?state.code:'';
+  const specCount=(state.spectators||[]).length;
+  const specInfo=$('spectatorInfo');
+  specInfo.classList.toggle('hidden',!specCount);
+  if(specCount)specInfo.textContent=t('spectatorsWatching',{n:specCount})+
+    ' · '+state.spectators.map(sp=>sp.name).join('、');
   const mine=myColor();
+  const deckText=t('deck',{blue:(state.deckCounts.blue+state.hands.blue.length)+'('+state.deckCounts.blue+')',red:(state.deckCounts.red+state.hands.red.length)+'('+state.deckCounts.red+')'});
   $('turnInfo').textContent=state.gameStatus==='finished'
     ?t(state.winner==='draw'?'draw':state.winner==='blue'?'blueWins':'redWins')
     :state.status==='waiting'?t('waitingJoin')
-    :t(state.turn===mine?'yourTurn':'oppTurn')+' · '+t('deck',{blue:(state.deckCounts.blue+state.hands.blue.length)+'('+state.deckCounts.blue+')',red:(state.deckCounts.red+state.hands.red.length)+'('+state.deckCounts.red+')'});
+    :spec?t('spectatorTurn',{name:(state.players[state.turn]?.name||t(state.turn))})+' · '+deckText
+    :t(state.turn===mine?'yourTurn':'oppTurn')+' · '+deckText;
   const finished=state.gameStatus==='finished';
   if(finished)gameMenuOpen=false;
-  $('rematchBtn').classList.toggle('hidden',!finished);
-  $('gameMenuBtn').classList.toggle('hidden',finished);
+  $('rematchBtn').classList.toggle('hidden',spec||!finished);
+  $('gameMenuBtn').classList.toggle('hidden',spec||finished);
   $('gameMenuBtn').setAttribute('aria-expanded',gameMenuOpen?'true':'false');
   $('gameMenuBtn').setAttribute('aria-label',t('menu'));
   $('gameMenuBtn').title=t('menu');
-  $('leaveBtn').classList.toggle('hidden',!finished&&!gameMenuOpen);
+  $('leaveBtn').classList.toggle('hidden',!spec&&!finished&&!gameMenuOpen);
   const revealBtn=$('revealBtn');
   const revealAccept=state.reveal.status==='requested'&&state.reveal.requestedBy!==mine;
   const revealPending=state.reveal.status==='requested'&&state.reveal.requestedBy===mine;
-  revealBtn.classList.toggle('hidden',finished||state.mode==='local'||state.reveal.status==='accepted');
+  revealBtn.classList.toggle('hidden',spec||finished||state.mode==='local'||state.reveal.status==='accepted');
   revealBtn.classList.toggle('is-accept',revealAccept);
   revealBtn.classList.toggle('is-pending',revealPending);
   revealBtn.textContent=revealAccept?'✓ 👁️ 200🪙':revealPending?'👁️ 200🪙 …':'👁️ 200🪙';
   revealBtn.setAttribute('aria-label',t(revealAccept?'revealAccept':'reveal'));
   revealBtn.title=t(revealAccept?'revealAccept':'reveal');
-  if(state.gameStatus==='finished'){
+  if(state.gameStatus==='finished'&&!spec){
     const key=state.code+':'+state.moveNo;
     if(profileRefreshedFor!==key){ profileRefreshedFor=key; refreshWallet(); }
   }
@@ -518,7 +536,7 @@ function render(){
   renderJoinRequests(); renderChat();
   // first-time coach (interactive tutorial hint, dismissible by playing)
   const coach=$('coach');
-  if(!localStorage.getItem('hexTutorialDone')&&state.gameStatus==='playing'){
+  if(!spec&&!localStorage.getItem('hexTutorialDone')&&state.gameStatus==='playing'){
     coach.classList.remove('hidden');
     coach.textContent=t(selected?'coachSelected':'coachFirst');
   } else coach.classList.add('hidden');
@@ -542,6 +560,11 @@ function render(){
   }).join('');
   document.querySelectorAll('.hex').forEach(el=>el.onclick=()=>place(+el.dataset.q,+el.dataset.r));
 
+  if(spec){
+    $('hand').innerHTML='<span class="hand-count blue">🔵 ×'+state.hands.blue.length+
+      '</span><span class="hand-count red">🔴 ×'+state.hands.red.length+'</span>';
+    return;
+  }
   const hand=state.hands[mine]||[];
   $('hand').innerHTML='';
   hand.forEach(card=>{
@@ -559,6 +582,7 @@ function render(){
     $('gameMsg').textContent=t(state.reveal.requestedBy===mine?'revealWaiting':'revealOpponent');
 }
 async function place(q,r){
+  if(isSpectator())return;
   if(!selected){$('gameMsg').textContent=t('pickCard');return;}
   const mine=myColor();
   const card=(state.hands[mine]||[]).find(c=>c.id===selected);
@@ -579,7 +603,7 @@ async function place(q,r){
 }
 
 // ---- friends, presence, join approval, chat ----
-let friendsData={friends:[],requestsIn:[],joinStatus:null};
+let friendsData={friends:[],requestsIn:[],joinStatus:null,onlineCount:0};
 let lastFriendsAt=0, handledJoinAt=0;
 const requestedFriendIds=new Set();
 function updateFriendsUi(){
@@ -587,7 +611,7 @@ function updateFriendsUi(){
   $('friendsGuestNote').classList.toggle('hidden',logged);
   $('friendsMain').classList.toggle('hidden',!logged);
   if(logged) loadFriends();
-  else { friendsData={friends:[],requestsIn:[],joinStatus:null}; renderFriends(); }
+  else { friendsData={friends:[],requestsIn:[],joinStatus:null,onlineCount:0}; renderFriends(); }
 }
 async function loadFriends(force){
   if(!currentUser||currentUser.guestOnly)return;
@@ -602,6 +626,11 @@ async function loadFriends(force){
 setInterval(()=>loadFriends(true),10000);
 function renderFriends(){
   const reqs=friendsData.requestsIn||[], list=friendsData.friends||[];
+  const onlineEl=$('friendsOnlineCount');
+  const logged=!!(currentUser&&!currentUser.guestOnly);
+  onlineEl.classList.toggle('hidden',!logged);
+  if(logged)onlineEl.textContent=t('friendsOnline',
+    {n:friendsData.onlineCount??list.filter(f=>f.online).length});
   $('friendRequests').innerHTML=reqs.length
     ?'<div style="margin-top:10px"><b>'+t('friendRequests')+'</b></div>'+reqs.map(r=>
       `<div class="friend-row"><span class="friend-main"><span class="friend-name">${esc(r.name)}</span>
@@ -612,8 +641,9 @@ function renderFriends(){
   $('friendsList').innerHTML=list.length?list.map(f=>
     `<div class="friend-row"><span class="online-dot${f.online?' on':''}" aria-hidden="true"></span>
      <span class="friend-main"><span class="friend-name">${esc(f.name)}</span>
-     <span class="friend-sub">Lv ${f.level} · ${t(f.online?'friendOnline':'friendOffline')}${f.waitingRoom?' · '+t('friendWaiting'):''}</span></span>
+     <span class="friend-sub">Lv ${f.level} · ${t(f.status==='waiting'?'friendWaiting':f.status==='in_game'?'friendInGame':f.online?'friendOnline':'friendOffline')}</span></span>
      ${f.waitingRoom?`<button class="friend-btn primary" type="button" data-friend-join="${esc(f.waitingRoom)}">${t('friendJoinRequest')}</button>`:''}
+     ${f.spectateRoom?`<button class="friend-btn primary" type="button" data-friend-spectate="${esc(f.spectateRoom)}">${t('spectate')}</button>`:''}
      <button class="friend-btn" type="button" data-friend-remove="${esc(f.id)}">${t('friendRemove')}</button></div>`).join('')
     :'<p class="authnote">'+t('friendsEmpty')+'</p>';
 }
@@ -650,6 +680,7 @@ $('friendsBox').addEventListener('click',async e=>{
   const dec=e.target.closest('[data-friend-decline]');
   const rem=e.target.closest('[data-friend-remove]');
   const join=e.target.closest('[data-friend-join]');
+  const spectate=e.target.closest('[data-friend-spectate]');
   try{
     if(acc||dec){
       friendsData=await api('/api/friends/respond',
@@ -664,9 +695,14 @@ $('friendsBox').addEventListener('click',async e=>{
       await api(`/api/rooms/${join.dataset.friendJoin}/join-request`,{});
       $('friendsMsg').textContent=t('friendJoinPending');
       loadFriends(true);
+    }else if(spectate){
+      spectate.disabled=true;
+      const d=await api(`/api/rooms/${spectate.dataset.friendSpectate}/spectate`,{});
+      enterGame(d);
     }
   }catch(err){$('friendsMsg').textContent=friendlyError(err.message);
-    if(join)join.disabled=false;}
+    if(join)join.disabled=false;
+    if(spectate)spectate.disabled=false;}
 });
 function renderJoinRequests(){
   const banner=$('joinRequestBanner');
@@ -689,36 +725,51 @@ $('joinRequestBanner').addEventListener('click',async e=>{
     state=d.state; render();
   }catch(err){$('gameMsg').textContent=friendlyError(err.message);btn.disabled=false;}
 });
-let lastChatCount=-1;
+let lastChatCount=-1, chatExpanded=false, chatUnreadCount=0, chatRoomKey='';
 function renderChat(){
   const box=$('chatBox');
-  const show=!!(state&&state.mode==='room'&&state.players.blue&&state.players.red);
+  const show=!!(state&&state.mode==='room'&&state.players.blue&&state.players.red&&!isSpectator());
   box.classList.toggle('hidden',!show);
   if(!show)return;
+  const spec=isSpectator();
+  $('chatRow').classList.remove('hidden');
   const opp=state.opponent;
   const isFriend=opp&&(friendsData.friends||[]).some(f=>f.id===opp.accountId);
-  const canPermanent=!!(opp&&opp.loggedIn&&currentUser&&!currentUser.guestOnly&&opp.accountId!==currentUser.id);
+  const canPermanent=!spec&&!!(opp&&opp.loggedIn&&currentUser&&!currentUser.guestOnly&&opp.accountId!==currentUser.id);
   $('chatPermanentBtn').classList.toggle('hidden',!(canPermanent&&!state.chatPermanent));
   $('chatPermanentDone').classList.toggle('hidden',!(canPermanent&&state.chatPermanent));
   $('addFriendBtn').classList.toggle('hidden',
-    !(opp&&opp.loggedIn&&currentUser&&!currentUser.guestOnly&&
+    spec||!(opp&&opp.loggedIn&&currentUser&&!currentUser.guestOnly&&
       opp.accountId!==currentUser.id&&!isFriend&&!requestedFriendIds.has(opp.accountId)));
   const msgs=state.messages||[];
+  const roomKey=state.code+':'+(state.opponent?.accountId||'');
+  if(roomKey!==chatRoomKey){chatRoomKey=roomKey;lastChatCount=msgs.length;chatUnreadCount=0;chatExpanded=false;}
+  if(msgs.length>lastChatCount&&!chatExpanded)
+    chatUnreadCount+=msgs.slice(lastChatCount).filter(m=>m.color!==myColor()).length;
+  if(chatExpanded)chatUnreadCount=0;
+  lastChatCount=msgs.length;
+  $('chatPanel').classList.toggle('hidden',!chatExpanded);
+  $('chatToggleBtn').setAttribute('aria-expanded',chatExpanded?'true':'false');
+  $('chatChevron').textContent=chatExpanded?'▾':'▸';
+  const unread=$('chatUnread');
+  unread.classList.toggle('hidden',!chatUnreadCount);
+  unread.textContent=chatUnreadCount>9?'9+':String(chatUnreadCount);
+  $('chatSendBtn').setAttribute('aria-label',t('chatSend'));
+  $('chatSendBtn').title=t('chatSend');
   $('chatMessages').innerHTML=msgs.length?msgs.map(m=>
     `<div class="chat-msg ${m.color}${m.color===myColor()?' mine':''}"><b>${esc(m.name)}</b> ${esc(m.text)}</div>`).join('')
     :'<div class="chat-empty">'+t('chatEmpty')+'</div>';
-  if(msgs.length!==lastChatCount){
-    lastChatCount=msgs.length;
-    const el=$('chatMessages'); el.scrollTop=el.scrollHeight;
-  }
+  if(chatExpanded){const el=$('chatMessages');el.scrollTop=el.scrollHeight;}
 }
+$('chatToggleBtn').onclick=()=>{chatExpanded=!chatExpanded;renderChat();};
 async function sendChat(){
+  if(isSpectator())return;
   const text=$('chatInput').value.trim().slice(0,200);
   if(!text||!session)return;
   $('chatSendBtn').disabled=true;
   try{
     const d=await api(`/api/rooms/${session.code}/chat`,{token:session.token,text});
-    $('chatInput').value=''; state=d.state; render();
+    $('chatInput').value=''; state=d.state; chatExpanded=true; render();
   }catch(e){$('gameMsg').textContent=friendlyError(e.message);}
   finally{$('chatSendBtn').disabled=false;}
 }

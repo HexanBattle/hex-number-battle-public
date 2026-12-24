@@ -469,3 +469,33 @@ body{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
  .actions .game-action{width:auto}
  .actions .menu-action{width:44px}
 }
+
+/* Spectating (2026-12-24p): compact, view-only */
+.spectator-info{margin:8px auto 0;text-align:center;font-size:13px;opacity:.9;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.hand-count{display:inline-flex;align-items:center;min-height:44px;padding:6px 14px;
+ margin:0 4px;border-radius:999px;border:2px solid #38bdf8;
+ background:rgba(2,6,23,.55);font-weight:700}
+.hand-count.red{border-color:#fb7185}
+.chat-spectator-note{margin:6px 0 0;font-size:13px;opacity:.85;text-align:center}
+#chatRow.hidden{display:none}
+
+/* Compact visible chat bar (2026-12-24r): input always visible in room
+   matches; message history collapses above it so board keeps its space. */
+.chatbox{position:sticky;bottom:8px;z-index:5;margin:8px 0 0;padding:8px}
+.chat-head{min-height:32px}
+.chat-toggle{display:inline-flex;align-items:center;gap:6px;min-height:32px;
+ padding:4px 8px;border:0;background:transparent;color:inherit;font:inherit;
+ font-weight:700;cursor:pointer}
+.chat-unread{display:inline-flex;align-items:center;justify-content:center;
+ min-width:20px;height:20px;padding:0 5px;border-radius:999px;
+ background:#fb7185;color:#fff;font-size:12px;font-weight:800}
+.chat-panel{margin-top:4px}
+.chat-messages{max-height:112px;margin:6px 0}
+.chat-row{grid-template-columns:1fr 44px;gap:8px;margin-top:6px}
+.chat-row input{min-height:44px;height:44px;padding:8px 12px}
+.chat-send{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;
+ border:2px solid #4ade80;background:rgba(22,101,52,.65);color:#f0fdf4;
+ font:inherit;font-size:18px;line-height:1;cursor:pointer}
+.chat-send:active{transform:scale(.96)}
+.chat-send:disabled{opacity:.55}
