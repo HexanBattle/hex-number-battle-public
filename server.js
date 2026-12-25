@@ -204,7 +204,7 @@ function publicAccount(a, full){
     bindingRewardTokens:BINDING_REWARD_TOKENS,
     passUntil:a.passUntil||null, passActive:!!(a.passUntil&&a.passUntil>Date.now()),
     createdAt:a.createdAt, lastLoginAt:a.lastLoginAt };
-  if (full) out.history = a.history.slice(0,20);
+  if (full) out.history = a.history.slice(0,200);
   return out;
 }
 
