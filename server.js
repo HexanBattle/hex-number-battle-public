@@ -1691,7 +1691,7 @@ async function readBody(req){
     return Object.fromEntries(new URLSearchParams(raw));
   try{ return JSON.parse(raw||'{}'); }catch{ return {}; }
 }
-const MIME={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon'};
+const MIME={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon'};
 const magicRate = new Map(); // email/ip -> [timestamps]
 function magicRateOk(key){
   const now=Date.now(), arr=(magicRate.get(key)||[]).filter(t=>now-t<15*60*1000);
