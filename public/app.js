@@ -593,7 +593,6 @@ function render(){
     const legal=selected&&c.owner===null?' legal':'';
     return `<g class="hex ${cls}${legal}" data-q="${c.q}" data-r="${c.r}">
       <polygon points="${hexPoints(x,y,size-2)}"></polygon>
-      ${c.owner==='blue'||c.owner==='red'?`<image href="/img/${c.owner==='blue'?'ice':'lava'}.webp" x="${x-(size-2)*0.875}" y="${y-size+2}" width="${(size-2)*1.75}" height="${(size-2)*2}" preserveAspectRatio="none"/>`:''}
       ${label!==''?`<text x="${x}" y="${y}" style="font-size:${(size*0.62).toFixed(1)}px">${label}</text>`:''}
       ${c.locked?`<text x="${x+size*0.55}" y="${y-size*0.55}" style="font-size:${(size*0.42).toFixed(1)}px">🔒</text>`:''}
     </g>`;
