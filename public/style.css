@@ -25,12 +25,13 @@ input,select{width:100%;margin-top:6px;padding:11px;border-radius:10px;border:2p
 .story-teaser{line-height:1.7;color:#e2e8f0}
 .linkbtn{background:none;border:none;color:#fde047;font-weight:700;cursor:pointer;font-size:15px}
 .msg{min-height:22px;color:#fde047}
-.scores{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:center}
-.score{flex:1;padding:8px;border-radius:12px;background:rgba(2,6,23,.6)}
-.score b{display:block;font-size:28px}
+.scores{display:grid;grid-template-columns:1fr auto 1fr;align-items:stretch;gap:8px;text-align:center}
+.score{min-width:0;height:100%;padding:8px;border-radius:12px;background:rgba(2,6,23,.6);display:flex;flex-direction:column;justify-content:center}
+.score span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+.score b{display:block;font-size:28px;line-height:1.15}
 .score.blue{border:2px solid #38bdf8;box-shadow:0 0 10px rgba(56,189,248,.7)}
 .score.red{border:2px solid #fb7185;box-shadow:0 0 10px rgba(251,113,133,.7)}
-.mid{flex:1.2;font-size:13px;color:#e2e8f0}
+.mid{min-width:76px;max-width:110px;align-self:center;font-size:13px;color:#e2e8f0}
 /* Dynamic viewBox (set in app.js) fits the whole board to this box;
    max-height stops tall boards pushing the hand off-screen, and
    preserveAspectRatio="xMidYMid meet" letterboxes instead of clipping. */

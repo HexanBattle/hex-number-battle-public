@@ -91,8 +91,8 @@ function updateGuestReminders(){
       $('guestBannerText').textContent=guestProgressText(u);
       const ui=authUiState(authProviders,u);
       const actions=[];
-      if(ui.show.google)actions.push('<a class="authbtn" data-bind-link href="/auth/google">'+t('bindGoogleKeep')+'</a>');
-      if(ui.show.apple)actions.push('<a class="authbtn" data-bind-link href="/auth/apple">'+t('bindAppleKeep')+'</a>');
+      if(ui.show.google)actions.push('<a class="authbtn" data-bind-link href="/auth/google?device='+encodeURIComponent(deviceId)+'">'+t('bindGoogleKeep')+'</a>');
+      if(ui.show.apple)actions.push('<a class="authbtn" data-bind-link href="/auth/apple?device='+encodeURIComponent(deviceId)+'">'+t('bindAppleKeep')+'</a>');
       if(ui.show.email)actions.push('<button class="authbtn" type="button" data-bind-email>'+t('bindEmailKeep')+'</button>');
       if(!actions.length)actions.push('<span class="authnote">'+t('formalSoon')+'</span>');
       $('guestBannerActions').innerHTML=actions.join('');
@@ -335,10 +335,12 @@ $('logoutBtn').onclick=async()=>{
   await api('/api/auth/logout',{}); currentUser=null; renderAuth();
   $('authMsg').textContent=t('loggedOut');
 };
+$('googleBtn').href='/auth/google?device='+encodeURIComponent(deviceId);
+$('appleBtn').href='/auth/apple?device='+encodeURIComponent(deviceId);
 $('emailBtn').onclick=async()=>{
   const email=$('emailInput').value.trim();
   if(!email){ $('authMsg').textContent=t('enterEmail'); return; }
-  try{ const d=await api('/api/auth/email/request',{email});
+  try{ const d=await api('/api/auth/email/request',{email,deviceId});
     if(d.devLink){ $('authMsg').innerHTML='<a href="'+esc(d.devLink)+'">'+t('devLink')+'</a>'; }
     else $('authMsg').textContent=t('linkSent',{email});
   }catch(e){ $('authMsg').textContent=
