@@ -382,8 +382,29 @@ function grantBindingReward(acct, provider){
  * - Current account already bound to a DIFFERENT identity of same provider:
  *   error 'provider_already_bound' (unlinking is not offered).
  */
+function guestAccountByDevice(deviceId){
+  if (!deviceId) return null;
+  const a = store.findAccountByDevice(String(deviceId).slice(0,80));
+  return a && isGuestOnly(a) ? a : null;
+}
 function resolveProviderLogin({ provider, sub, email, name, currentAccount }){
   const existing = store.findAccountByProvider(provider, sub);
+  if (existing && currentAccount && existing.id !== currentAccount.id &&
+      isGuestOnly(currentAccount)){
+    // Guest played first, then logged into an existing formal account
+    // (e.g. after returning to the lobby): merge automatically so guest
+    // progress/history/XP/tokens are never stranded on the guest account
+    // behind a confirmation prompt the player may miss.
+    const rewardClaimedBefore = !!(currentAccount.bindingRewardClaimed ||
+      existing.bindingRewardClaimed);
+    mergeAccounts(currentAccount, existing);
+    existing.lastLoginAt = Date.now();
+    if (email && !existing.email) existing.email = email;
+    store.save();
+    return { account:existing, mergedGuest:true,
+      bindingReward: (!rewardClaimedBefore && existing.bindingRewardClaimed)
+        ? BINDING_REWARD_TOKENS : 0 };
+  }
   if (existing && currentAccount && existing.id !== currentAccount.id){
     const mergeId = uid();
     store.pendingMerges.set(mergeId, { fromAccountId:currentAccount.id,
@@ -420,6 +441,12 @@ function mergeAccounts(from, to){
   const rewardAlreadyClaimed = !!(from.bindingRewardClaimed || to.bindingRewardClaimed);
   to.xp += from.xp; to.wins += from.wins; to.losses += from.losses; to.draws += from.draws;
   to.tokens += from.tokens;
+  to.revealCredits = (to.revealCredits||0) + (from.revealCredits||0);
+  to.unlockedSpecials = [...new Set([...(to.unlockedSpecials||[]),
+    ...(from.unlockedSpecials||[])])];
+  if ((from.passUntil||0) > (to.passUntil||0)) to.passUntil = from.passUntil;
+  for (const c of store.offerClaims||[])
+    if (c.accountId === from.id) c.accountId = to.id;
   refreshEnergy(from); refreshEnergy(to);
   if (from.energy > to.energy){ to.energy = from.energy; to.energyUpdatedAt = from.energyUpdatedAt; }
   to.history = [...from.history, ...to.history]
@@ -1124,9 +1151,9 @@ function grantToPlayer(acct, body, adminLabel){
 
 // OAuth state (CSRF) + Apple nonce: short-lived, in-memory only.
 const oauthStates = new Map();
-function newOAuthState(provider, bindAccountId){
+function newOAuthState(provider, bindAccountId, deviceId){
   const state = randomToken();
-  oauthStates.set(state, { provider, bindAccountId:bindAccountId || null,
+  oauthStates.set(state, { provider, bindAccountId:bindAccountId || null, deviceId:deviceId || null,
     nonce:randomToken(), expiresAt:Date.now() + 10*60*1000 });
   return state;
 }
@@ -2313,7 +2340,7 @@ const server = http.createServer(async (req,res)=>{
         return send(res,429,{error:'too_many_requests'});
       const token=randomToken();
       store.magicTokens.set(hashToken(token),
-        { email, bindAccountId: me ? me.id : null, expiresAt:Date.now()+MAGIC_TTL_MS });
+        { email, bindAccountId: me ? me.id : null, deviceId: b.deviceId || null, expiresAt:Date.now()+MAGIC_TTL_MS });
       store.save();
       const link=baseUrl(req)+'/auth/email/callback?token='+token;
       if (cfg.emailBrevo || cfg.emailSmtp){
@@ -2344,7 +2371,7 @@ const server = http.createServer(async (req,res)=>{
       store.magicTokens.delete(hashToken(token)); store.save();
       if (!rec || rec.expiresAt<Date.now())
         return redirect(res,'/?auth_error=magic_link_expired');
-      const bindAccount = rec.bindAccountId ? store.getAccount(rec.bindAccountId) : me;
+      const bindAccount = (rec.bindAccountId ? store.getAccount(rec.bindAccountId) : null) || me || guestAccountByDevice(rec.deviceId);
       return finishProviderLogin(req,res,'email',
         { sub:rec.email, email:rec.email, name:null }, bindAccount);
     }
@@ -2377,7 +2404,7 @@ const server = http.createServer(async (req,res)=>{
       if (!providerConfig().google)
         return send(res,501,{ error:'google_not_configured',
           message:'Google 登入未設定：要填 GOOGLE_CLIENT_ID／GOOGLE_CLIENT_SECRET。' });
-      const state=newOAuthState('google', me && me.id);
+      const state=newOAuthState('google', me && me.id, url.searchParams.get('device'));
       const q=new URLSearchParams({ client_id:process.env.GOOGLE_CLIENT_ID,
         redirect_uri:baseUrl(req)+'/auth/google/callback', response_type:'code',
         scope:'openid email profile', state, prompt:'select_account' });
@@ -2390,7 +2417,7 @@ const server = http.createServer(async (req,res)=>{
       try{
         const identity=await googleExchange(url.searchParams.get('code'),
           baseUrl(req)+'/auth/google/callback');
-        const bindAccount = st.bindAccountId ? store.getAccount(st.bindAccountId) : me;
+        const bindAccount = (st.bindAccountId ? store.getAccount(st.bindAccountId) : null) || me || guestAccountByDevice(st.deviceId);
         return finishProviderLogin(req,res,'google',identity,bindAccount);
       }catch(e){ console.error('google login failed:',e.message);
         return redirect(res,'/?auth_error=google_failed'); }
@@ -2401,7 +2428,7 @@ const server = http.createServer(async (req,res)=>{
       if (!providerConfig().apple)
         return send(res,501,{ error:'apple_not_configured',
           message:'Apple 登入未設定：要填 APPLE_CLIENT_ID／TEAM_ID／KEY_ID／PRIVATE_KEY。' });
-      const state=newOAuthState('apple', me && me.id);
+      const state=newOAuthState('apple', me && me.id, url.searchParams.get('device'));
       const st=oauthStates.get(state);
       const q=new URLSearchParams({ client_id:process.env.APPLE_CLIENT_ID,
         redirect_uri:baseUrl(req)+'/auth/apple/callback', response_type:'code',
@@ -2416,7 +2443,7 @@ const server = http.createServer(async (req,res)=>{
       try{
         const identity=await appleExchange(b.code,
           baseUrl(req)+'/auth/apple/callback', st.nonce, b.user);
-        const bindAccount = st.bindAccountId ? store.getAccount(st.bindAccountId) : me;
+        const bindAccount = (st.bindAccountId ? store.getAccount(st.bindAccountId) : null) || me || guestAccountByDevice(st.deviceId);
         return finishProviderLogin(req,res,'apple',identity,bindAccount);
       }catch(e){ console.error('apple login failed:',e.message);
         return redirect(res,'/?auth_error=apple_failed'); }
