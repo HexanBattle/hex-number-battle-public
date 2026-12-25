@@ -16,6 +16,7 @@ async function api(path,body){
   if(!r.ok) throw new Error(d.message||d.error||('HTTP '+r.status));
   return d;
 }
+let histShown=3, histShownFor=null;
 let currentUser=null, authProviders={}, profileRefreshedFor=null;
 let leavePromptShown=false, suppressLeavePrompt=false, lastGuestLevel=null;
 const providerLabel=p=>p==='email'?t('emailWord'):p==='guest'?t('guest'):p==='google'?'Google':'Apple';
@@ -179,7 +180,9 @@ function renderAuth(){
   $('boundBox').innerHTML=u.providers.filter(p=>p!=='guest').map(p=>
     `<span class="chip">${t('bound',{provider:providerLabel(p)})}</span>`).join('');
   const pct=u.xpForNextLevel?Math.min(100,Math.round(u.xpIntoLevel/u.xpForNextLevel*100)):100;
-  const hist=(u.history||[]).map(h=>{
+  const histAll=u.history||[];
+  if(histShownFor!==u.id){histShownFor=u.id;histShown=3;}
+  const hist=histAll.slice(0,histShown).map(h=>{
     const d=new Date(h.at), date=isNaN(d)?'':d.toLocaleDateString(window.I18N.lang);
     const res=t(h.result==='win'?'win':h.result==='draw'?'drawWord':'loss');
     const opp=h.opponentType==='ai'?t('computer'):h.opponentType==='local'?t('localOpponent'):esc(h.opponentName||t('player'));
@@ -189,7 +192,9 @@ function renderAuth(){
     `<div>Lv ${u.level} · ${u.xp} XP${u.xpForNextLevel?t('levelProgress',{n:u.xpForNextLevel-u.xpIntoLevel}):t('maxLevel')}</div>`+
     `<div class="xpbar"><i style="width:${pct}%"></i></div>`+
     `<div>${t('record',{w:u.wins,l:u.losses,d:u.draws})}</div>`+
-    (hist?`<div>${t('recent')}</div><ul class="history">${hist}</ul>`:'<div>'+t('noHistory')+'</div>');
+    (hist?`<div class="historyhead"><span>${t('recent')}</span>${histAll.length>3?`<button type="button" id="histToggle" class="histbtn" aria-expanded="${histShown>3}" aria-label="${t(histShown>3?'collapseHistory':'expandHistory')}">${histShown>3?'▲':'▼'}</button>`:''}</div><ul class="history">${hist}</ul>${histShown>=10&&histShown<histAll.length?`<button type="button" id="histMore" class="histmore">${t('showMore')}</button>`:''}`:'<div>'+t('noHistory')+'</div>');
+  const ht=$('histToggle'); if(ht)ht.onclick=()=>{histShown=histShown>3?3:10;renderAuth();};
+  const hm=$('histMore'); if(hm)hm.onclick=()=>{histShown+=10;renderAuth();};
   $('playerName').textContent=u.name||t('player');
   $('playerStatus').textContent=t(u.guestOnly?'guest':'loggedIn');
   $('wallet').textContent=`Lv ${u.level} · 🎟️${u.energy}/${u.energyCap} · 🪙${u.tokens}`+
