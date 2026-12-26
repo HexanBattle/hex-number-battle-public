@@ -1440,14 +1440,17 @@ function applyMove(g, color, card, q, r, copyChoice){
       flipWithNumber(g, cell, color);
     } else {
       // No own number: player chooses one neighbouring special effect to
-      // trigger at the copy cell (non-scoring). Neither -> cannot play.
+      // trigger at the copy cell (non-scoring). Neither -> wasted card:
+      // still playable, occupies the cell, scores nothing, no effect.
       const options = copyEffectOptions(g,cell);
-      if (!options.length) return 'copy_no_target';
-      if (!copyChoice) return 'copy_choice_required';
-      if (!options.includes(copyChoice)) return 'copy_choice_invalid';
-      cell.owner='special'; cell.special='copy'; cell.copiedSpecial=copyChoice;
+      if (options.length){
+        if (!copyChoice) return 'copy_choice_required';
+        if (!options.includes(copyChoice)) return 'copy_choice_invalid';
+      }
+      cell.owner='special'; cell.special='copy';
+      cell.copiedSpecial=options.length?copyChoice:null;
       cell.specialOwner=color; cell.value=null;
-      extraTurn = applySpecialEffect(g,color,cell,copyChoice);
+      if (options.length) extraTurn = applySpecialEffect(g,color,cell,copyChoice);
     }
   } else {
     cell.owner='special'; cell.special=card.special; cell.specialOwner=color; cell.value=null;
