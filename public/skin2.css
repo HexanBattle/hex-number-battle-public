@@ -179,7 +179,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 
 /* Reference score frame (2026-12-28): cleaned designer frame asset,
    dynamic name/score overlaid; no 攻/守 badges. */
-.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261228v87) center/100% 100% no-repeat;margin:4px -4px 40px}
+.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261228v88) center/100% 100% no-repeat;margin:4px -4px 40px}
 /* Symmetric score boxes around the VS centre (frame 1179 wide, centre
    589.5): blue box 250-510, red box 669-929, both 260 wide, centres
    380/799 = centre -/+209.5. Name + score centred in each box, same
@@ -284,7 +284,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 .rules .rflip-badge,.rkeep-badge{transition:opacity .3s}
 .rules .rkeep-tile.keep-pulse{animation:rkp .45s ease-in-out}
 @keyframes rkp{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
-.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261228v87) center/100% 100% no-repeat;margin-bottom:4px}
+.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261228v88) center/100% 100% no-repeat;margin-bottom:4px}
 .rules .rscore-side{position:absolute;top:19%;width:22.05%;height:62%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;min-width:0;overflow:visible;text-align:center}
 .rules .blue-side{left:21.2%}.rules .red-side{left:56.75%}
 .rules .rscore-name{width:100%;text-align:center;font-weight:700;font-size:clamp(8px,2.8cqi,11px);line-height:1.3;color:#e8f6ff;white-space:nowrap;overflow:visible;max-width:none}
@@ -628,3 +628,29 @@ body:not([data-view="home"]) .sign{display:none!important}
 #view-home .playerbar{width:calc(100% - 104px)}
 .home-version{bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 16px);
   right:calc((100vw - min(calc(100vw - 24px),480px))/2 + 22px)}
+
+/* v88 room setup (姜文加 real-device): separate create/join blocks,
+   complete labels, full-width fields so placeholders never clip;
+   keyboard-readable panel; dark gold join button; no top-right overlap. */
+#joinRow{gap:10px;padding:10px;overflow-y:auto;background:linear-gradient(180deg,rgba(18,42,78,.98),rgba(10,26,52,.98));color:#eaf4ff}
+#joinRow .room-block{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:1px solid rgba(125,211,252,.45);border-radius:14px;background:rgba(8,22,45,.72)}
+#joinRow .room-block h3{margin:0;font-size:16px;line-height:1.25;color:#ffd666;letter-spacing:.04em}
+#joinRow .room-field{display:flex;flex-direction:column;gap:3px;font-size:13px;line-height:1.3;color:#cfe6ff}
+#joinRow .room-field span{white-space:normal;overflow-wrap:anywhere}
+#joinRow input{flex:none;width:100%;min-height:40px;padding:8px 10px;border:1.5px solid rgba(125,211,252,.75);border-radius:10px;background:#0d2a52;color:#fff;font-size:16px;text-align:left}
+#joinRow input::placeholder{color:#bcd7f5;opacity:1}
+#joinRow .room-secret{-webkit-text-security:disc;text-security:disc}
+#joinRow .room-join-btn{flex:none;width:100%;min-height:42px;border:2px solid #d9a92f;border-radius:12px;background:linear-gradient(180deg,#2a2108,#171104);color:#ffd666;font-size:17px;font-weight:900;box-shadow:0 0 12px rgba(217,169,47,.35)}
+body.setup-open .sign{display:none!important}
+body:not(.in-game) .sign{width:96px}
+body:not(.in-game) .sign .sfx-btn{right:52px}
+body:not(.in-game) .sign .globe-btn{right:6px}
+body.keyboard-open #joinRow{top:auto!important;bottom:calc(var(--kb-covered,0px) + 8px)!important;left:12px!important;right:12px;width:auto!important;height:auto!important;max-height:62dvh;z-index:90;background:linear-gradient(180deg,#173763,#0d2a52);box-shadow:0 8px 32px rgba(0,0,0,.55)}
+body.keyboard-open #joinRow input{background:#123763;color:#fff}
+#joinRow{gap:8px;padding:8px}
+#joinRow .room-block{gap:5px;padding:7px 9px}
+#joinRow .room-block h3{font-size:15px}
+#joinRow .room-field{flex-direction:row;align-items:center;gap:8px}
+#joinRow .room-field span{flex:0 0 92px}
+#joinRow input{flex:1;min-width:0;min-height:38px}
+#joinRow .room-join-btn{min-height:40px}

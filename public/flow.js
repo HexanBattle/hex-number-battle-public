@@ -44,9 +44,14 @@ const FLOW_ROWS={
  dealRandom:['各自隨機','各自隨機','Each shuffled','各自シャッフル','각자 섞음','各自随机','Cada uno mezclado','Cada um embaralhado','Chacun mélangé','Je getrennt gemischt','สุ่มแยกกัน','Mỗi bên xáo riêng','Masing-masing acak'],
  confirm:['確認開局','確認開局','Confirm & play','対戦開始','대전 시작','确认开局','Confirmar y jugar','Confirmar e jogar','Confirmer et jouer','Bestätigen & spielen','ยืนยันเริ่มเกม','Xác nhận chơi','Konfirmasi & main'],
  recommended:['推薦','推薦','Recommended','おすすめ','추천','推荐','Recomendado','Recomendado','Recommandé','Empfohlen','แนะนำ','Đề xuất','Disarankan'],
- joinPlaceholder:['有房號？喺度輸入','有房號？在這裡輸入','Room code','ルームコード','방 코드','有房号？在这里输入','Código de sala','Código da sala','Code du salon','Raumcode','รหัสห้อง','Mã phòng','Kode ruang'],
+ joinPlaceholder:['輸入房號','輸入房號','Enter room code','ルームコード入力','방 코드 입력','输入房号','Código de sala','Código da sala','Code du salon','Raumcode','รหัสห้อง','Nhập mã phòng','Kode ruang'],
+ createRoomTitle:['開房','開房','Create room','ルーム作成','방 만들기','开房','Crear sala','Criar sala','Créer un salon','Raum erstellen','สร้างห้อง','Tạo phòng','Buat ruang'],
+ joinRoomTitle:['入房','入房','Join room','ルーム参加','방 참가','入房','Unirse a sala','Entrar na sala','Rejoindre un salon','Raum beitreten','เข้าร่วมห้อง','Vào phòng','Gabung ruang'],
+ createPwLabel:['私人房密碼（可選）','私人房密碼（可選）','Private password (optional)','プライベートパスワード（任意）','비공개 비밀번호(선택)','私人房密码（可选）','Contraseña privada (opcional)','Senha privada (opcional)','Mot de passe privé (optionnel)','Privates Passwort (optional)','รหัสห้องส่วนตัว (ไม่บังคับ)','Mật khẩu phòng riêng (tùy chọn)','Kata sandi privat (opsional)'],
+ roomCodeLabel:['房號','房號','Room code','ルームコード','방 코드','房号','Código de sala','Código da sala','Code du salon','Raumcode','รหัสห้อง','Mã phòng','Kode ruang'],
+ joinPwLabel:['私人房密碼（如有）','私人房密碼（如有）','Room password (if any)','ルームパスワード（あれば）','방 비밀번호(있는 경우)','私人房密码（如有）','Contraseña de la sala (si tiene)','Senha da sala (se houver)','Mot de passe du salon (si besoin)','Raumpasswort (falls vorhanden)','รหัสห้อง (ถ้ามี)','Mật khẩu phòng (nếu có)','Kata sandi ruang (jika ada)'],
  join:['加入','加入','Join','参加','참가','加入','Unirse','Entrar','Rejoindre','Beitreten','เข้าร่วม','Tham gia','Gabung'],
- roomPwCreate:['私人房密碼（可選，留空公開）','私人房密碼（可選，留空公開）','Private password (optional)','プライベートパスワード（任意）','비공개 비밀번호(선택)','私人房密码（可选，留空公开）','Contraseña privada (opcional)','Senha privada (opcional)','Mot de passe privé (optionnel)','Privates Passwort (optional)','รหัสห้องส่วนตัว (ไม่บังคับ)','Mật khẩu phòng riêng (tùy chọn)','Kata sandi privat (opsional)'],
+ roomPwCreate:['留空＝公開房','留空＝公開房','Blank = public room','空欄＝公開ルーム','비우면 공개 방','留空＝公开房','Vacío = sala pública','Vazio = sala pública','Vide = salon public','Leer = öffentlicher Raum','เว้นว่าง = ห้องสาธารณะ','Để trống = phòng công khai','Kosong = ruang publik'],
  roomPwJoin:['私人房密碼（如有）','私人房密碼（如有）','Room password (if any)','ルームパスワード（あれば）','방 비밀번호(있는 경우)','私人房密码（如有）','Contraseña de la sala (si tiene)','Senha da sala (se houver)','Mot de passe du salon (si besoin)','Raumpasswort (falls vorhanden)','รหัสห้อง (ถ้ามี)','Mật khẩu phòng (nếu có)','Kata sandi ruang (jika ada)'],
  collection:['功能牌圖鑑 · 最高 Lv10','功能牌圖鑑 · 最高 Lv10','Special cards · Max Lv10','特殊カード図鑑 · 最大Lv10','특수 카드 도감 · 최대 Lv10','功能牌图鉴 · 最高 Lv10','Cartas especiales · Máx. Lv10','Cartas especiais · Máx. Lv10','Cartes spéciales · Max Lv10','Spezialkarten · Max. Lv10','การ์ดพิเศษ · สูงสุด Lv10','Thẻ đặc biệt · Tối đa Lv10','Kartu spesial · Maks Lv10'],
  deleteFriend:['刪除好友','刪除好友','Remove friend','友達を削除','친구 삭제','删除好友','Eliminar amigo','Remover amigo','Supprimer l’ami','Freund entfernen','ลบเพื่อน','Xóa bạn','Hapus teman'],
@@ -122,7 +127,7 @@ function layout(){
   // Room mode reserves its own section for the room-code input + Join
   // between the deal panel and GO. Before this the row sat at bottom:4px
   // under the fixed setup screen (z-index 50), so it was invisible.
-  const JOIN_H=(setup&&currentMode()==='room')?520:0; // two rows: create-password + code/join-password/join
+  const JOIN_H=(setup&&currentMode()==='room')?920:0; // v88 two labelled blocks: create + join, stacked full-width fields
   const TOTAL=2220+DEAL_H+JOIN_H+(JOIN_H?3:2)*GAP;
   const ss=Math.min(h/TOTAL,(w/1449)*1.1), sl=(w-1449*ss)/2;
   // Fill the whole screen height: spare height (tall phones are width-
@@ -160,7 +165,7 @@ function toast(m){ $('fToast').textContent=m; $('fToast').hidden=false; setTimeo
 function sync(){
   const lobby=!document.body.classList.contains('in-game')&&!$('view-home').classList.contains('hidden')&&!$('lobby').classList.contains('hidden');
   if(!lobby) setup=false;
-  $('fLobby').hidden=!lobby||setup; $('fSetup').hidden=!setup;
+  $('fLobby').hidden=!lobby||setup; $('fSetup').hidden=!setup; document.body.classList.toggle('setup-open',!!setup);
   const m=$('lobbyMsg')?.textContent.trim()||'';
   if(m&&m!==lastMsg&&lobby) toast(m);
   lastMsg=m; mark();
@@ -208,4 +213,12 @@ try{applyFlowLang();}catch(e){try{localStorage.removeItem('hexLang');window.I18N
 try{layout();sync();}catch(e){}
 window.__hexFlowReady=true;
 setInterval(()=>{try{if(flowLang!==(window.I18N?.lang||'')){flowLang=window.I18N?.lang||'';applyFlowLang();}sync();}catch(e){}},250);
+
+// v88 keyboard: keep room blocks readable above the iOS keyboard.
+(function(){const jr=$('joinRow');if(!jr)return;const vv=window.visualViewport;
+function kb(){const open=jr.contains(document.activeElement);document.body.classList.toggle('keyboard-open',open);
+ if(vv){const covered=Math.max(0,innerHeight-vv.height-vv.offsetTop);document.documentElement.style.setProperty('--kb-covered',covered+'px');}
+ if(open)setTimeout(()=>document.activeElement?.scrollIntoView({block:'center'}),60);}
+jr.addEventListener('focusin',kb);jr.addEventListener('focusout',()=>setTimeout(kb,80));
+vv?.addEventListener('resize',kb);vv?.addEventListener('scroll',kb);})();
 })();
