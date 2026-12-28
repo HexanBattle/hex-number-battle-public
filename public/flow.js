@@ -15,6 +15,7 @@ const FLOW_ROWS={
  navHome:['主頁','首頁','Home','ホーム','홈','首页','Inicio','Início','Accueil','Start','หน้าแรก','Trang chủ','Beranda'],
  navProfile:['檔案','檔案','Profile','プロフィール','프로필','档案','Perfil','Perfil','Profil','Profil','โปรไฟล์','Hồ sơ','Profil'],
  navShop:['商店','商店','Shop','ショップ','상점','商店','Tienda','Loja','Boutique','Shop','ร้านค้า','Cửa hàng','Toko'],
+ navShopSoon:['即將推出','即將推出','Coming soon','近日公開','곧 출시','即将推出','Próximamente','Em breve','Bientôt','Bald da','เร็ว ๆ นี้','Sắp ra mắt','Segera hadir'],
  navOffers:['優惠','優惠','Offers','特典','혜택','优惠','Ofertas','Ofertas','Offres','Angebote','ข้อเสนอ','Ưu đãi','Penawaran'],
  navHelp:['玩法','玩法','Help','遊び方','도움말','玩法','Ayuda','Ajuda','Aide','Hilfe','วิธีเล่น','Cách chơi','Bantuan'],
  setupA:['對局','對局','Match ','対戦','대전 ','对局','Partida ','Partida ','Partie ','Spiel ','การแข่ง','Trận đấu','Pertandingan '],
@@ -45,6 +46,8 @@ const FLOW_ROWS={
  recommended:['推薦','推薦','Recommended','おすすめ','추천','推荐','Recomendado','Recomendado','Recommandé','Empfohlen','แนะนำ','Đề xuất','Disarankan'],
  joinPlaceholder:['有房號？喺度輸入','有房號？在這裡輸入','Room code','ルームコード','방 코드','有房号？在这里输入','Código de sala','Código da sala','Code du salon','Raumcode','รหัสห้อง','Mã phòng','Kode ruang'],
  join:['加入','加入','Join','参加','참가','加入','Unirse','Entrar','Rejoindre','Beitreten','เข้าร่วม','Tham gia','Gabung'],
+ roomPwCreate:['私人房密碼（可選，留空公開）','私人房密碼（可選，留空公開）','Private password (optional)','プライベートパスワード（任意）','비공개 비밀번호(선택)','私人房密码（可选，留空公开）','Contraseña privada (opcional)','Senha privada (opcional)','Mot de passe privé (optionnel)','Privates Passwort (optional)','รหัสห้องส่วนตัว (ไม่บังคับ)','Mật khẩu phòng riêng (tùy chọn)','Kata sandi privat (opsional)'],
+ roomPwJoin:['私人房密碼（如有）','私人房密碼（如有）','Room password (if any)','ルームパスワード（あれば）','방 비밀번호(있는 경우)','私人房密码（如有）','Contraseña de la sala (si tiene)','Senha da sala (se houver)','Mot de passe du salon (si besoin)','Raumpasswort (falls vorhanden)','รหัสห้อง (ถ้ามี)','Mật khẩu phòng (nếu có)','Kata sandi ruang (jika ada)'],
  collection:['功能牌圖鑑 · 最高 Lv10','功能牌圖鑑 · 最高 Lv10','Special cards · Max Lv10','特殊カード図鑑 · 最大Lv10','특수 카드 도감 · 최대 Lv10','功能牌图鉴 · 最高 Lv10','Cartas especiales · Máx. Lv10','Cartas especiais · Máx. Lv10','Cartes spéciales · Max Lv10','Spezialkarten · Max. Lv10','การ์ดพิเศษ · สูงสุด Lv10','Thẻ đặc biệt · Tối đa Lv10','Kartu spesial · Maks Lv10'],
  deleteFriend:['刪除好友','刪除好友','Remove friend','友達を削除','친구 삭제','删除好友','Eliminar amigo','Remover amigo','Supprimer l’ami','Freund entfernen','ลบเพื่อน','Xóa bạn','Hapus teman'],
  cancel:['取消','取消','Cancel','キャンセル','취소','取消','Cancelar','Cancelar','Annuler','Abbrechen','ยกเลิก','Hủy','Batal'],
@@ -87,7 +90,8 @@ function applyFlowLang(){
   });
 }
 
-let setup=false, lastMsg='', flowLang='';
+let setup=false, lastMsg='', flowLang='', layoutKey='';
+const currentMode=()=>document.querySelector('.mode-tabs .tab.active')?.dataset.mode||'ai';
 // Home/lobby only: cover the gear baked into the lobby art with a line
 // globe (language), matching the header globe on the home view.
 // Simple lobby life: cropped overlays of the same art float/glow over
@@ -99,7 +103,7 @@ q('#fLobby .st').forEach(st=>st.insertAdjacentHTML('beforeend',
 function layout(){
   // 設計圖係 1449x2576 (9:16)，手機通常更高：唔好上下留黑邊。
   // 闊度最多裁 10% 兩邊，中段再輕微拉高填滿剩餘高度，熱區同圖一齊變形所以仍然對位。
-  const w=Math.min(innerWidth,document.documentElement.clientWidth||innerWidth,480); const probe=document.createElement('div');probe.style.cssText='position:fixed;height:100svh;width:0;visibility:hidden';document.body.appendChild(probe);const h=Math.min(probe.offsetHeight||innerHeight,document.documentElement.clientHeight||innerHeight,innerHeight);probe.remove(); // svh stable + never taller than the fixed screen (no top crop)
+  const w=Math.max(280,Math.min(innerWidth||480,document.documentElement.clientWidth||innerWidth||480,480)); const probe=document.createElement('div');probe.style.cssText='position:fixed;height:100svh;width:0;visibility:hidden';document.body.appendChild(probe);const h=Math.min(probe.offsetHeight||innerHeight,document.documentElement.clientHeight||innerHeight,innerHeight);probe.remove(); // svh stable + never taller than the fixed screen (no top crop)
   const s=Math.min(h/2576,(w/1449)*1.1), left=(w-1449*s)/2;
   const topH=300*s, botH=(2576-2310)*s;
   q('.part:not(.setup-part)').forEach(p=>{
@@ -114,7 +118,12 @@ function layout(){
   });
   // Setup: art sliced into board / special / GO segments with the deal-order
   // panel as its own section between special and GO (no overlap, one screen).
-  const DEAL_H=372,GAP=36,TOTAL=2220+DEAL_H+2*GAP;
+  const DEAL_H=372,GAP=36;
+  // Room mode reserves its own section for the room-code input + Join
+  // between the deal panel and GO. Before this the row sat at bottom:4px
+  // under the fixed setup screen (z-index 50), so it was invisible.
+  const JOIN_H=(setup&&currentMode()==='room')?520:0; // two rows: create-password + code/join-password/join
+  const TOTAL=2220+DEAL_H+JOIN_H+(JOIN_H?3:2)*GAP;
   const ss=Math.min(h/TOTAL,(w/1449)*1.1), sl=(w-1449*ss)/2;
   // Fill the whole screen height: spare height (tall phones are width-
   // limited) goes into section gaps + a taller deal panel, never a
@@ -127,11 +136,12 @@ function layout(){
     p.style.cssText=`width:${1449*ss}px;height:${(y1-y0)*ss}px;left:${sl}px;top:${y}px`;
     p.firstChild.style.transform=`scale(${ss},${ss}) translateY(${-y0}px)`;
     y+=(y1-y0)*ss; seg++;
-    if(y1===1820){const dp=$('dealPanel');dp.style.cssText=`left:${sl+100*ss}px;top:${y+gapPx}px;width:${1249*ss}px;height:${dealPx}px;--ds:${ss}`;y+=gapPx+dealPx+gapPx;}
+    if(y1===1820){const dp=$('dealPanel');dp.style.cssText=`left:${sl+100*ss}px;top:${y+gapPx}px;width:${1249*ss}px;height:${dealPx}px;--ds:${ss}`;y+=gapPx+dealPx+gapPx;
+      if(JOIN_H){$('joinRow').style.cssText=`left:${sl+100*ss}px;top:${y}px;width:${1249*ss}px;height:${JOIN_H*ss}px`;y+=JOIN_H*ss+gapPx;}}
   });
 }
 function mark(){
-  const mode=document.querySelector('.mode-tabs .tab.active')?.dataset.mode||'ai';
+  const mode=currentMode();
   q('#fLobby [data-act^="mode:"]').forEach(b=>b.classList.toggle('on',b.dataset.act==='mode:'+mode));
   q('#fSetup [data-act^="size:"],#fSetup [data-act^="special:"],#fSetup [data-act^="deal:"]').forEach(b=>{
     const [k,v]=b.dataset.act.split(':'), on=$(k==='deal'?'dealOrder':k).value===v;
@@ -139,11 +149,11 @@ function mark(){
     b.classList.toggle('dim',!on&&(v==='medium'||v==='random'));
     b.setAttribute('aria-pressed',String(on));
   });
-  const u=currentUser||{};
+  const u=(typeof currentUser!=='undefined'&&currentUser)||{};
   set('vLv',u.level??1); set('vCoin',(u.tokens??300).toLocaleString()); set('vEn',(u.energy??5)+'/5');
   set('vMax',flowText('max',{n:({short:3,medium:6,long:8})[$('size').value]}));
   $('joinRow').hidden=!setup||mode!=='room'||document.body.dataset.view!=='home'||document.body.classList.contains('in-game')||document.body.classList.contains('in-tutorial');
-  q('#fLobby .st i').forEach(e=>{ const n=String(friendsData.onlineCount||0); if(e.textContent!==n) e.textContent=n; });
+  q('#fLobby .st i').forEach(e=>{ const n=String((typeof friendsData!=='undefined'&&friendsData.onlineCount)||0); if(e.textContent!==n) e.textContent=n; });
   q('[data-flow="full"]').forEach(e=>{e.style.visibility=(u.energy??5)<5?'hidden':'';});
 }
 function toast(m){ $('fToast').textContent=m; $('fToast').hidden=false; setTimeout(()=>$('fToast').hidden=true,3500); }
@@ -154,6 +164,10 @@ function sync(){
   const m=$('lobbyMsg')?.textContent.trim()||'';
   if(m&&m!==lastMsg&&lobby) toast(m);
   lastMsg=m; mark();
+  // Setup height depends on mode (room adds the join section), so
+  // relayout whenever setup/mode/viewport changes — not only on resize.
+  const key=setup+'|'+currentMode()+'|'+innerWidth+'x'+innerHeight;
+  if(key!==layoutKey){layoutKey=key;try{layout();}catch(e){}}
 }
 // Tutorial done buttons land here: select the mode and open its setup page
 // (not just the home tab), so Start creates the AI game / room.
@@ -174,9 +188,13 @@ document.addEventListener('click',e=>{
   else if(a==='friends'){ nav('profile'); setTimeout(()=>$('friendsList')?.scrollIntoView(),100); }
   else nav(a);
   sync();
+  // Mode hotspots proxy-click hidden tabs; browser focus-scroll would
+  // pan the fixed lobby sideways (left blurred strip). Reset it.
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  scrollTo(0,0);
 });
 window.confirmFriendRemove=id=>new Promise(done=>{
-  const d=$('fDel'), f=(friendsData.friends||[]).find(x=>String(x.id)===id);
+  const d=$('fDel'), f=((typeof friendsData!=='undefined'&&friendsData.friends)||[]).find(x=>String(x.id)===id);
   d.querySelector('p').textContent=flowText('deleteAsk',{name:f?f.name:''});
   const end=ok=>{ d.close(); done(ok); };
   d.querySelectorAll('button').forEach(b=>b.onclick=()=>end(b.value==='yes'));
@@ -184,5 +202,10 @@ window.confirmFriendRemove=id=>new Promise(done=>{
   d.showModal();
 });
 $('size').value='medium';
-addEventListener('resize',layout); addEventListener('hex-lang-change',applyFlowLang); applyFlowLang(); layout(); sync(); setInterval(()=>{if(flowLang!==(window.I18N?.lang||'')){flowLang=window.I18N?.lang||'';applyFlowLang();}sync();},250);
+addEventListener('hex-view-change',()=>{try{sync();}catch(e){}}); // immediate, not 250ms poll (page flash)
+addEventListener('resize',()=>{try{layout();}catch(e){}}); addEventListener('hex-lang-change',()=>{try{applyFlowLang();}catch(e){}});
+try{applyFlowLang();}catch(e){try{localStorage.removeItem('hexLang');window.I18N&&window.I18N.setLanguage('zh-HK');applyFlowLang();}catch(_){}}
+try{layout();sync();}catch(e){}
+window.__hexFlowReady=true;
+setInterval(()=>{try{if(flowLang!==(window.I18N?.lang||'')){flowLang=window.I18N?.lang||'';applyFlowLang();}sync();}catch(e){}},250);
 })();

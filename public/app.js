@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const t=(k,v)=>window.I18N.t(k,v);
-window.I18N.init();
+try{window.I18N.init();}catch(e){try{localStorage.removeItem('hexLang');window.I18N.setLanguage('zh-HK');}catch(_){}}
 // Single version source: <meta name="hex-version"> in index.html, kept in
 // sync with the ?v= cache-busting refs by test.js. Shown in welcome/home footers.
 const HEX_VERSION=document.querySelector('meta[name="hex-version"]')?.content||'';
@@ -9,6 +9,8 @@ document.querySelectorAll('[data-version]').forEach(el=>{el.textContent=HEX_VERS
 const ICONS=window.SpecialIcons; // detailed SVG icons, one colour/glow per card (special-icons.js)
 let mode='room', session=null, state=null, selected=null, poll=null, gameMenuOpen=false;
 let tutorial=null; // client-only guided game: no server, no energy/record/XP/tokens
+const sfx=(n,d)=>{try{window.HexSfx&&window.HexSfx.play(n,d);}catch(e){}};
+let sfxMoveSeen=null,sfxOwnMove=false,sfxEndSeen=null;
 const hexReturningPlayer=!!(localStorage.getItem('hexDeviceId')||localStorage.getItem('hexName'));
 let deviceId=localStorage.getItem('hexDeviceId');
 if(!deviceId){deviceId=Math.random().toString(36).slice(2)+Date.now();localStorage.setItem('hexDeviceId',deviceId);}
@@ -35,7 +37,7 @@ function rulesDemo(){
   atk.classList.remove('hex-drop-in');pulse.classList.remove('pulse-ring');
   atk.setAttribute('opacity','0');pulse.setAttribute('opacity','0');
   flips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20261228v71');});
+    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20261228v87');});
   keeps.forEach(g=>g.classList.remove('keep-pulse'));
   fb.concat(kb).forEach(g=>g.setAttribute('opacity','0'));
   if(stage){stage.textContent=t('rStagePlace');stage.setAttribute('fill','#bae6fd');}
@@ -43,7 +45,7 @@ function rulesDemo(){
   const cells=[...document.querySelectorAll('.rscore-cell')];
   const scoreFlips=[...document.querySelectorAll('.rscore-flip')];
   scoreFlips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20261228v71');});
+    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20261228v87');});
   const moves=[...document.querySelectorAll('.rmove-cell')].sort((a,b)=>a.dataset.move-b.dataset.move);
   const empties=[...document.querySelectorAll('.rscore-empty')];
   const rings=[...document.querySelectorAll('.rcount-ring')];
@@ -70,7 +72,7 @@ function rulesDemo(){
         void g.getBBox;g.classList.add('flip-anim');
         const ring=rings[cells.indexOf(g)];if(ring)ring.classList.add('on');
         rulesTimers.push(setTimeout(()=>{g.querySelector('.rscore-flip-img')
-          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20261228v71');},325));
+          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20261228v87');},325));
       });
       if(scap)scap.textContent=t('rScoreFlipCap',{name:cell.dataset.owner==='blue'?'Blu':'Rex',
         val:cell.dataset.val,flip:cell.dataset.flip,gain:cell.dataset.gain,
@@ -93,7 +95,7 @@ function rulesDemo(){
     if(stage){stage.textContent=t('rStageFlip');stage.setAttribute('fill','#7eeeff');}
     flips.forEach((g,i)=>rulesTimers.push(setTimeout(()=>{
       void g.getBBox;g.classList.add('flip-anim');
-      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20261228v71');
+      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20261228v87');
         if(fb[i])fb[i].setAttribute('opacity','1');},325);
     },i*220)));
   },1900));
@@ -110,7 +112,7 @@ function rulesSyncText(){
   const cap=$('rStep1Cap');if(cap)cap.textContent=t('rStep1cap');
 }
 if($('rTutorialBtn'))$('rTutorialBtn').onclick=()=>startTutorial();
-window.addEventListener('hex-lang-change',()=>{rulesSyncText();if(typeof setTimeout==='function')rulesDemo();if(tutorial)renderTutorial();});
+window.window.addEventListener&&window.addEventListener('hex-lang-change',()=>{rulesSyncText();if(typeof setTimeout==='function')rulesDemo();if(tutorial)renderTutorial();});
 rulesSyncText();if(typeof setTimeout==='function')rulesDemo();
 
 async function api(path,body){
@@ -136,7 +138,9 @@ function friendlyError(msg){
     cannot_add_self:t('friendSelf'),not_friends:t('friendNotFound'),
     room_not_waiting:t('friendJoinDeclined'),room_not_in_game:t('spectateUnavailable'),
     cannot_spectate_own_game:t('spectateUnavailable'),spectators_full:t('spectateUnavailable'),
-    login_required:t('buyLogin'),copy_choice_required:t('copyChoose'),copy_choice_invalid:t('copyChoose')};
+    login_required:t('buyLogin'),copy_choice_required:t('copyChoose'),copy_choice_invalid:t('copyChoose'),
+    room_password_required:t('errRoomPasswordRequired'),room_password_wrong:t('errRoomPasswordWrong'),
+    room_password_invalid:t('errRoomPasswordInvalid')};
   return map[msg]||t('serverFail');
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -150,7 +154,8 @@ function showView(name){
     b.classList.toggle('active',b.dataset.view===name);
     if(b.dataset.view===name)b.setAttribute('aria-current','page');
     else b.removeAttribute('aria-current');});
-  window.scrollTo({top:0});
+  window.scrollTo({top:0}); $('lobby').scrollTop=0; // unified frame: content scroll resets per view
+  window.dispatchEvent(new CustomEvent('hex-view-change',{detail:name})); // flow syncs lobby art same frame, no flash
 }
 document.querySelectorAll('#bottomNav .navbtn').forEach(b=>
   b.onclick=()=>showView(b.dataset.view));
@@ -318,7 +323,14 @@ const offerLabel=type=>t({token_grant:'offerToken',energy_grant:'offerEnergy',di
 
 let shopCurrency='hkd', shopData=null;
 const fmtPrice=(minor,cur)=>cur==='hkd'?'HK$'+(minor/100).toFixed(2):'NT$'+(minor/100).toFixed(0);
+const SHOP_OPEN=false; // Online build: shop page coming-soon only; bottom nav stays 商店. (2.0 test build uses true.)
+window.HEX_SHOP_OPEN=SHOP_OPEN;
+function applyShopLabels(){if(SHOP_OPEN)return;const soon=t('comingSoonBtn');document.querySelectorAll('[data-i18n="shopTitle"]').forEach(e=>e.textContent='🛒 '+soon);document.querySelectorAll('[data-i18n="shopHeading"]').forEach(e=>e.textContent=soon);}
+window.addEventListener&&window.addEventListener('hex-lang-change',()=>{try{applyShopLabels();}catch(e){}});
 async function loadShop(){
+  applyShopLabels();
+  if(!SHOP_OPEN){$('shopMode').classList.add('hidden');$('shopNote').textContent=t('shopSoon');$('shopCurrency').classList.add('hidden');$('couponRow').classList.add('hidden');$('shopList').innerHTML='';$('shopMsg').textContent='';$('myOrders').innerHTML='';return;}
+  $('shopCurrency').classList.remove('hidden');$('couponRow').classList.remove('hidden');
   try{
     shopData=await api('/api/shop');
     const mode=$('shopMode');
@@ -374,6 +386,7 @@ $('shopCurrency').addEventListener('click',e=>{
   loadShop();
 });
 $('shopList').addEventListener('click',async e=>{
+  if(!SHOP_OPEN)return;
   const btn=e.target.closest('[data-buy]'); if(!btn||btn.disabled)return;
   if(!currentUser){$('shopMsg').textContent=t('buyLogin');showView('profile');return;}
   if(currentUser.guestOnly){$('shopMsg').textContent=t('buyGuest');showView('profile');return;}
@@ -527,6 +540,8 @@ function enterGame(d){
   session=d; state=d.state; selected=null;
   $('lobby').classList.add('hidden'); $('game').classList.remove('hidden');
   document.body.classList.add('in-game');
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  window.scrollTo(0,0);
   render(); clearInterval(poll);
   poll=setInterval(async()=>{ try{
     const token=currentToken();
@@ -555,11 +570,16 @@ async function offerTicketRefill(retry){
 }
 $('createBtn').onclick=async()=>{
   if($('createBtn').disabled)return; $('createBtn').disabled=true;
+  const roomPassword=mode==='room'?($('createRoomPassword')?.value.trim()||''):'';
+  if(roomPassword&&(roomPassword.length<4||roomPassword.length>20)){
+    $('lobbyMsg').textContent=t('errRoomPasswordInvalid');
+    $('createRoomPassword').focus(); return; }
   try{ localStorage.setItem('hexName',$('name').value);
-    const d=await api('/api/rooms',{name:$('name').value,deviceId,mode,
+    const d=await api('/api/rooms',{name:$('name').value,deviceId,mode,roomPassword,
       sizeKey:$('size').value,specialMode:$('special').value,dealOrder:$('dealOrder')?.value||'same'});
     enterGame(d);
-    if(mode==='room') $('gameMsg').textContent=t('roomCodeMsg',{code:d.code});
+    if(mode==='room') $('gameMsg').textContent=t('roomCodeMsg',{code:d.code})+
+      (d.state&&d.state.privateRoom?' · 🔒 '+t('privateRoom'):'');
   }catch(e){
     if(e.message==='out_of_energy'){
       $('createBtn').disabled=false;
@@ -577,7 +597,8 @@ $('joinBtn').onclick=async()=>{
     $('joinCode').focus(); return; }
   if($('joinBtn').disabled)return; $('joinBtn').disabled=true;
   try{ localStorage.setItem('hexName',$('name').value);
-    const d=await api(`/api/rooms/${code}/join`,{name:$('name').value,deviceId});
+    const d=await api(`/api/rooms/${code}/join`,{name:$('name').value,deviceId,
+      roomPassword:$('joinRoomPassword')?.value.trim()||''});
     enterGame(d);
   }catch(e){
     if(e.message==='out_of_energy'){
@@ -585,11 +606,13 @@ $('joinBtn').onclick=async()=>{
       try{ if(await offerTicketRefill(()=>$('joinBtn').onclick()))return; }
       catch(e2){ $('lobbyMsg').textContent=friendlyError(e2.message); return; }
       $('lobbyMsg').textContent=t('outEnergy');
-    }else $('lobbyMsg').textContent=t('joinFail',{msg:friendlyError(e.message)});
+    }else{ $('lobbyMsg').textContent=t('joinFail',{msg:friendlyError(e.message)});
+      if(e.message==='room_password_required'||e.message==='room_password_wrong')
+        $('joinRoomPassword')?.focus(); }
   }
   finally{ $('joinBtn').disabled=false; }
 };
-window.addEventListener('hex-lang-change',()=>{
+window.window.addEventListener&&window.addEventListener('hex-lang-change',()=>{
   $('createBtn').textContent=t(mode==='room'?'startRoom':mode==='ai'?'startAI':'startLocal');
   renderAuth(); renderFriends(); if(state)render();
 });
@@ -730,6 +753,17 @@ function render(){
     const key=state.code+':'+state.moveNo;
     if(profileRefreshedFor!==key){ profileRefreshedFor=key; refreshWallet(); }
   }
+  // SFX: opponent/AI move heard via moveNo change (own move already sounded
+  // in place()); first sight of a game only sets the baseline, no sound.
+  if(!tutorial&&state.code){
+    const mk=state.code+':'+state.moveNo;
+    if(sfxMoveSeen===null||sfxMoveSeen.split(':')[0]!==state.code)sfxMoveSeen=mk;
+    else if(sfxMoveSeen!==mk){sfxMoveSeen=mk;
+      if(sfxOwnMove)sfxOwnMove=false;
+      else if(state.lastMove)sfx(typeof state.lastMove.card==='string'?state.lastMove.card:'place');}
+    if(state.gameStatus==='finished'&&!spec&&sfxEndSeen!==mk){sfxEndSeen=mk;
+      sfx(state.winner==='draw'?'draw':state.winner===mine?'win':'lose',250);}
+  }
   updateGuestReminders();
   renderJoinRequests(); renderChat();
   // first-time coach (interactive tutorial hint, dismissible by playing)
@@ -782,7 +816,7 @@ function render(){
     const tileKey=c.owner==='blue'||c.owner==='red'?c.owner
       :c.owner==='neutral'?'bombed-'+(c.prevOwner||'blue'):'empty';
     const tw=Math.sqrt(3)*size*0.98, th=size*2*0.98;
-    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20261228v71" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
+    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20261228v87" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
     const icon=c.owner==='special'
       ?ICONS.svg(c.copiedSpecial||c.special,{x:(x-tw/2).toFixed(1),y:(y-th/2).toFixed(1),
         width:tw.toFixed(1),height:th.toFixed(1),className:'board-special-icon',faction:c.specialOwner}):'';
@@ -798,7 +832,7 @@ function render(){
       ${tutGlow?`<polygon class="tut-ring" points="${hexPoints(x,y,size*0.92)}"></polygon><circle class="tut-dot" cx="${x}" cy="${y}" r="${(size*0.14).toFixed(1)}"></circle>`:''}
       ${tutOpp?`<polygon class="tut-ring opp" points="${hexPoints(x,y,size*0.92)}"></polygon><text class="tut-cell-label opp" x="${x}" y="${y}" dominant-baseline="central" text-anchor="middle" textLength="${(size*1.05).toFixed(1)}" lengthAdjust="spacingAndGlyphs">${t('tutOppCell')}</text>`:''}
       ${target?`<polygon class="target-ring" points="${hexPoints(x,y,size*0.88)}"></polygon>`:''}
-      ${last?`<polygon class="last-ring" points="${hexPoints(x,y,size*0.86)}"></polygon><circle class="last-dot" cx="${(x+size*0.5).toFixed(1)}" cy="${(y-size*0.6).toFixed(1)}" r="${(size*0.11).toFixed(1)}"></circle>`:''}
+      ${last?`<polygon class="last-ring" style="animation-delay:-${((Date.now()/1000)%2.8).toFixed(2)}s" points="${hexPoints(x,y,size*0.94)}"></polygon>`:''}
       ${icon}${label!==null&&label!==''?`<text x="${x}" y="${y}" style="font-size:${(size*0.66).toFixed(1)}px;stroke-width:${(size*0.048).toFixed(2)}px">${label}</text>`:''}
       ${c.locked?ICONS.svg('lock',{x:(x+size*0.34).toFixed(1),y:(y-size*0.86).toFixed(1),width:(size*0.44).toFixed(1),height:(size*0.5).toFixed(1),className:'board-lock-icon'}):''}
     </g>`;
@@ -823,7 +857,7 @@ function render(){
       ?t('special'+card.special.replace(/^./,c=>c.toUpperCase())):String(card.value);
     b.setAttribute('aria-label',b.title);
     b.disabled=state.turn!==mine||state.gameStatus!=='playing';
-    b.onclick=()=>{if(tutorial)return tutorialPick(card);selected=selected===card.id?null:card.id;render();};
+    b.onclick=()=>{if(tutorial)return tutorialPick(card);selected=selected===card.id?null:card.id;if(selected)sfx('select');render();};
     $('hand').appendChild(b);
   });
   if(state.reveal.status==='requested')
@@ -886,7 +920,8 @@ function startTutorial(){
   document.body.classList.add('in-game','in-tutorial');
   $('gameMsg').textContent='';
   render();renderTutorial();
-  window.scrollTo({top:0});
+  window.scrollTo({top:0}); $('lobby').scrollTop=0; // unified frame: content scroll resets per view
+  window.dispatchEvent(new CustomEvent('hex-view-change',{detail:name})); // flow syncs lobby art same frame, no flash
 }
 function exitTutorial(view){
   if(tutorial&&tutorial.timer)clearTimeout(tutorial.timer);
@@ -918,7 +953,7 @@ function renderTutorial(){
   act.className='tut-actions'+(st.next?' tut-okonly':'');
   const mk=(label,fn,cls)=>{const btn=document.createElement('button');btn.type='button';
     btn.className='tut-btn '+(cls||'');btn.textContent=label;btn.onclick=fn;act.appendChild(btn);};
-  if(st.next)mk(t('tutNext'),()=>tutAdvance(),'primary tut-ok');
+  if(st.next)mk(t('tutNext'),()=>{sfx('tutorial-next');tutAdvance();},'primary tut-ok');
   if(st.done){
     // Done destinations: AI/room open that mode's setup page (map size +
     // specials; room also shows the join row) where Start creates the
@@ -939,7 +974,7 @@ function tutorialPick(card){
   if(st.card&&card.id!==st.card)return tutWrong('tutWrongCard');
   if(st.cell)return tutWrong('tutWrongCell');
   if(!st.card)return tutWrong('tutWrongCard');
-  tutorial.hint=null;selected=card.id;
+  tutorial.hint=null;selected=card.id;sfx('select');
   tutorial.stage++;
   render();renderTutorial();
 }
@@ -963,9 +998,12 @@ function tutorialPlace(q,r){
       if(n.owner==='blue'||n.owner==='red'){n.prevOwner=n.owner;n.owner='neutral';}
   }else{
     cell.owner='blue';cell.value=card.value;
+    let flipped=0;
     for(const n of tutNeighbours(q,r))
-      if(n.owner==='red'&&card.value>n.value)n.owner='blue'; // strictly greater flips
+      if(n.owner==='red'&&card.value>n.value){n.owner='blue';flipped++;} // strictly greater flips
+    if(flipped)sfx('flip',140);
   }
+  sfx(card.type==='special'?card.special:'place');
   tutScores();
   tutorial.stage++;
   if(tutStage().done){
@@ -984,8 +1022,10 @@ function tutScheduleAuto(){
     const [q,r]=st.auto.cell;
     const c=state.cells.find(x=>x.q===q&&x.r===r);
     c.owner='red';c.value=st.auto.value;state.lastMove={q,r};
+    let oflipped=0;
     for(const n of tutNeighbours(q,r))
-      if(n.owner==='blue'&&st.auto.value>n.value)n.owner='red'; // opponent flips by same rule
+      if(n.owner==='blue'&&st.auto.value>n.value){n.owner='red';oflipped++;} // opponent flips by same rule
+    sfx('place');if(oflipped)sfx('flip',140);
     tutScores();tutorial.stage++;render();renderTutorial();
   },1600);
 }
@@ -1038,7 +1078,12 @@ async function place(q,r){
   try{
     const d=await api(`/api/rooms/${session.code}/move`,
       {token:currentToken(),cardId:selected,q,r,copyChoice});
-    state=d.state;selected=null;
+    const beforeOwners={};(state?state.cells:[]).forEach(c=>beforeOwners[c.q+','+c.r]=c.owner);
+    state=d.state;selected=null;sfxOwnMove=true;
+    sfx(card&&card.type==='special'?card.special:'place');
+    if(state.cells.some(c=>beforeOwners[c.q+','+c.r]&&beforeOwners[c.q+','+c.r]!==c.owner&&
+      (beforeOwners[c.q+','+c.r]==='blue'||beforeOwners[c.q+','+c.r]==='red')&&
+      (c.owner==='blue'||c.owner==='red')))sfx('flip',140);
     localStorage.setItem('hexTutorialDone','1');
     $('gameMsg').textContent='';render();
   }catch(e){
@@ -1093,8 +1138,8 @@ function renderFriends(){
     `<div class="friend-row"><span class="online-dot${f.online?' on':''}" aria-hidden="true"></span>
      <span class="friend-main"><span class="friend-name">${esc(f.name)}</span>
      <span class="friend-sub">Lv ${f.level} · ${t(f.status==='waiting'?'friendWaiting':f.status==='in_game'?'friendInGame':f.online?'friendOnline':'friendOffline')}</span></span>
-     ${f.waitingRoom?`<button class="friend-btn primary" type="button" data-friend-join="${esc(f.waitingRoom)}">${t('friendJoinRequest')}</button>`:''}
-     ${f.spectateRoom?`<button class="friend-btn primary" type="button" data-friend-spectate="${esc(f.spectateRoom)}">${t('spectate')}</button>`:''}
+     ${f.waitingRoom?`<button class="friend-btn primary" type="button" data-friend-join="${esc(f.waitingRoom)}" data-private="${f.waitingRoomPrivate?'1':''}">${t('friendJoinRequest')}</button>`:''}
+     ${f.spectateRoom?`<button class="friend-btn primary" type="button" data-friend-spectate="${esc(f.spectateRoom)}" data-private="${f.spectateRoomPrivate?'1':''}">${t('spectate')}</button>`:''}
      <button class="friend-btn" type="button" data-friend-remove="${esc(f.id)}">${t('friendRemove')}</button></div>`).join('')
     :'<p class="authnote">'+t('friendsEmpty')+'</p>';
 }
@@ -1143,13 +1188,17 @@ $('friendsBox').addEventListener('click',async e=>{
       friendsData=await api('/api/friends/remove',{id:rem.dataset.friendRemove});
       renderFriends(); $('friendsMsg').textContent=t('friendRemoved');
     }else if(join){
+      const roomPassword=join.dataset.private?window.prompt(t('roomPasswordPrompt')):null;
+      if(join.dataset.private&&roomPassword===null)return;
       join.disabled=true;
-      await api(`/api/rooms/${join.dataset.friendJoin}/join-request`,{});
+      await api(`/api/rooms/${join.dataset.friendJoin}/join-request`,{roomPassword:roomPassword||''});
       $('friendsMsg').textContent=t('friendJoinPending');
       loadFriends(true);
     }else if(spectate){
+      const roomPassword=spectate.dataset.private?window.prompt(t('roomPasswordPrompt')):null;
+      if(spectate.dataset.private&&roomPassword===null)return;
       spectate.disabled=true;
-      const d=await api(`/api/rooms/${spectate.dataset.friendSpectate}/spectate`,{});
+      const d=await api(`/api/rooms/${spectate.dataset.friendSpectate}/spectate`,{roomPassword:roomPassword||''});
       enterGame(d);
     }
   }catch(err){
@@ -1288,7 +1337,7 @@ $('roomInfo').addEventListener('click',async()=>{
     $('tutWelcomeText').textContent=t('tutWelcomeText');
     $('tutWelcomeStart').textContent=t('tutWelcomeStart');
     $('tutWelcomeSkip').textContent=t('tutSkip');};
-  sync();window.addEventListener('hex-lang-change',sync);
+  sync();window.window.addEventListener&&window.addEventListener('hex-lang-change',sync);
   w.classList.remove('hidden');
   $('tutWelcomeStart').onclick=()=>{w.classList.add('hidden');startTutorial();};
   $('tutWelcomeSkip').onclick=()=>{localStorage.setItem('hexTutorialDone','1');w.classList.add('hidden');};
