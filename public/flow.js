@@ -142,7 +142,7 @@ function mark(){
   const u=currentUser||{};
   set('vLv',u.level??1); set('vCoin',(u.tokens??300).toLocaleString()); set('vEn',(u.energy??5)+'/5');
   set('vMax',flowText('max',{n:({short:3,medium:6,long:8})[$('size').value]}));
-  $('joinRow').hidden=mode!=='room'||document.body.classList.contains('in-game')||document.body.classList.contains('in-tutorial');
+  $('joinRow').hidden=!setup||mode!=='room'||document.body.dataset.view!=='home'||document.body.classList.contains('in-game')||document.body.classList.contains('in-tutorial');
   q('#fLobby .st i').forEach(e=>{ const n=String(friendsData.onlineCount||0); if(e.textContent!==n) e.textContent=n; });
   q('[data-flow="full"]').forEach(e=>{e.style.visibility=(u.energy??5)<5?'hidden':'';});
 }

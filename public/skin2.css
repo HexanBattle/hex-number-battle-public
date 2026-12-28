@@ -568,3 +568,10 @@ body.in-tutorial #spectatorInfo,body.in-tutorial #coach{display:none!important}
   box-shadow:0 0 10px rgba(103,232,249,.45),inset 0 0 12px rgba(103,232,249,.18)}
 .tut-head button{background:#16406e;border:2px solid #67e8f9;color:#fff;font-weight:700;
   box-shadow:0 0 8px rgba(103,232,249,.4)}
+
+/* Room-code row only on room setup: never leak into profile/friends
+   or other pages while scrolling (2026-12-29). */
+body:not([data-view="home"]) #joinRow,body.in-game #joinRow{display:none!important}
+/* Solid page background off-home stops iOS scroll ghosting from the
+   radial-gradient repaint under the fixed bottom nav. */
+body:not([data-view="home"]):not(.in-game){background:#050a14!important}
