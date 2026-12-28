@@ -1982,7 +1982,7 @@ async function main(){
       assert.strictEqual((i18nJs.match(new RegExp('"'+k+'":','g'))||[]).length,13,'tutorial key '+k+' in 13 languages');
     assert.ok(appJs.includes('const legal=!tutorial&&selCard'),'tutorial: only target cell gold, no legal glow on all empties');
     assert.ok(appJs.includes('dominant-baseline="central"'),'tutorial cell label inside cell centre');
-    assert.ok(indexHtml2.includes('id="tutBanner"')&&indexHtml2.includes('20261228v87')&&indexHtml2.includes('id="tutProgFill"'),'tutorial banner + progress + v55 cache');
+    assert.ok(indexHtml2.includes('id="tutBanner"')&&indexHtml2.includes('20261228v88')&&indexHtml2.includes('id="tutProgFill"'),'tutorial banner + progress + v55 cache');
     assert.ok(appJs.includes("if($('rTutorialBtn'))$('rTutorialBtn').onclick=()=>startTutorial();"),'tutorial button starts tutorial');
     const tutCode=appJs.slice(appJs.indexOf('// ---- Interactive tutorial'),appJs.indexOf('function copyNeighbours'));
     assert.ok(!tutCode.includes('api('),'tutorial never calls server (no energy/record/XP/tokens)');
@@ -2023,7 +2023,16 @@ async function main(){
     assert.ok(indexHtml2.includes('id="tutWelcome"'),'welcome overlay present');
     assert.strictEqual((i18nJs.match(/"tutWelcomeText": "[^"]*\\n/g)||[]).length,13,'welcome text balanced lines');
     const hexVer=(indexHtml2.match(/<meta name="hex-version" content="([^"]+)">/)||[])[1];
-    assert.strictEqual(hexVer,'20261228v87','version meta single source');
+    assert.strictEqual(hexVer,'20261228v88','version meta single source');
+    // v88 room setup: separate create/join blocks, no iOS autofill, keyboard, gold join, no icon overlap
+    assert.ok(indexHtml2.includes('create-block')&&indexHtml2.includes('join-block')&&indexHtml2.includes('data-flow="createRoomTitle"')&&indexHtml2.includes('data-flow="joinRoomTitle"'),'v88 separate create/join blocks');
+    assert.ok(!indexHtml2.includes('autocomplete="new-password"')&&!indexHtml2.includes('autocomplete="current-password"')&&indexHtml2.includes('room-secret')&&indexHtml2.includes('autocomplete="off"'),'v88 password no autofill');
+    const skin88=fs.readFileSync(path.join(__dirname,'public','skin2.css'),'utf8');
+    const flow88=fs.readFileSync(path.join(__dirname,'public','flow.js'),'utf8');
+    assert.ok(skin88.includes('body.keyboard-open #joinRow')&&flow88.includes('visualViewport')&&flow88.includes('keyboard-open'),'v88 keyboard readable');
+    assert.ok(skin88.includes('.room-join-btn')&&skin88.includes('#d9a92f'),'v88 dark gold join button');
+    assert.ok(skin88.includes('body.setup-open .sign{display:none!important}')&&flow88.includes("classList.toggle('setup-open'"),'v88 top-right icons no overlap on setup');
+    for(const k of ['createRoomTitle','joinRoomTitle','createPwLabel','roomCodeLabel','joinPwLabel']) assert.ok(flow88.includes(k+':['),'v88 flow label '+k);
     for(const f of ['skin2.css','i18n.js','special-icons.js','app.js','flow.js'])
       assert.ok(indexHtml2.includes('/'+f+'?v='+hexVer),f+' cache ref syncs with version meta');
     assert.strictEqual((indexHtml2.match(/data-version/g)||[]).length,2,'welcome + home version footers');
@@ -2115,7 +2124,7 @@ async function main(){
     assert.ok(appJs.includes('roomPassword')&&
       appJs.includes("t('errRoomPasswordWrong')"),'app sends + explains password');
     assert.ok(flowJs.includes('roomPwCreate')&&flowJs.includes('roomPwJoin')&&
-      flowJs.includes('?520:0'),'flow placeholders + two-row join section');
+      flowJs.includes('?920:0'),'flow placeholders + two-row join section');
     for(const k of ['roomPasswordLabel','roomPasswordCreatePlaceholder',
       'roomPasswordJoinPlaceholder','roomPasswordHint','roomPasswordPrompt',
       'errRoomPasswordRequired','errRoomPasswordWrong','errRoomPasswordInvalid','privateRoom'])
@@ -2182,7 +2191,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   const sfx=fs.readFileSync('public/sfx.js','utf8'),app=fs.readFileSync('public/app.js','utf8'),
     idx=fs.readFileSync('public/index.html','utf8');
   assert.ok(sfx.includes("localStorage.getItem('hexSfxMuted')")&&sfx.includes('AudioContext'),'mute persisted + WebAudio');
-  assert.ok(idx.includes('id="sfxBtn"')&&idx.includes('/sfx.js?v=20261228v87'),'mute button + sfx script');
+  assert.ok(idx.includes('id="sfxBtn"')&&idx.includes('/sfx.js?v=20261228v88'),'mute button + sfx script');
   for(const hook of ["sfx('select')","sfx('flip',140)","sfx('tutorial-next')",
     "card.special:'place'","state.lastMove.card","'win':'lose'"])
     assert.ok(app.includes(hook),'sfx hook '+hook);
@@ -2248,7 +2257,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
 {
   const fs=require('fs'),app=fs.readFileSync('public/app.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8');
   assert.ok(css.includes('body.in-game{position:fixed;inset:0;width:100%;max-width:100dvw;overflow:clip}'),'battle body fixed, cannot pan sideways');
-  assert.ok(css.includes('score-frame.webp?v=20261228v87'),'rebuilt score-frame cache-busted');
+  assert.ok(css.includes('score-frame.webp?v=20261228v88'),'rebuilt score-frame cache-busted');
   assert.ok(app.includes('document.activeElement.blur')&&app.includes('window.scrollTo(0,0)'),'enterGame resets focus scroll');
   // black rectangle baked into score-frame bottom centre (x462-722,y264-311)
   // must be gone: centre-bottom pixel is backdrop navy, not near-black fill
@@ -2259,14 +2268,14 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
 // v85 room setup must show room-code input + Join (was under setup screen)
 {
   const fs=require('fs'),fl=fs.readFileSync('public/flow.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8'),idx=fs.readFileSync('public/index.html','utf8');
-  assert.ok(fl.includes("const JOIN_H=(setup&&currentMode()==='room')?520:0"),'room setup reserves join section height');
+  assert.ok(fl.includes("const JOIN_H=(setup&&currentMode()==='room')?920:0"),'room setup reserves join section height');
   assert.ok(fl.includes("$('joinRow').style.cssText=")&&fl.includes('JOIN_H*ss+gapPx'),'join row laid out between deal panel and GO');
   assert.ok(fl.includes('key!==layoutKey')&&fl.includes('layoutKey=key'),'relayout on setup/mode change, not only resize');
   assert.ok(css.includes('#joinRow{position:fixed;z-index:60')&&css.includes('#joinRow[hidden]{display:none!important}'),'join row above setup screen, hidden attr still wins');
   assert.ok(idx.includes('id="joinRow"')&&idx.includes('id="fCode"')&&idx.includes('data-act="join"'),'join input + button present');
   for(const [w,h] of [[390,844],[360,740],[430,932],[375,667]]){
-    const TOTAL=3220, ss=Math.min(h/TOTAL,(Math.min(w,480)/1449)*1.1), extra=Math.max(0,h-TOTAL*ss);
-    assert.ok(TOTAL*ss+extra*0.94<=h+0.01&&520*ss-24>=80,'room setup one screen + tappable join '+w+'x'+h);
+    const TOTAL=3620, ss=Math.min(h/TOTAL,(Math.min(w,480)/1449)*1.1), extra=Math.max(0,h-TOTAL*ss);
+    assert.ok(TOTAL*ss+extra*0.94<=h+0.01&&920*ss-24>=140,'room setup one screen + tappable join '+w+'x'+h);
   }
 }
 
