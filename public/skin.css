@@ -1,0 +1,118 @@
+/* 紅藍之境外觀層：只改樣式，刪除呢個檔嘅 <link> 就還原 */
+body{background:#070B2A url(img/bg.webp) center top/cover fixed;padding:10px}
+.sign{border:0;box-shadow:none;background:none;padding:4px;margin-bottom:6px}
+.sign h1{font:italic 900 26px Montserrat,system-ui,sans-serif;letter-spacing:.08em;text-shadow:-6px 0 16px #00A8FF,6px 0 16px #FF2E43}
+.sign p{color:#cbd5e1;text-shadow:none}
+.panel{max-width:480px;background:rgba(7,11,42,.6);border:1px solid;border-image:linear-gradient(90deg,#00A8FF,#FF2E43) 1;border-radius:0;box-shadow:0 0 24px rgba(0,0,0,.5)}
+.authbox,.playerbar,.helpbox{background:rgba(10,25,47,.88);border:1px solid #27457d;border-radius:14px}
+input,select{border-color:#27457d;background:#0b1236}
+.tab{border-color:#27457d;background:#0b1236}
+.mode-tabs .tab{min-height:72px;border-radius:14px}
+.mode-tabs .tab.active{border-color:#FFD15C;background:#3d2f12;color:#FFD15C;box-shadow:0 0 14px rgba(255,209,92,.6)}
+.playbtn,.bigbtn.playbtn{min-height:62px;border:0;border-radius:0;background:linear-gradient(#34d399,#059669);color:#04231a;font-size:22px;box-shadow:none;clip-path:polygon(20px 0,calc(100% - 20px) 0,100% 50%,calc(100% - 20px) 100%,20px 100%,0 50%)}
+.bottomnav{background:#080e28;border-top:1px solid #27457d}
+.navbtn.active{color:#FFD15C}
+.score{border:2px solid #00A8FF;background:#0A192F;border-radius:14px}
+.score.red{border-color:#FF2E43;background:#2A0A12}
+.score.blue::before,.score.red::before{content:"";display:block;width:48px;height:48px;margin:0 auto;border-radius:50%;background:url(img/blu.webp) top/cover}
+.score.red::before{background-image:url(img/rex.webp)}
+.score b{font-style:italic;font-size:34px}
+.hex.empty polygon{fill:#0b1232;stroke:#34406e}
+.hex.blue polygon{fill:#0A192F;stroke:#00A8FF}
+.hex.red polygon{fill:#2A0A12;stroke:#FF2E43}
+.hex image{pointer-events:none}
+.hex text{fill:#fff;font-weight:900;paint-order:stroke;stroke:#050816;stroke-width:4px;pointer-events:none}
+.hex.legal polygon{stroke:#FFD15C;stroke-width:3}
+.hand{gap:8px}
+.card,.card.redturn{width:68px;height:78px;border:0;border-radius:0;background:url(img/ice.webp) center/100% 100%;color:#fff;font-size:26px;font-weight:900;text-shadow:0 0 4px #000,0 2px 3px #000;box-shadow:none;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.card.redturn{background-image:url(img/lava.webp)}
+.card.selected{outline:none;transform:translateY(-10px);filter:brightness(1.45) sepia(.45) drop-shadow(0 0 10px #FFD15C)}
+.card:disabled{opacity:.55}
+.card:focus-visible{outline:3px solid #FFD15C;outline-offset:-10px}
+.hero{display:block;width:calc(100% + 32px);margin:0 -16px 8px;-webkit-mask-image:linear-gradient(transparent,#000 8%,#000 88%,transparent);mask-image:linear-gradient(transparent,#000 8%,#000 88%,transparent)}
+body:not(.in-game) .sign h1,body:not(.in-game) .sign p{position:absolute;opacity:0;pointer-events:none}
+body:not(.in-game) .sign{min-height:52px}
+body:not(.in-game) .panel#lobby{border:0;background:none;box-shadow:none}
+/* 開局設定：全屏，上面主視覺，下面霓虹面板 */
+#setup{width:100%;max-width:480px;height:100%;max-height:100%;margin:auto;padding:0;border:0;border-radius:0;color:#fff;background:#070B2A url(img/bg.webp) center/cover;overflow-y:auto;text-align:center}
+#setup[open]{display:flex;flex-direction:column}
+#setup .hero{width:100%;margin:max(8px,env(safe-area-inset-top)) 0 0;flex:none}
+#setup .frame{position:relative;flex:1 0 auto;margin:0 10px 12px;padding:14px 16px;border:3px solid transparent;border-radius:20px;background:linear-gradient(#0a1533f5,#0b0f2cf5) padding-box,linear-gradient(90deg,#22b8ff,#8b5cf6,#ff3b55) border-box;box-shadow:-6px 0 22px #00A8FF99,6px 0 22px #FF2E4399,inset 0 0 0 5px #0a1533,inset 0 0 0 6px #3b5b9a}
+#setupClose{position:absolute;top:-18px;right:-4px;width:48px;height:52px;border:0;color:#fff;font-size:22px;background:radial-gradient(#10204a 60%,#60a5fa 64%);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+#setup h2{margin:6px 0 0;font-size:34px;font-weight:900;background:linear-gradient(90deg,#5fd4ff 20%,#d8b4fe,#ff7a8a 80%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 8px #7c6cff)}
+.sub{margin:0 0 8px;color:#9fb0d0;font-size:15px}
+html[lang^="zh"] .sub::after{content:"對局設定"}
+#setup h3{margin:12px 0 8px;font-size:17px;text-align:left}
+#setup h3::before{content:"⬡ ";color:#ff6b81}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.chips button,#setup .playbtn{position:relative;isolation:isolate;border:0;clip-path:polygon(16px 0,calc(100% - 16px) 0,100% 50%,calc(100% - 16px) 100%,16px 100%,0 50%);background:var(--edge)}
+.chips button::before,#setup .playbtn::before{content:"";position:absolute;inset:3px;z-index:-1;clip-path:inherit;background:var(--fill)}
+.chips button{--edge:#38bdf8;--fill:linear-gradient(#1b3a68,#0f2547);min-height:66px;padding:6px 14px;color:#8fdcff;font-size:14px;font-weight:900}
+.chips button:last-child{--edge:#fb5a6e;--fill:linear-gradient(#58202e,#35111d);color:#ff9aa8}
+.chips button[aria-pressed="true"]{--edge:#ffe08a;--fill:linear-gradient(#b8871f,#6e4c0e);color:#fff}
+.chips button[data-value="medium"]::after{content:"★";display:block;color:#FFD15C;font-size:11px}
+html[lang^="zh"] .chips button[data-value="medium"]::after{content:"推薦"}
+.specrow{display:flex;align-items:center;gap:12px;margin-top:16px;padding:10px 12px;border:2px solid #3b5b9a;border-radius:12px;background:#111d40;font-size:19px;text-align:left}
+.specrow b{flex:1}
+#specToggle{width:84px;height:44px;border-radius:22px;border:2px solid #4ade80;background:#15803d;color:#fff;font-weight:900;display:flex;align-items:center;justify-content:space-between;padding:0 6px 0 12px;box-shadow:0 0 12px #22c55e}
+#specToggle::after{content:"";width:28px;height:28px;border-radius:50%;background:#dcfce7}
+#specToggle[aria-checked="false"]{flex-direction:row-reverse;border-color:#64748b;background:#334155;box-shadow:none;padding:0 12px 0 6px}
+#specAll{min-height:44px;background:none;border:0;color:#9fb0d0;font-size:13px}
+#specAll::before{content:"☐ "}#specAll[aria-pressed="true"]{color:#FFD15C}#specAll[aria-pressed="true"]::before{content:"☑ "}
+#setup .playbtn{--edge:linear-gradient(#ffe08a,#b8871f);--fill:linear-gradient(#34d058,#0c7a34);display:block;width:88%;min-height:78px;margin:10px auto 4px;font-size:0;box-shadow:none}
+#setup .playbtn::after{content:"GO";font:900 40px Montserrat,system-ui,sans-serif;color:#eafff0;text-shadow:0 0 10px #86efac}
+#setup .frame{display:flex;flex-direction:column;justify-content:space-evenly}
+#setup .chips button{font-size:20px}
+html[lang^="zh"] #setup .chips button[data-value="medium"]::after{font-size:12px}
+/* 設計圖版面 */
+.screen{position:fixed;inset:0;z-index:50;background:#09112b;overflow:hidden;font-family:"Noto Sans TC",sans-serif;font-weight:900}
+.screen[hidden],#joinRow[hidden],#fToast[hidden]{display:none}
+#fLobby{background:linear-gradient(90deg,#0c2142,#0d1430 50%,#2a1024)}
+/* 圖未載入／闊屏兩邊用同一張圖模糊墊底，唔好出黑邊 */
+#fLobby::before,#fSetup::before{content:"";position:absolute;inset:0;background:url(img/lobby.webp) center/cover;filter:blur(24px) brightness(.55)}
+#fSetup::before{background-image:url(img/setup-art.webp)}
+.part{position:absolute;overflow:hidden}
+.part .st{position:relative;width:1449px;height:2576px;transform-origin:0 0}.st img{display:block;width:1449px}
+.st span{position:absolute;white-space:nowrap}.st span i{font-style:normal;color:#ffd666}
+/* Inner data-flow labels flow inside their slot (centred), not absolute:
+   absolute inner spans started at the slot centre and ran right,
+   overlapping neighbours / clipping at the slot edge (2026-12-28). */
+.st span>span{position:static}
+/* Selected hotspots: frame is an SVG stroke following the art's
+   cut corners, not a rounded-rect box-shadow ring (2026-12-28).
+   Lobby mode cards cut top-left + bottom-right only; setup cards
+   cut all four corners. Glow via drop-shadow follows the stroke. */
+.hot{position:absolute;margin:0;padding:0;min-height:0;border:0;background:none;box-shadow:none;border-radius:0;cursor:pointer}
+.hot:focus-visible{outline:10px solid #fff}
+.hot.on::before{content:"";position:absolute;inset:0;pointer-events:none;background:center/100% 100% no-repeat}
+#fLobby .hot.on{filter:drop-shadow(0 0 16px rgba(255,180,0,.85)) drop-shadow(0 0 44px rgba(255,180,0,.4))}
+#fLobby .hot.on::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 380 302'%3E%3Cpolygon points='58,5 375,5 375,244 322,297 5,297 5,58' fill='none' stroke='%23ffe08a' stroke-width='9'/%3E%3C/svg%3E")}
+#fSetup .hot.on{filter:drop-shadow(0 0 14px rgba(79,195,255,.85)) drop-shadow(0 0 40px rgba(79,195,255,.4))}
+#fSetup .hot.on[data-act^="size:"]::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 348 400'%3E%3Cpolygon points='36,5 312,5 343,36 343,364 312,395 36,395 5,364 5,36' fill='none' stroke='%234fc3ff' stroke-width='8'/%3E%3C/svg%3E")}
+#fSetup .hot.on[data-act^="special:"]::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 348 330'%3E%3Cpolygon points='36,5 312,5 343,36 343,294 312,325 36,325 5,294 5,36' fill='none' stroke='%234fc3ff' stroke-width='8'/%3E%3C/svg%3E")}
+.hot.dim{-webkit-backdrop-filter:grayscale(.7) brightness(.65);backdrop-filter:grayscale(.7) brightness(.65)}
+#joinRow{position:absolute;left:50%;transform:translateX(-50%);bottom:4px;display:flex;gap:8px;width:min(320px,90%)}
+#joinRow input{flex:1;min-width:0;margin:0;height:40px}#joinRow button{width:76px;min-height:40px;margin:0}
+#splash{z-index:999}
+#fToast{position:fixed;z-index:1000;left:5%;right:5%;bottom:90px;padding:12px;border-radius:12px;background:#3b1224;border:1px solid #FF2E43;color:#fff;text-align:center}
+#fDel{width:min(330px,90vw);padding:20px;border:2px solid #FF2E43;border-radius:18px;background:#0f1a3c;color:#fff;text-align:center;box-shadow:0 0 30px #ff2e4388}
+#fDel::backdrop{background:#030614cc}#fDel div{display:flex;gap:10px}#fDel button{flex:1;min-height:48px;border-radius:12px;border:1px solid #47608f;background:#1b2747;color:#fff;font-weight:900}#fDel button[value=yes]{background:#c81e36;border-color:#ff6b7a}
+.part.part{min-width:0;max-width:none;font-size:16px}
+#splash{position:fixed;inset:0;width:100%;height:100%;max-width:none;min-height:0;margin:0;padding:0;border:0;border-radius:0;display:flex;align-items:center;justify-content:center;background:#070B2A;box-shadow:none}
+#splash img{width:100%;height:100%;object-fit:cover}
+.screen .st span{text-align:center}
+#fSetup .st span{width:800px}
+#fLobby .st span i{color:#4ade80}
+
+/* Lobby hero animation: overlays are crops of lobby.webp itself
+   (background-size = full art, offset per character), edges masked
+   so floating never shows a rectangle. */
+.hero-anim{position:absolute;pointer-events:none;background:url(img/lobby.webp?v=20261228v20) no-repeat;background-size:1449px 2576px;-webkit-mask-image:radial-gradient(ellipse 72% 72% at 50% 50%,#000 58%,transparent 98%);mask-image:radial-gradient(ellipse 72% 72% at 50% 50%,#000 58%,transparent 98%)}
+.hero-anim.blu{left:120px;top:490px;width:440px;height:730px;background-position:-120px -490px;animation:heroFloat 3.6s ease-in-out infinite alternate}
+.hero-anim.rex{left:890px;top:515px;width:460px;height:705px;background-position:-890px -515px;animation:heroFloat 3.6s ease-in-out -1.8s infinite alternate}
+.hero-anim.vs{left:550px;top:590px;width:350px;height:550px;background-position:-550px -590px;animation:vsPulse 1.8s ease-in-out infinite alternate}
+@keyframes heroFloat{from{transform:translateY(0);filter:brightness(1) drop-shadow(0 0 6px rgba(125,211,252,.25))}to{transform:translateY(-14px);filter:brightness(1.13) drop-shadow(0 0 26px rgba(125,211,252,.55))}}
+.hero-anim.rex{animation-name:heroFloatRex}
+@keyframes heroFloatRex{from{transform:translateY(-14px);filter:brightness(1.13) drop-shadow(0 0 26px rgba(255,90,60,.55))}to{transform:translateY(0);filter:brightness(1) drop-shadow(0 0 6px rgba(255,90,60,.25))}}
+@keyframes vsPulse{from{transform:scale(1);filter:brightness(1) drop-shadow(0 0 8px rgba(255,209,92,.45));opacity:.94}to{transform:scale(1.055);filter:brightness(1.28) drop-shadow(0 0 34px rgba(255,209,92,.95));opacity:1}}
+@media (prefers-reduced-motion:reduce){.hero-anim{animation:none}}

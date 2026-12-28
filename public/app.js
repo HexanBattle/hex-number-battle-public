@@ -2,11 +2,116 @@
 const $=id=>document.getElementById(id);
 const t=(k,v)=>window.I18N.t(k,v);
 window.I18N.init();
-const ICONS={lock:'🔒',bomb:'💣',reverse:'⇄',seal:'⛔',boost:'⬆',weaken:'⬇',wild:'★',extra:'↺',swap:'⇋',copy:'⧉',repair:'✚'};
+// Single version source: <meta name="hex-version"> in index.html, kept in
+// sync with the ?v= cache-busting refs by test.js. Shown in welcome/home footers.
+const HEX_VERSION=document.querySelector('meta[name="hex-version"]')?.content||'';
+document.querySelectorAll('[data-version]').forEach(el=>{el.textContent=HEX_VERSION;});
+const ICONS=window.SpecialIcons; // detailed SVG icons, one colour/glow per card (special-icons.js)
 let mode='room', session=null, state=null, selected=null, poll=null, gameMenuOpen=false;
+let tutorial=null; // client-only guided game: no server, no energy/record/XP/tokens
+const hexReturningPlayer=!!(localStorage.getItem('hexDeviceId')||localStorage.getItem('hexName'));
 let deviceId=localStorage.getItem('hexDeviceId');
 if(!deviceId){deviceId=Math.random().toString(36).slice(2)+Date.now();localStorage.setItem('hexDeviceId',deviceId);}
 $('name').value=localStorage.getItem('hexName')||'';
+// Collection hexes: distinct-colour SVG icon per card, no emoji.
+document.querySelectorAll('[data-special-card]').forEach(el=>{
+  el.insertAdjacentHTML('afterbegin',ICONS.svg(el.dataset.specialCard,{className:'special-icon'}));});
+// Rules page demos: STEP1 big fast drop; STEP2 brisk but readable staging
+// (drop 350ms, pulse 1100ms, flips 1900ms, keep 3600ms).
+// STEP3 near-full board Blu 45 / Rex 25, 3 empties; every final move flips
+// neighbours so BOTH scores change: red 10 flips 7 (38/42), blue 12 flips
+// 10+3 (63/29), red 8 flips 4+3 (56/44). Place -> flip -> scores follow.
+document.querySelectorAll('[data-racc]').forEach(h=>{
+  h.onclick=()=>h.parentNode.classList.toggle('open');});
+let rulesTimers=[];
+function rulesDemo(){
+  const atk=$('rAttack'),pulse=$('rPulse'),stage=$('rStage');
+  if(!atk||!pulse)return;
+  rulesTimers.forEach(id=>clearTimeout(id));rulesTimers=[];
+  const flips=[...document.querySelectorAll('.rflip-tile')];
+  const keeps=[...document.querySelectorAll('.rkeep-tile')];
+  const fb=[...document.querySelectorAll('.rflip-badge')];
+  const kb=[...document.querySelectorAll('.rkeep-badge')];
+  atk.classList.remove('hex-drop-in');pulse.classList.remove('pulse-ring');
+  atk.setAttribute('opacity','0');pulse.setAttribute('opacity','0');
+  flips.forEach(g=>{g.classList.remove('flip-anim');
+    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20261228v70');});
+  keeps.forEach(g=>g.classList.remove('keep-pulse'));
+  fb.concat(kb).forEach(g=>g.setAttribute('opacity','0'));
+  if(stage){stage.textContent=t('rStagePlace');stage.setAttribute('fill','#bae6fd');}
+  const cap=$('rStep1Cap');if(cap)cap.textContent=t('rStep1cap');
+  const cells=[...document.querySelectorAll('.rscore-cell')];
+  const scoreFlips=[...document.querySelectorAll('.rscore-flip')];
+  scoreFlips.forEach(g=>{g.classList.remove('flip-anim');
+    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20261228v70');});
+  const moves=[...document.querySelectorAll('.rmove-cell')].sort((a,b)=>a.dataset.move-b.dataset.move);
+  const empties=[...document.querySelectorAll('.rscore-empty')];
+  const rings=[...document.querySelectorAll('.rcount-ring')];
+  const sb=$('rScoreBlue'),sr=$('rScoreRed'),win=$('rScoreWin'),scap=$('rScoreCap');
+  let b=45,r=25;
+  if(sb)sb.textContent='45';if(sr)sr.textContent='25';if(win)win.hidden=true;
+  if(scap)scap.textContent=t('rScoreCap');
+  rings.forEach(x=>x.classList.remove('on'));
+  empties.forEach(x=>x.classList.remove('gone'));
+  moves.forEach(cell=>{cell.classList.add('rfill-reset','rfill-pending');cell.classList.remove('rfill-in');});
+  void document.body.offsetWidth;
+  moves.forEach(cell=>cell.classList.remove('rfill-reset'));
+  // STEP3: place -> flip neighbours -> both scores change.
+  const scoreMoveTimes=[1100,3200,5300],flipDelay=480,scoreDelay=950;
+  moves.forEach((cell,i)=>{
+    rulesTimers.push(setTimeout(()=>{
+      const empty=empties.find(x=>x.dataset.move===cell.dataset.move);
+      if(empty)empty.classList.add('gone');
+      cell.classList.remove('rfill-pending');cell.classList.add('rfill-in');
+      const ring=rings[cells.indexOf(cell)];if(ring)ring.classList.add('on');
+    },scoreMoveTimes[i]));
+    rulesTimers.push(setTimeout(()=>{
+      scoreFlips.filter(g=>g.dataset.flips.split(',').includes(String(i+1))).forEach(g=>{
+        void g.getBBox;g.classList.add('flip-anim');
+        const ring=rings[cells.indexOf(g)];if(ring)ring.classList.add('on');
+        rulesTimers.push(setTimeout(()=>{g.querySelector('.rscore-flip-img')
+          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20261228v70');},325));
+      });
+      if(scap)scap.textContent=t('rScoreFlipCap',{name:cell.dataset.owner==='blue'?'Blu':'Rex',
+        val:cell.dataset.val,flip:cell.dataset.flip,gain:cell.dataset.gain,
+        opp:cell.dataset.owner==='blue'?'Rex':'Blu',loss:cell.dataset.loss});
+    },scoreMoveTimes[i]+flipDelay));
+    rulesTimers.push(setTimeout(()=>{
+      if(cell.dataset.owner==='blue'){b+=+cell.dataset.gain;r-=+cell.dataset.loss;}
+      else{r+=+cell.dataset.gain;b-=+cell.dataset.loss;}
+      if(sb){sb.textContent=b;sb.classList.remove('score-pop');void sb.offsetWidth;sb.classList.add('score-pop');}
+      if(sr){sr.textContent=r;sr.classList.remove('score-pop');void sr.offsetWidth;sr.classList.add('score-pop');}
+    },scoreMoveTimes[i]+scoreDelay));
+  });
+  rulesTimers.push(setTimeout(()=>{
+    if(scap)scap.textContent='Blu 56 · Rex 44';
+    if(win)win.hidden=false;
+  },7000));
+  rulesTimers.push(setTimeout(()=>{void atk.getBBox;atk.classList.add('hex-drop-in');},350));
+  rulesTimers.push(setTimeout(()=>{void pulse.getBBox;pulse.classList.add('pulse-ring');},1100));
+  rulesTimers.push(setTimeout(()=>{
+    if(stage){stage.textContent=t('rStageFlip');stage.setAttribute('fill','#7eeeff');}
+    flips.forEach((g,i)=>rulesTimers.push(setTimeout(()=>{
+      void g.getBBox;g.classList.add('flip-anim');
+      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20261228v70');
+        if(fb[i])fb[i].setAttribute('opacity','1');},325);
+    },i*220)));
+  },1900));
+  rulesTimers.push(setTimeout(()=>{
+    if(stage){stage.textContent=t('rStageKeep');stage.setAttribute('fill','#fda4af');}
+    keeps.forEach(g=>g.classList.add('keep-pulse'));
+    kb.forEach(g=>g.setAttribute('opacity','1'));
+  },3600));
+  rulesTimers.push(setTimeout(rulesDemo,9200));
+}
+function rulesSyncText(){
+  document.querySelectorAll('[data-reach]').forEach(el=>{
+    el.textContent=t('rEach',{n:el.dataset.reach});});
+  const cap=$('rStep1Cap');if(cap)cap.textContent=t('rStep1cap');
+}
+if($('rTutorialBtn'))$('rTutorialBtn').onclick=()=>startTutorial();
+window.addEventListener('hex-lang-change',()=>{rulesSyncText();if(typeof setTimeout==='function')rulesDemo();if(tutorial)renderTutorial();});
+rulesSyncText();if(typeof setTimeout==='function')rulesDemo();
 
 async function api(path,body){
   const r=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',
@@ -21,8 +126,8 @@ let currentUser=null, authProviders={}, profileRefreshedFor=null;
 let leavePromptShown=false, suppressLeavePrompt=false, lastGuestLevel=null;
 const providerLabel=p=>p==='email'?t('emailWord'):p==='guest'?t('guest'):p==='google'?'Google':'Apple';
 function friendlyError(msg){
-  const map={out_of_energy:t('outEnergy'),opponent_out_of_energy:t('outEnergyOpponent'),game_not_finished:t('draw'),tickets_full:t('outEnergy'),room_not_found:t('joinPlaceholder'),
-    room_full:t('joinPlaceholder'),waiting_for_opponent:t('waitingJoin'),
+  const map={out_of_energy:t('outEnergy'),opponent_out_of_energy:t('outEnergyOpponent'),game_not_finished:t('draw'),tickets_full:t('outEnergy'),room_not_found:t('roomGone'),
+    room_full:t('roomGone'),waiting_for_opponent:t('waitingJoin'),
     game_finished:t('draw'),not_your_turn:t('oppTurn'),
     card_not_in_hand:t('pickCard'),cell_occupied:t('coachSelected'),
     cell_not_found:t('coachSelected'),not_enough_tokens:t('errNotEnoughTokens'),
@@ -38,6 +143,7 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 // Bottom-nav views: home is play-first; profile/shop/offers/help are
 // separate screens so the lobby is never one long scroll.
 function showView(name){
+  document.body.dataset.view=name;
   for(const v of ['home','profile','shop','offers','help'])
     $('view-'+v).classList.toggle('hidden',v!==name);
   document.querySelectorAll('#bottomNav .navbtn').forEach(b=>{
@@ -83,6 +189,7 @@ function guestProgressText(u){
     ?' · '+t('record',{w:u.wins||0,l:u.losses||0,d:u.draws||0}):'';
   return t('guestProgress',{level:u.level||1,xp:u.xp||0,record});
 }
+let guestPopKey=null,guestPopDismissed=false;
 function updateGuestReminders(){
   const u=currentUser, show=guestHasProgress(u);
   const banner=$('guestBanner'), gameBox=$('guestGameReminder');
@@ -100,8 +207,10 @@ function updateGuestReminders(){
     }
   }
   if(gameBox){
-    const finished=!!(state&&state.gameStatus==='finished');
-    gameBox.classList.toggle('hidden',!(show&&finished));
+    const finished=!!(state&&state.gameStatus==='finished'&&!tutorial);
+    const popKey=finished?(state.code||state.mode||'game')+':'+(state.finishedAt||state.moveCount||''):null;
+    if(popKey!==guestPopKey){guestPopKey=popKey;guestPopDismissed=false;}
+    gameBox.classList.toggle('hidden',!(show&&finished&&!guestPopDismissed));
     if(show&&finished)$('guestGameReminderText').textContent=
       t('gameFinishedGuest',{text:guestProgressText(u)});
   }
@@ -398,6 +507,22 @@ function openStory(){ const body=$('storyDialogBody');
 $('storyBtn').onclick=openStory;
 $('storyBtn2').onclick=openStory;
 
+let recovering=false;
+async function recoverRoom(){
+  // Server restarted/deployed mid-game and lost the in-memory room:
+  // exchange the signed resume token for a fresh identical ai/local
+  // game instead of stranding the player on a dead board.
+  if(recovering||!session||!session.resumeToken)return false;
+  recovering=true;
+  try{
+    const d=await api('/api/rooms/resume',
+      {resumeToken:session.resumeToken,name:$('name').value,deviceId});
+    enterGame(d);
+    $('gameMsg').textContent=t('roomGone');
+    return true;
+  }catch(e){ return false; }
+  finally{ recovering=false; }
+}
 function enterGame(d){
   session=d; state=d.state; selected=null;
   $('lobby').classList.add('hidden'); $('game').classList.remove('hidden');
@@ -407,7 +532,7 @@ function enterGame(d){
     const token=currentToken();
     const r=await api(`/api/rooms/${session.code}?token=${token}`);
     state=r.state; render();
-  }catch(e){} },1500);
+  }catch(e){ if(e.message==='room_not_found') recoverRoom(); } },1500);
 }
 function currentToken(){
   if(state&&state.mode==='local'&&state.turn==='red'&&session.localRedToken) return session.localRedToken;
@@ -432,7 +557,7 @@ $('createBtn').onclick=async()=>{
   if($('createBtn').disabled)return; $('createBtn').disabled=true;
   try{ localStorage.setItem('hexName',$('name').value);
     const d=await api('/api/rooms',{name:$('name').value,deviceId,mode,
-      sizeKey:$('size').value,specialMode:$('special').value});
+      sizeKey:$('size').value,specialMode:$('special').value,dealOrder:$('dealOrder')?.value||'same'});
     enterGame(d);
     if(mode==='room') $('gameMsg').textContent=t('roomCodeMsg',{code:d.code});
   }catch(e){
@@ -469,6 +594,7 @@ window.addEventListener('hex-lang-change',()=>{
   renderAuth(); renderFriends(); if(state)render();
 });
 $('gameMenuBtn').onclick=()=>{gameMenuOpen=!gameMenuOpen;render();};
+document.addEventListener('click',e=>{if(gameMenuOpen&&!e.target.closest('#gameActions')){gameMenuOpen=false;if(state)render();}});
 $('leaveBtn').onclick=()=>{
   if(isSpectator())api(`/api/rooms/${session.code}/spectate-leave`,
     {token:session.token}).catch(()=>{});
@@ -477,6 +603,7 @@ $('leaveBtn').onclick=()=>{
   document.body.classList.remove('in-game');showView('home');
 refreshWallet();loadFriends(true);};
 $('guestBindBtn').onclick=()=>{ $('leaveBtn').click(); showView('profile'); };
+$('guestReminderClose').onclick=()=>{guestPopDismissed=true;$('guestGameReminder').classList.add('hidden');};
 $('rematchBtn').onclick=async()=>{
   if(isSpectator()||$('rematchBtn').disabled)return;
   gameMenuOpen=false; $('rematchBtn').disabled=true;
@@ -492,35 +619,54 @@ $('rematchBtn').onclick=async()=>{
     }else $('gameMsg').textContent=friendlyError(e.message);
   }finally{ $('rematchBtn').disabled=false; }
 };
-$('revealBtn').onclick=async()=>{
-  if(isSpectator())return;
+async function sendReveal(op){
   try{
-    let op='request';
-    if(state.reveal.status==='requested'&&state.reveal.requestedBy!==myColor()) op='accept';
-    else if(state.reveal.status==='requested') op='cancel';
     const d=await api(`/api/rooms/${session.code}/reveal`,{token:currentToken(),op});
     state=d.state;render();
   }catch(e){$('gameMsg').textContent=t('revealFail',{msg:friendlyError(e.message)});}
+}
+$('revealBtn').onclick=()=>{
+  if(isSpectator())return;
+  gameMenuOpen=false;$('gameMenuPanel').classList.add('hidden');$('gameMenuBtn').setAttribute('aria-expanded','false');
+  let op='request';
+  if(state.reveal.status==='requested'&&state.reveal.requestedBy!==myColor()) op='accept';
+  else if(state.reveal.status==='requested') op='cancel';
+  if(op!=='request'){sendReveal(op);return;}
+  // Explain first: opponent must consent, charge only after consent.
+  $('revealBody').textContent=t((currentUser&&currentUser.revealCredits>0)?'revealConfirmBodyFree':'revealConfirmBody');
+  const dlg=$('revealDialog');
+  if(dlg&&dlg.showModal){if(!dlg.open)dlg.showModal();}
+  else if(confirm($('revealBody').textContent))sendReveal('request');
 };
+$('revealCancel').onclick=()=>$('revealDialog').close();
+$('revealConfirm').onclick=()=>{$('revealDialog').close();sendReveal('request');};
 
+// Pointy-top hexes (2026-12-28, 2A soft-deep score tiles): vertical
+// hexagons matching the special badges. Axial logic coordinates and the
+// six neighbour directions are unchanged; only the pixel mapping is
+// x=sqrt(3)*size*(q+r/2), y=1.5*size*r, vertices from -90 degrees.
 function hexPoints(cx,cy,size){
   const pts=[];
-  for(let i=0;i<6;i++){const a=Math.PI/180*(60*i-30);
+  for(let i=0;i<6;i++){const a=Math.PI/180*(60*i-90);
     pts.push((cx+size*Math.cos(a)).toFixed(1)+','+(cy+size*Math.sin(a)).toFixed(1));}
   return pts.join(' ');
 }
+function cellCenter(c,size){
+  return [Math.sqrt(3)*size*(c.q+c.r/2), 1.5*size*c.r];
+}
+const TILE_IMG={blue:'tile-blue',red:'tile-red',empty:'tile-empty',
+  'bombed-blue':'tile-bombed-blue','bombed-red':'tile-bombed-red'};
 // Fit the whole random-shaped board into the SVG viewport. Board coordinates
 // grow asymmetrically from (0,0), so a fixed viewBox clips wide/tall boards
 // on narrow screens. Compute the real bounding box of every hex (plus stroke
 // and glow padding) and use it as the viewBox: the browser then scales the
 // entire board to the container width, centred, with nothing cut off.
 function boardViewBox(cells,size){
-  const w=Math.sqrt(3)*size;
   let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
   for(const c of cells){
-    const x=w*(c.q+c.r/2), y=1.5*size*c.r;
-    // Pointy-top hex extents: half-width w/2, half-height size.
-    minX=Math.min(minX,x-w/2); maxX=Math.max(maxX,x+w/2);
+    const [x,y]=cellCenter(c,size);
+    // Pointy-top hex extents: half-width sqrt(3)/2*size, half-height size.
+    minX=Math.min(minX,x-Math.sqrt(3)/2*size); maxX=Math.max(maxX,x+Math.sqrt(3)/2*size);
     minY=Math.min(minY,y-size); maxY=Math.max(maxY,y+size);
   }
   if(!isFinite(minX)){minX=-size;minY=-size;maxX=size;maxY=size;}
@@ -532,12 +678,23 @@ function render(){
   if(!state)return;
   $('blueName').textContent=(state.players.blue?.name||t('blue'))+' · '+t('blue');
   $('redName').textContent=(state.players.red?.name||t('waitingJoin'))+' · '+t('red');
+  // Shrink long names to fit the score frame instead of clipping them
+  // (no ellipsis): both names share ONE font size so the two sides stay
+  // on the same baseline at the same size.
+  if(typeof getComputedStyle==='function'){
+    const els=[$('blueName'),$('redName')];
+    els.forEach(el=>el.style.fontSize='');
+    let fs=Math.min(...els.map(el=>parseFloat(getComputedStyle(el).fontSize)));
+    const fits=()=>els.every(el=>!el.clientWidth||el.scrollWidth<=el.clientWidth);
+    while(!fits()&&fs>6.5){fs-=.5;els.forEach(el=>el.style.fontSize=fs+'px')}
+  }
   $('blueScore').textContent=state.scores.blue;
   $('redScore').textContent=state.scores.red;
   const spec=isSpectator();
-  $('roomInfo').textContent=spec?t('spectating')
+  $('roomInfo').textContent=tutorial?t('tutTitle'):spec?t('spectating')
     :state.mode==='room'?t('room',{code:state.code})+' ⧉':t(state.mode==='ai'?'modeAI':'modeLocal');
   $('roomInfo').dataset.code=!spec&&state.mode==='room'?state.code:'';
+  if($('roomInfo').parentElement)$('roomInfo').parentElement.classList.toggle('tut-hide',!!tutorial);
   const specCount=(state.spectators||[]).length;
   const specInfo=$('spectatorInfo');
   specInfo.classList.toggle('hidden',!specCount);
@@ -545,29 +702,31 @@ function render(){
     ' · '+state.spectators.map(sp=>sp.name).join('、');
   const mine=myColor();
   const deckText=t('deck',{blue:(state.deckCounts.blue+state.hands.blue.length)+'('+state.deckCounts.blue+')',red:(state.deckCounts.red+state.hands.red.length)+'('+state.deckCounts.red+')'});
-  $('turnInfo').textContent=state.gameStatus==='finished'
+  $('turnInfo').textContent=tutorial?t('tutFree'):state.gameStatus==='finished'
     ?t(state.winner==='draw'?'draw':state.winner==='blue'?'blueWins':'redWins')
     :state.status==='waiting'?t('waitingJoin')
     :spec?t('spectatorTurn',{name:(state.players[state.turn]?.name||t(state.turn))})+' · '+deckText
     :t(state.turn===mine?'yourTurn':'oppTurn')+' · '+deckText;
   const finished=state.gameStatus==='finished';
-  if(finished)gameMenuOpen=false;
-  $('rematchBtn').classList.toggle('hidden',spec||!finished);
-  $('gameMenuBtn').classList.toggle('hidden',spec||finished);
+  $('rematchBtn').classList.toggle('hidden',!!tutorial||spec||!finished);
+  $('gameMenuBtn').classList.toggle('hidden',!!tutorial);
+  $('gameMenuPanel').classList.toggle('hidden',!!tutorial||!gameMenuOpen);
   $('gameMenuBtn').setAttribute('aria-expanded',gameMenuOpen?'true':'false');
   $('gameMenuBtn').setAttribute('aria-label',t('menu'));
   $('gameMenuBtn').title=t('menu');
-  $('leaveBtn').classList.toggle('hidden',!spec&&!finished&&!gameMenuOpen);
+  $('leaveBtn').classList.toggle('hidden',!!tutorial||!gameMenuOpen);
+  $('leaveBtn').textContent=t(finished?'leave':'leaveGame');
   const revealBtn=$('revealBtn');
   const revealAccept=state.reveal.status==='requested'&&state.reveal.requestedBy!==mine;
   const revealPending=state.reveal.status==='requested'&&state.reveal.requestedBy===mine;
-  revealBtn.classList.toggle('hidden',spec||finished||state.mode==='local'||state.reveal.status==='accepted');
+  revealBtn.classList.toggle('hidden',!!tutorial||spec||finished||state.mode==='local'||state.reveal.status==='accepted');
   revealBtn.classList.toggle('is-accept',revealAccept);
+  $('gameMenuBtn').classList.toggle('has-badge',revealAccept&&!gameMenuOpen);
   revealBtn.classList.toggle('is-pending',revealPending);
-  revealBtn.textContent=revealAccept?'✓ 👁️ 200🪙':revealPending?'👁️ 200🪙 …':'👁️ 200🪙';
+  revealBtn.textContent=revealAccept?'✓ 👁️ '+t('revealAccept'):revealPending?'👁️ '+t('revealShort')+' …':'👁️ '+t('revealShort')+' 🪙200 '+t('tokens');
   revealBtn.setAttribute('aria-label',t(revealAccept?'revealAccept':'reveal'));
   revealBtn.title=t(revealAccept?'revealAccept':'reveal');
-  if(state.gameStatus==='finished'&&!spec){
+  if(state.gameStatus==='finished'&&!spec&&!tutorial){
     const key=state.code+':'+state.moveNo;
     if(profileRefreshedFor!==key){ profileRefreshedFor=key; refreshWallet(); }
   }
@@ -575,26 +734,73 @@ function render(){
   renderJoinRequests(); renderChat();
   // first-time coach (interactive tutorial hint, dismissible by playing)
   const coach=$('coach');
-  if(!spec&&!localStorage.getItem('hexTutorialDone')&&state.gameStatus==='playing'){
+  if(!tutorial&&!spec&&!localStorage.getItem('hexTutorialDone')&&state.gameStatus==='playing'){
     coach.classList.remove('hidden');
     coach.textContent=t(selected?'coachSelected':'coachFirst');
   } else coach.classList.add('hidden');
 
   const size=state.size>36?27:state.size>20?32:38;
-  const w=Math.sqrt(3)*size;
+  // Legal-cell glow: a selected hand card (number or special) lights
+  // every empty cell it can be placed on, like 1.0. Special cards also
+  // mark their effect-target cells (cyan dashed): e.g. Repair marks the
+  // bombed neutral cells it would restore, Bomb/Reverse/Wild the
+  // numbered cells they would hit, Steal the two cells that swap.
+  const selCard=(!spec&&state.gameStatus==='playing'&&state.turn===mine&&selected)
+    ?(state.hands[mine]||[]).find(c=>c.id===selected):null;
+  const opp=mine==='blue'?'red':'blue';
+  const numbered=c=>c.owner==='blue'||c.owner==='red';
+  const isTarget=c=>{
+    if(!selCard||selCard.type!=='special')return false;
+    switch(selCard.special){
+      case 'lock': return numbered(c);
+      case 'bomb': case 'reverse': return numbered(c)&&!c.locked;
+      case 'boost': return c.owner===mine;
+      case 'weaken': return c.owner===opp;
+      case 'wild': return c.owner===opp&&!c.locked;
+      case 'repair': return c.owner==='neutral';
+      case 'copy': return c.owner===mine||(c.owner==='special'&&c.special&&c.special!=='copy');
+      case 'swap': {
+        const own=state.cells.filter(n=>n.owner===mine),foe=state.cells.filter(n=>n.owner===opp);
+        if(!own.length||!foe.length)return false;
+        const a=own.reduce((m,n)=>n.value<m.value?n:m),b=foe.reduce((m,n)=>n.value>m.value?n:m);
+        return c===a||c===b;
+      }
+      default: return false; // seal/extra: legal empties only
+    }
+  };
   const board=$('board');
   board.setAttribute('viewBox',boardViewBox(state.cells,size));
   board.setAttribute('preserveAspectRatio','xMidYMid meet');
   board.innerHTML=state.cells.map(c=>{
-    const x=w*(c.q+c.r/2), y=1.5*size*c.r;
-    const cls=c.owner===null?'empty':c.owner;
-    const label=c.owner==='special'?ICONS[c.special]||'★'
-      :(c.value!=null?c.value:'');
-    const legal=selected&&c.owner===null?' legal':'';
-    return `<g class="hex ${cls}${legal}" data-q="${c.q}" data-r="${c.r}">
-      <polygon points="${hexPoints(x,y,size-2)}"></polygon>
-      ${label!==''?`<text x="${x}" y="${y}" style="font-size:${(size*0.62).toFixed(1)}px">${label}</text>`:''}
-      ${c.locked?`<text x="${x+size*0.55}" y="${y-size*0.55}" style="font-size:${(size*0.42).toFixed(1)}px">🔒</text>`:''}
+    const [x,y]=cellCenter(c,size);
+    const cls=c.owner===null?'empty':c.owner+
+      (c.owner==='special'&&c.specialOwner?' special-'+c.specialOwner:'')+
+      (c.owner==='neutral'&&c.prevOwner?' neutral-'+c.prevOwner:'');
+    const label=c.owner==='special'?null:(c.owner==='sealed'?'\u2715':(c.value!=null?c.value:''));
+    // 2A soft-deep tile art (pointy-top, never stretched: image box is
+    // exactly sqrt(3)*size x 2*size, the art's own 260x300 ratio).
+    const tileKey=c.owner==='blue'||c.owner==='red'?c.owner
+      :c.owner==='neutral'?'bombed-'+(c.prevOwner||'blue'):'empty';
+    const tw=Math.sqrt(3)*size*0.98, th=size*2*0.98;
+    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20261228v70" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
+    const icon=c.owner==='special'
+      ?ICONS.svg(c.copiedSpecial||c.special,{x:(x-tw/2).toFixed(1),y:(y-th/2).toFixed(1),
+        width:tw.toFixed(1),height:th.toFixed(1),className:'board-special-icon',faction:c.specialOwner}):'';
+    const legal=!tutorial&&selCard&&c.owner===null?' legal':'';
+    const tutGlow=tutorial&&tutorial.targetCell&&tutorial.targetCell[0]===c.q&&tutorial.targetCell[1]===c.r?' tut-glow-cell':'';
+    const tutOpp=tutorial&&tutorial.oppCell&&tutorial.oppCell[0]===c.q&&tutorial.oppCell[1]===c.r?' tut-opp-cell':'';
+    const target=isTarget(c)?' effect-target':'';
+    const last=state.lastMove&&state.lastMove.q===c.q&&state.lastMove.r===c.r;
+    return `<g class="hex ${cls}${legal}${target}${tutGlow}${tutOpp}${last?' last':''}" data-q="${c.q}" data-r="${c.r}">
+      <polygon class="cell-hit" points="${hexPoints(x,y,size-1)}"></polygon>${tile}
+      ${c.owner==='sealed'?`<polygon class="sealed-veil" points="${hexPoints(x,y,size*0.97)}"></polygon>`:''}
+      ${legal?`<polygon class="legal-ring" points="${hexPoints(x,y,size*0.94)}"></polygon>`:''}
+      ${tutGlow?`<polygon class="tut-ring" points="${hexPoints(x,y,size*0.92)}"></polygon><circle class="tut-dot" cx="${x}" cy="${y}" r="${(size*0.14).toFixed(1)}"></circle>`:''}
+      ${tutOpp?`<polygon class="tut-ring opp" points="${hexPoints(x,y,size*0.92)}"></polygon><text class="tut-cell-label opp" x="${x}" y="${y}" dominant-baseline="central" text-anchor="middle" textLength="${(size*1.05).toFixed(1)}" lengthAdjust="spacingAndGlyphs">${t('tutOppCell')}</text>`:''}
+      ${target?`<polygon class="target-ring" points="${hexPoints(x,y,size*0.88)}"></polygon>`:''}
+      ${last?`<polygon class="last-ring" points="${hexPoints(x,y,size*0.86)}"></polygon><circle class="last-dot" cx="${(x+size*0.5).toFixed(1)}" cy="${(y-size*0.6).toFixed(1)}" r="${(size*0.11).toFixed(1)}"></circle>`:''}
+      ${icon}${label!==null&&label!==''?`<text x="${x}" y="${y}" style="font-size:${(size*0.66).toFixed(1)}px;stroke-width:${(size*0.048).toFixed(2)}px">${label}</text>`:''}
+      ${c.locked?ICONS.svg('lock',{x:(x+size*0.34).toFixed(1),y:(y-size*0.86).toFixed(1),width:(size*0.44).toFixed(1),height:(size*0.5).toFixed(1),className:'board-lock-icon'}):''}
     </g>`;
   }).join('');
   document.querySelectorAll('.hex').forEach(el=>el.onclick=()=>place(+el.dataset.q,+el.dataset.r));
@@ -608,18 +814,182 @@ function render(){
   $('hand').innerHTML='';
   hand.forEach(card=>{
     const b=document.createElement('button');
-    b.className='card'+(mine==='red'?' redturn':'')+(selected===card.id?' selected':'');
-    b.textContent=card.type==='special'?ICONS[card.special]:card.value;
+    b.className='card'+(mine==='red'?' redturn':'')+(card.type==='special'?' special-card':' number-card')+(selected===card.id?' selected':'')+(tutorial&&tutorial.targetCard===card.id?' tut-glow-card':'')+(tutorial&&(tutorial.targetCard||tutorial.targetCell||tutorial.oppCell)&&tutorial.targetCard!==card.id&&selected!==card.id?' tut-dim':'')+(tutorial&&selected===card.id?' tut-selected':'');
+    b.dataset.cardId=card.id;
+    if(card.type==='special')b.innerHTML=ICONS.svg(card.special,{className:'special-icon',faction:mine});
+    else b.textContent=card.value;
+    if(tutorial&&tutorial.targetCard===card.id){const lab=document.createElement('span');lab.className='tut-tap-label';lab.textContent=t('tutTapHere');b.appendChild(lab);}
     b.title=card.type==='special'
       ?t('special'+card.special.replace(/^./,c=>c.toUpperCase())):String(card.value);
     b.setAttribute('aria-label',b.title);
     b.disabled=state.turn!==mine||state.gameStatus!=='playing';
-    b.onclick=()=>{selected=selected===card.id?null:card.id;render();};
+    b.onclick=()=>{if(tutorial)return tutorialPick(card);selected=selected===card.id?null:card.id;render();};
     $('hand').appendChild(b);
   });
   if(state.reveal.status==='requested')
     $('gameMsg').textContent=t(state.reveal.requestedBy===mine?'revealWaiting':'revealOpponent');
 }
+
+// ---- Interactive tutorial (client-only, 2026-12-28) ----
+// Scripted 12-cell board reusing the real game screen; never calls the
+// server, so no battle count / record / XP / tokens are touched.
+// Approved standalone design: guided moves, player and opponent alternate.
+// Start blue 7+6=13 vs red 3+9+5=17. Player 5 flips red 3 (red 9 bigger,
+// red 5 ties: neither flips) 21/14; opponent 4 flips blue 3 -> 18/21;
+// Bomb greys blue 6 + red 5 -> 12/16; opponent 7 -> 12/23; player 10
+// flips red 4+3 -> 29/16; opponent 6 flips blue 4 -> 25/26; player 2
+// fills the board -> 27/26 blue wins. Done text reads live state.scores.
+const TUT_STAGES=[
+ {key:'tutPick',card:'tut5'},
+ {key:'tutPlace',cell:[2,0]},
+ {key:'tutFlip',next:true},
+ {key:'tutOpp4',auto:{cell:[0,1],value:4}},
+ {key:'tutOpp4Done',next:true},
+ {key:'tutBombPick',card:'tutBomb'},
+ {key:'tutBombPlace',cell:[2,2]},
+ {key:'tutBombDone',next:true},
+ {key:'tutOpp7',auto:{cell:[3,2],value:7}},
+ {key:'tutOpp7Done',next:true},
+ {key:'tutFillPick',card:'tut10'},
+ {key:'tutFillPlace',cell:[1,1]},
+ {key:'tutFillFlip',next:true},
+ {key:'tutOpp6',auto:{cell:[0,2],value:6}},
+ {key:'tutOpp6Done',next:true},
+ {key:'tutLastPick',card:'tut2'},
+ {key:'tutLastPlace',cell:[3,1]},
+ {key:'tutDone',done:true}];
+function tutCell(q,r,owner,value){return {q,r,owner:owner??null,value:value??null};}
+function tutScores(){
+  state.scores={blue:0,red:0};
+  for(const c of state.cells)if(c.owner==='blue'||c.owner==='red')state.scores[c.owner]+=c.value||0;
+}
+function startTutorial(){
+  clearInterval(poll);
+  if(tutorial&&tutorial.timer)clearTimeout(tutorial.timer);
+  session={code:'TUTORIAL',color:'blue',token:null};
+  state={mode:'tutorial',code:'TUTORIAL',size:12,status:'playing',gameStatus:'playing',
+    turn:'blue',winner:null,lastMove:null,spectators:[],joinRequests:[],messages:[],
+    players:{blue:{name:'Blu'},red:{name:'Rex'}},
+    hands:{blue:[{id:'tut5',type:'number',value:5},
+      {id:'tutBomb',type:'special',special:'bomb'},
+      {id:'tut10',type:'number',value:10},
+      {id:'tut2',type:'number',value:2}],red:[]},
+    deckCounts:{blue:0,red:0},
+    reveal:{status:'none',requestedBy:null},
+    cells:[tutCell(0,0,'blue',7),tutCell(1,0,'red',3),tutCell(2,0),tutCell(3,0,'red',9),
+      tutCell(0,1),tutCell(1,1),tutCell(2,1,'red',5),tutCell(3,1),
+      tutCell(0,2),tutCell(1,2,'blue',6),tutCell(2,2),tutCell(3,2)],
+    scores:{blue:13,red:17}};
+  selected=null;gameMenuOpen=false;
+  tutorial={stage:0,targetCard:'tut5',targetCell:null,oppCell:null,hint:null,timer:null,autoStage:-1};
+  $('lobby').classList.add('hidden');$('game').classList.remove('hidden');
+  document.body.classList.add('in-game','in-tutorial');
+  $('gameMsg').textContent='';
+  render();renderTutorial();
+  window.scrollTo({top:0});
+}
+function exitTutorial(view){
+  if(tutorial&&tutorial.timer)clearTimeout(tutorial.timer);
+  tutorial=null;session=null;state=null;selected=null;
+  $('tutBanner').classList.add('hidden');
+  $('game').classList.add('hidden');$('lobby').classList.remove('hidden');
+  document.body.classList.remove('in-game','in-tutorial');
+  showView(view||'help');
+}
+function tutStage(){return TUT_STAGES[tutorial.stage];}
+function tutAdvance(){tutorial.hint=null;tutorial.stage++;render();renderTutorial();tutScheduleAuto();}
+function renderTutorial(){
+  if(!tutorial)return;
+  const st=tutStage();
+  tutorial.targetCard=st.card||null;
+  tutorial.targetCell=st.cell||null;
+  tutorial.oppCell=st.auto?st.auto.cell:null;
+  const b=$('tutBanner');b.classList.remove('hidden');
+  b.classList.toggle('tut-done',!!st.done);
+  $('tutTitle').textContent='🎓 '+t('tutTitle');
+  $('tutFree').textContent=t('tutFree');
+  const prog=$('tutProgFill');
+  if(prog)prog.style.width=Math.round(tutorial.stage/(TUT_STAGES.length-1)*100)+'%';
+  const skip=$('tutSkip');
+  skip.textContent=st.done?t('tutBackHelp'):t('tutSkip');
+  skip.onclick=()=>{localStorage.setItem('hexTutorialDone','1');exitTutorial('help');};
+  $('tutText').textContent=tutorial.hint||(st.done?t(st.key,{blue:state.scores.blue,red:state.scores.red}):t(st.key));
+  const act=$('tutActions');act.innerHTML='';
+  act.className='tut-actions'+(st.next?' tut-okonly':'');
+  const mk=(label,fn,cls)=>{const btn=document.createElement('button');btn.type='button';
+    btn.className='tut-btn '+(cls||'');btn.textContent=label;btn.onclick=fn;act.appendChild(btn);};
+  if(st.next)mk(t('tutNext'),()=>tutAdvance(),'primary tut-ok');
+  if(st.done){
+    // Done destinations: AI/room open that mode's setup page (map size +
+    // specials; room also shows the join row) where Start creates the
+    // game/room; replay restarts; top-right button returns to How to play.
+    mk(t('tutPlayAI'),()=>{exitTutorial('home');
+      if(window.hexGoSetup)window.hexGoSetup('ai');},'primary tut-third');
+    mk(t('tutPlayRoom'),()=>{exitTutorial('home');
+      if(window.hexGoSetup)window.hexGoSetup('room');},'tut-third');
+    mk(t('tutAgain'),()=>startTutorial(),'tut-third');
+  }
+  if(state)render(); // glow targets just set above
+}
+function tutWrong(key){tutorial.hint=t(key);renderTutorial();
+  const b=$('tutBanner');b.classList.remove('tut-shake');void b.offsetWidth;b.classList.add('tut-shake');}
+function tutorialPick(card){
+  const st=tutStage();
+  if(st.auto)return tutWrong('tutWaitOpp');
+  if(st.card&&card.id!==st.card)return tutWrong('tutWrongCard');
+  if(st.cell)return tutWrong('tutWrongCell');
+  if(!st.card)return tutWrong('tutWrongCard');
+  tutorial.hint=null;selected=card.id;
+  tutorial.stage++;
+  render();renderTutorial();
+}
+function tutNeighbours(q,r){
+  return [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]]
+    .map(([dq,dr])=>state.cells.find(c=>c.q===q+dq&&c.r===r+dr)).filter(Boolean);
+}
+function tutorialPlace(q,r){
+  const st=tutStage();
+  if(st.auto)return tutWrong('tutWaitOpp');
+  if(!st.cell||st.cell[0]!==q||st.cell[1]!==r)return tutWrong('tutWrongCell');
+  const card=state.hands.blue.find(c=>c.id===selected);
+  if(!card)return tutWrong('tutWrongCard');
+  const cell=state.cells.find(c=>c.q===q&&c.r===r);
+  state.hands.blue=state.hands.blue.filter(c=>c.id!==card.id);
+  selected=null;tutorial.hint=null;
+  state.lastMove={q,r};
+  if(card.type==='special'){ // Bomb: neighbours grey + unscored
+    cell.owner='special';cell.special=card.special;cell.specialOwner='blue';cell.value=null;
+    for(const n of tutNeighbours(q,r))
+      if(n.owner==='blue'||n.owner==='red'){n.prevOwner=n.owner;n.owner='neutral';}
+  }else{
+    cell.owner='blue';cell.value=card.value;
+    for(const n of tutNeighbours(q,r))
+      if(n.owner==='red'&&card.value>n.value)n.owner='blue'; // strictly greater flips
+  }
+  tutScores();
+  tutorial.stage++;
+  if(tutStage().done){
+    state.gameStatus='finished';state.winner=state.scores.blue===state.scores.red?'draw':state.scores.blue>state.scores.red?'blue':'red';
+    localStorage.setItem('hexTutorialDone','1');
+  }
+  render();renderTutorial();tutScheduleAuto();
+}
+function tutScheduleAuto(){
+  const st=tutStage();
+  if(!st||!st.auto||tutorial.autoStage===tutorial.stage)return;
+  tutorial.autoStage=tutorial.stage;
+  const stageAt=tutorial.stage;
+  tutorial.timer=setTimeout(()=>{
+    if(!tutorial||tutorial.stage!==stageAt)return;
+    const [q,r]=st.auto.cell;
+    const c=state.cells.find(x=>x.q===q&&x.r===r);
+    c.owner='red';c.value=st.auto.value;state.lastMove={q,r};
+    for(const n of tutNeighbours(q,r))
+      if(n.owner==='blue'&&st.auto.value>n.value)n.owner='red'; // opponent flips by same rule
+    tutScores();tutorial.stage++;render();renderTutorial();
+  },1600);
+}
+
 function copyNeighbours(q,r){
   // Axial neighbours of (q,r) in the current board state.
   const dirs=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
@@ -637,7 +1007,7 @@ function chooseCopyEffect(options){
     options.forEach(id=>{
       const b=document.createElement('button');
       b.type='button'; b.className='copy-choice';
-      b.textContent=ICONS[id]+' '+t('special'+id.replace(/^./,c=>c.toUpperCase()));
+      b.innerHTML=ICONS.svg(id,{className:'special-icon',faction:mine})+'<span>'+t('special'+id.replace(/^./,c=>c.toUpperCase()))+'</span>';
       b.onclick=()=>finish(id);
       list.appendChild(b);
     });
@@ -647,6 +1017,7 @@ function chooseCopyEffect(options){
   });
 }
 async function place(q,r){
+  if(tutorial)return tutorialPlace(q,r);
   if(isSpectator())return;
   if(!selected){$('gameMsg').textContent=t('pickCard');return;}
   const mine=myColor();
@@ -670,7 +1041,16 @@ async function place(q,r){
     state=d.state;selected=null;
     localStorage.setItem('hexTutorialDone','1');
     $('gameMsg').textContent='';render();
-  }catch(e){$('gameMsg').textContent=t('placeFail',{msg:friendlyError(e.message)});}
+  }catch(e){
+    if(e.message==='room_not_found'&&card&&await recoverRoom()){
+      const mine2=myColor();
+      const again=(state.hands[mine2]||[]).find(c=>c.type===card.type&&
+        (card.type==='special'?c.special===card.special:c.value===card.value));
+      if(again){ selected=again.id; render(); return place(q,r); }
+      return;
+    }
+    $('gameMsg').textContent=t('placeFail',{msg:friendlyError(e.message)});
+  }
 }
 
 // ---- friends, presence, join approval, chat ----
@@ -759,6 +1139,7 @@ $('friendsBox').addEventListener('click',async e=>{
       renderFriends();
       if(acc)$('friendsMsg').textContent=t('friendNowFriends');
     }else if(rem){
+      if(window.confirmFriendRemove&&!await confirmFriendRemove(rem.dataset.friendRemove))return;
       friendsData=await api('/api/friends/remove',{id:rem.dataset.friendRemove});
       renderFriends(); $('friendsMsg').textContent=t('friendRemoved');
     }else if(join){
@@ -832,6 +1213,7 @@ function renderChat(){
   if(chatExpanded)chatUnreadCount=0;
   lastChatCount=msgs.length;
   $('chatPanel').classList.toggle('hidden',!chatExpanded);
+  box.classList.toggle('chat-open',chatExpanded);
   $('chatToggleBtn').setAttribute('aria-expanded',chatExpanded?'true':'false');
   $('chatChevron').textContent=chatExpanded?'▾':'▸';
   const unread=$('chatUnread');
@@ -894,3 +1276,20 @@ $('roomInfo').addEventListener('click',async()=>{
  catch(e){const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();$('gameMsg').textContent='✓ '+t('room',{code});}
 });
 (function(){const q=new URLSearchParams(location.search).get('room');if(q&&$('joinCode'))$('joinCode').value=q.toUpperCase();})();
+
+// First open: brand-new players get a welcome card into the tutorial;
+// returning players (existing device/name) and anyone who finished or
+// skipped it never see it again. Room-invite links skip it too.
+(function(){
+  const roomLink=new URLSearchParams(location.search).get('room');
+  if(hexReturningPlayer||roomLink||localStorage.getItem('hexTutorialDone'))return;
+  const w=$('tutWelcome');if(!w)return;
+  const sync=()=>{$('tutWelcomeTitle').textContent=t('tutWelcomeTitle');
+    $('tutWelcomeText').textContent=t('tutWelcomeText');
+    $('tutWelcomeStart').textContent=t('tutWelcomeStart');
+    $('tutWelcomeSkip').textContent=t('tutSkip');};
+  sync();window.addEventListener('hex-lang-change',sync);
+  w.classList.remove('hidden');
+  $('tutWelcomeStart').onclick=()=>{w.classList.add('hidden');startTutorial();};
+  $('tutWelcomeSkip').onclick=()=>{localStorage.setItem('hexTutorialDone','1');w.classList.add('hidden');};
+})();
