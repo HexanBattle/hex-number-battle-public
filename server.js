@@ -87,6 +87,34 @@ const DEFAULT_PRODUCTS = [
 const uid = () => crypto.randomBytes(12).toString('hex');
 const randomToken = () => crypto.randomBytes(32).toString('base64url');
 const hashToken = t => crypto.createHash('sha256').update(String(t)).digest('hex');
+// Private-room password: optional, room mode only. The plaintext is never
+// stored or returned; rooms keep only a salted scrypt hash in memory.
+const ROOM_PASSWORD_MIN=4, ROOM_PASSWORD_MAX=20;
+function normalizeRoomPassword(v){
+  if (v===undefined||v===null) return '';
+  return String(v).trim();
+}
+function roomPasswordError(v){
+  const pw=normalizeRoomPassword(v);
+  if (!pw) return null;
+  return (pw.length<ROOM_PASSWORD_MIN||pw.length>ROOM_PASSWORD_MAX)
+    ? 'room_password_invalid' : null;
+}
+function hashRoomPassword(pw){
+  const salt=crypto.randomBytes(16).toString('hex');
+  const hash=crypto.scryptSync(pw,salt,32).toString('hex');
+  return {salt,hash};
+}
+function roomHasPassword(room){ return !!(room&&room.passwordHash&&room.passwordSalt); }
+function checkRoomPassword(room,v){
+  if (!roomHasPassword(room)) return null;
+  const pw=normalizeRoomPassword(v);
+  if (!pw) return 'room_password_required';
+  const got=crypto.scryptSync(pw,room.passwordSalt,32);
+  const want=Buffer.from(room.passwordHash,'hex');
+  return (got.length===want.length&&crypto.timingSafeEqual(got,want))
+    ? null : 'room_password_wrong';
+}
 function shuffle(arr, rng) {
   const a = arr.slice();
   for (let i=a.length-1;i>0;i--){ const j=Math.floor(rng()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
@@ -1571,6 +1599,8 @@ function friendSummary(a){
   const online=isOnline(a.id);
   return { id:a.id, name:a.name, level:levelFromXp(a.xp), online,
     waitingRoom, spectateRoom,
+    waitingRoomPrivate:!!(waitingRoom&&roomHasPassword(store.getRoom(waitingRoom))),
+    spectateRoomPrivate:!!(spectateRoom&&roomHasPassword(store.getRoom(spectateRoom))),
     status:waitingRoom?'waiting':spectateRoom?'in_game':online?'online':'offline' };
 }
 function friendsPayload(me){
@@ -1697,7 +1727,7 @@ function publicState(room, viewerColor){
     ? g.hands[color]
     : g.hands[color].map(()=>({ hidden:true }));
   return {
-    code:room.code, mode:room.mode, status:room.status,
+    code:room.code, mode:room.mode, status:room.status, privateRoom:roomHasPassword(room),
     players:{ blue:room.players.blue?{name:playerDisplayName(room.players.blue)}:null,
               red:room.players.red?{name:playerDisplayName(room.players.red)}:null },
     you:viewerColor, spectator,
@@ -1776,7 +1806,7 @@ async function readBody(req){
     return Object.fromEntries(new URLSearchParams(raw));
   try{ return JSON.parse(raw||'{}'); }catch{ return {}; }
 }
-const MIME={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon'};
+const MIME={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon','.wav':'audio/wav'};
 const magicRate = new Map(); // email/ip -> [timestamps]
 function magicRateOk(key){
   const now=Date.now(), arr=(magicRate.get(key)||[]).filter(t=>now-t<15*60*1000);
@@ -2672,7 +2702,7 @@ const server = http.createServer(async (req,res)=>{
       if (!me) createSession(res, req, acct);
       return acct;
     };
-    const makeRoom=(acct,mode,sizeKey,specialMode,dealOrder)=>{
+    const makeRoom=(acct,mode,sizeKey,specialMode,dealOrder,roomPassword='')=>{
       const level=levelFromXp(acct.xp); // server-authoritative; never trust client level
       const code=roomCode();
       const room={ code, mode, status: mode==='room'?'waiting':'playing',
@@ -2683,7 +2713,9 @@ const server = http.createServer(async (req,res)=>{
         game:newGame({sizeKey,specialMode,level,unlockedSpecials:acct.unlockedSpecials,dealOrder}),
         poolLevel:level,poolUnlocked:(acct.unlockedSpecials||[]).slice(),
         creatorLevel:level,creatorUnlocked:(acct.unlockedSpecials||[]).slice(),
-        reveal:{status:'none',requestedBy:null}, joinRequests:[], messages:[], spectators:[] };
+        reveal:{status:'none',requestedBy:null}, joinRequests:[], messages:[], spectators:[],
+        ...(roomPassword?(()=>{const h=hashRoomPassword(roomPassword);
+          return {passwordSalt:h.salt,passwordHash:h.hash};})():{}) };
       store.setRoom(code,room);
       return room;
     };
@@ -2696,10 +2728,13 @@ const server = http.createServer(async (req,res)=>{
       account:publicAccount(acct,true), state:publicState(room,'blue') });
     if (p==='/api/rooms' && req.method==='POST'){
       const b=await readBody(req);
+      const mode=['room','ai','local'].includes(b.mode)?b.mode:'room';
+      const roomPassword=mode==='room'?normalizeRoomPassword(b.roomPassword):'';
+      if (mode==='room'&&roomPasswordError(roomPassword))
+        return send(res,400,{error:'room_password_invalid'});
       const acct=playerAccount(b);
       if (!spendEnergy(acct)) return send(res,402,{error:'out_of_energy',account:publicAccount(acct)});
-      const mode=['room','ai','local'].includes(b.mode)?b.mode:'room';
-      return roomSession(makeRoom(acct,mode,b.sizeKey,b.specialMode,b.dealOrder),acct,b.deviceId);
+      return roomSession(makeRoom(acct,mode,b.sizeKey,b.specialMode,b.dealOrder,roomPassword),acct,b.deviceId);
     }
     if (p==='/api/rooms/resume' && req.method==='POST'){
       const b=await readBody(req);
@@ -2745,6 +2780,8 @@ const server = http.createServer(async (req,res)=>{
       if (action==='join'){
         if (room.mode!=='room') return send(res,400,{error:'not_a_room_game'});
         if (room.players.red) return send(res,409,{error:'room_full'});
+        const pwErr=checkRoomPassword(room,b.roomPassword);
+        if (pwErr) return send(res,403,{error:pwErr,privateRoom:true});
         const acct=playerAccount(b);
         if (!spendEnergy(acct)) return send(res,402,{error:'out_of_energy',account:publicAccount(acct)});
         room.players.red={name:acct.name,accountId:acct.id,token:uid()};
@@ -2778,6 +2815,8 @@ const server = http.createServer(async (req,res)=>{
         normalizeAccount(me);
         if (!me.friends.includes(hostId))
           return send(res,403,{error:'not_friends'});
+        const pwErr=checkRoomPassword(room,b.roomPassword);
+        if (pwErr) return send(res,403,{error:pwErr,privateRoom:true});
         refreshEnergy(me);
         if (me.energy<1) return send(res,402,{error:'out_of_energy',
           account:publicAccount(me)});
@@ -2802,6 +2841,8 @@ const server = http.createServer(async (req,res)=>{
         normalizeAccount(me);
         if (!playerIds.some(id=>id&&me.friends.includes(id)))
           return send(res,403,{error:'not_friends'});
+        const pwErr=checkRoomPassword(room,b.roomPassword);
+        if (pwErr) return send(res,403,{error:pwErr,privateRoom:true});
         room.spectators=room.spectators||[];
         let spec=room.spectators.find(sp=>sp.accountId===me.id);
         if (!spec){

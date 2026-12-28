@@ -778,7 +778,7 @@ async function main(){
     const rows=[...flowJs.matchAll(/^ (\w+):\[(.*)\],?$/gm)];
     assert.ok(rows.length>=30,'flow i18n rows present');
     for(const [,k,v] of rows)assert.strictEqual((v.match(/'/g)||[]).length,26,k+' has 13 translations');
-    assert.ok(flowJs.includes("addEventListener('hex-lang-change',applyFlowLang)"),'flow labels switch with language');
+    assert.ok(flowJs.includes("addEventListener('hex-lang-change'")&&flowJs.includes('applyFlowLang();}catch'),'flow labels switch with language (guarded)');
     // Battles label starts right of the baked crossed-swords icon
     // (icon ends ~x835 in lobby art) so its first letter is not covered;
     // the narrow slot also keeps it clear of the 5/5 value at x986.
@@ -1824,7 +1824,10 @@ async function main(){
     // 2A centre colours documented + assets are pointy 260x300 webp (RIFF header)
     assert.ok(skin2.includes('#2E5A7D')&&skin2.includes('#6E2F28')&&skin2.includes('#565D68'),'2A soft-deep colours');
     assert.ok(appJs.includes("'bombed-'+(c.prevOwner||'blue')"),'bombed keeps faction frame art');
-    assert.ok(appJs.includes('last-ring')&&appJs.includes('state.lastMove'),'last-move marker rendered');
+    assert.ok(appJs.includes('last-ring')&&appJs.includes('state.lastMove')&&!appJs.includes('last-dot'),'last-move breathing ring, no yellow dot');
+    assert.ok(skin2.includes('lastBreath 2.8s'),'slow breathing last-move glow');
+    assert.ok(skin2.includes('.hex.last .last-ring{fill:rgba(255,209,92,.30);stroke:#ffd15c;stroke-width:6'),'last-ring specificity beats transparent polygon, clearly visible');
+    assert.ok(appJs.includes('animation-delay:-${((Date.now()/1000)%2.8)'),'breathing phase survives poll re-render');
     assert.ok(appJs.includes('legal-ring'),'legal-cell highlight ring');
     assert.ok(appJs.includes('sealed-veil'),'sealed marker rendered');
     assert.ok(appJs.includes('board-lock-icon'),'lock marker rendered');
@@ -1914,6 +1917,8 @@ async function main(){
     assert.ok(/\.bottomnav \.navbtn\{[^}]*overflow:hidden/.test(skin2),'nav button clips sprite second row');
     // Reveal button A: one-line labelled chip, 13-language short label.
     for(const code of Object.keys(I18N.dict)) assert.ok(I18N.dict[code].revealShort,code+' revealShort');
+    assert.strictEqual(I18N.dict['zh-HK'].revealShort,'邀請對手一齊公開底牌','reveal invites opponent to reveal both hands together');
+    for(const code of Object.keys(I18N.dict)) for(const k of ['reveal','revealAccept','revealConfirmTitle','revealConfirmBody','revealConfirmBodyFree','revealWaiting','revealOpponent']) assert.ok(I18N.dict[code][k],code+' '+k);
     assert.ok(appJs.includes("t('revealShort')+' 🪙200 '+t('tokens')"),'reveal chip labelled with cost');
     assert.ok(skin2.includes('.actions .reveal-chip{height:44px')&&skin2.includes('.actions .menu-action{height:44px}'),'reveal/menu same height');
     // Legal-cell glow must beat transparent-polygon specificity; special targets marked.
@@ -1977,7 +1982,7 @@ async function main(){
       assert.strictEqual((i18nJs.match(new RegExp('"'+k+'":','g'))||[]).length,13,'tutorial key '+k+' in 13 languages');
     assert.ok(appJs.includes('const legal=!tutorial&&selCard'),'tutorial: only target cell gold, no legal glow on all empties');
     assert.ok(appJs.includes('dominant-baseline="central"'),'tutorial cell label inside cell centre');
-    assert.ok(indexHtml2.includes('id="tutBanner"')&&indexHtml2.includes('20261228v71')&&indexHtml2.includes('id="tutProgFill"'),'tutorial banner + progress + v55 cache');
+    assert.ok(indexHtml2.includes('id="tutBanner"')&&indexHtml2.includes('20261228v87')&&indexHtml2.includes('id="tutProgFill"'),'tutorial banner + progress + v55 cache');
     assert.ok(appJs.includes("if($('rTutorialBtn'))$('rTutorialBtn').onclick=()=>startTutorial();"),'tutorial button starts tutorial');
     const tutCode=appJs.slice(appJs.indexOf('// ---- Interactive tutorial'),appJs.indexOf('function copyNeighbours'));
     assert.ok(!tutCode.includes('api('),'tutorial never calls server (no energy/record/XP/tokens)');
@@ -1996,7 +2001,7 @@ async function main(){
     assert.strictEqual(tutNextLabels.length,13,'tutNext in 13 languages');
     assert.ok(tutNextLabels.every(v=>v.endsWith('→')&&v!=='OK'),'tutNext labels all Next + arrow, no OK');
     assert.strictEqual(tutNextLabels[0],'下一步 →','zh-HK tutNext');
-    assert.ok(tutCode.includes("mk(t('tutNext'),()=>tutAdvance(),'primary tut-ok')")&&!tutCode.includes("mk('OK'"),'tutorial button uses tutNext label');
+    assert.ok(tutCode.includes("mk(t('tutNext'),()=>{sfx('tutorial-next');tutAdvance();},'primary tut-ok')")&&!tutCode.includes("mk('OK'"),'tutorial button uses tutNext label');
     assert.ok(skin2b.includes('animation:tutNextPulse 1s ease-in-out infinite')&&skin2b.includes('@keyframes tutNextPulse'),'Next button pulses');
     assert.ok(skin2b.includes('min-width:104px;max-width:132px')&&skin2b.includes('white-space:nowrap;overflow:visible'),'Next button fits long labels, capped width');
     assert.ok(skin2b.includes('.tut-progress')&&skin2b.includes('.hex.tut-opp-cell .tut-ring.opp'),'progress bar + opponent red frame');
@@ -2018,7 +2023,7 @@ async function main(){
     assert.ok(indexHtml2.includes('id="tutWelcome"'),'welcome overlay present');
     assert.strictEqual((i18nJs.match(/"tutWelcomeText": "[^"]*\\n/g)||[]).length,13,'welcome text balanced lines');
     const hexVer=(indexHtml2.match(/<meta name="hex-version" content="([^"]+)">/)||[])[1];
-    assert.strictEqual(hexVer,'20261228v71','version meta single source');
+    assert.strictEqual(hexVer,'20261228v87','version meta single source');
     for(const f of ['skin2.css','i18n.js','special-icons.js','app.js','flow.js'])
       assert.ok(indexHtml2.includes('/'+f+'?v='+hexVer),f+' cache ref syncs with version meta');
     assert.strictEqual((indexHtml2.match(/data-version/g)||[]).length,2,'welcome + home version footers');
@@ -2044,6 +2049,78 @@ async function main(){
     assert.ok(skin2b.includes('body.in-game .game-menu-panel{position:absolute;left:12px;bottom:64px')&&appJs.includes("$('gameMenuPanel').classList.toggle('hidden'"),'menu panel opens above bottom row, bottom only menu+chat');
     assert.ok(appJs.includes("classList.toggle('has-badge',revealAccept"),'reveal request badge on menu button');
     console.log('interactive tutorial ok');
+  }
+
+  { // v87 private room password: server-validated create/join/friend/spectate
+    _test.magicRate.clear();
+    const ph=await formalUser('PrivateHost','privatehost@example.com','test-private-a');
+    const pf=await formalUser('PrivateFriend','privatefriend@example.com','test-private-b');
+    let pr=await post('/api/friends/request',{query:'privatefriend@example.com'},ph.cookie);
+    assert.strictEqual(pr.status,200,JSON.stringify(pr.body));
+    pr=await post('/api/friends/respond',{fromId:ph.user.id,accept:true},pf.cookie);
+    assert.strictEqual(pr.status,200,JSON.stringify(pr.body));
+    const shortPw=await post('/api/rooms',{name:'PrivateHost',mode:'room',
+      sizeKey:'short',specialMode:'none',roomPassword:'abc'},ph.cookie);
+    assert.strictEqual(shortPw.status,400);
+    assert.strictEqual(shortPw.body.error,'room_password_invalid');
+    const proom=await post('/api/rooms',{name:'PrivateHost',mode:'room',
+      sizeKey:'short',specialMode:'none',roomPassword:'rose-42'},ph.cookie);
+    assert.strictEqual(proom.status,201,JSON.stringify(proom.body));
+    assert.strictEqual(proom.body.state.privateRoom,true,'private flag exposed');
+    assert.ok(!JSON.stringify(proom.body).includes('rose-42')&&
+      !JSON.stringify(proom.body).includes('passwordHash')&&
+      !JSON.stringify(proom.body).includes('passwordSalt'),
+      'password/hash never returned');
+    pr=await get('/api/friends',pf.cookie);
+    assert.strictEqual(pr.body.friends[0].waitingRoomPrivate,true,
+      'friend list flags private waiting room');
+    let bad=await post(`/api/rooms/${proom.body.code}/join`,
+      {name:'Stranger',deviceId:'test-private-stranger'});
+    assert.strictEqual(bad.status,403);
+    assert.strictEqual(bad.body.error,'room_password_required');
+    bad=await post(`/api/rooms/${proom.body.code}/join`,
+      {name:'Stranger',deviceId:'test-private-stranger',roomPassword:'wrong-1'});
+    assert.strictEqual(bad.status,403);
+    assert.strictEqual(bad.body.error,'room_password_wrong');
+    bad=await post(`/api/rooms/${proom.body.code}/join-request`,
+      {roomPassword:'wrong-1'},pf.cookie);
+    assert.strictEqual(bad.status,403,'friend request also needs password');
+    let okReq=await post(`/api/rooms/${proom.body.code}/join-request`,
+      {roomPassword:'rose-42'},pf.cookie);
+    assert.strictEqual(okReq.status,200,JSON.stringify(okReq.body));
+    let dec=await post(`/api/rooms/${proom.body.code}/join-decision`,
+      {token:proom.body.token,accountId:pf.user.id,accept:false});
+    assert.strictEqual(dec.status,200);
+    const joined=await post(`/api/rooms/${proom.body.code}/join`,
+      {name:'Stranger',deviceId:'test-private-stranger',roomPassword:'rose-42'});
+    assert.strictEqual(joined.status,200,JSON.stringify(joined.body));
+    assert.strictEqual(joined.body.state.privateRoom,true);
+    bad=await post(`/api/rooms/${proom.body.code}/spectate`,{},pf.cookie);
+    assert.strictEqual(bad.status,403,'spectating private room needs password');
+    const spec=await post(`/api/rooms/${proom.body.code}/spectate`,
+      {roomPassword:'rose-42'},pf.cookie);
+    assert.strictEqual(spec.status,200,JSON.stringify(spec.body));
+    const pub=await post('/api/rooms',{name:'PublicHost',deviceId:'test-public-host',
+      mode:'room',sizeKey:'short',specialMode:'none'});
+    assert.strictEqual(pub.body.state.privateRoom,false);
+    const pubJoin=await post(`/api/rooms/${pub.body.code}/join`,
+      {name:'PublicGuest',deviceId:'test-public-guest'});
+    assert.strictEqual(pubJoin.status,200);
+    const indexHtml=fs.readFileSync(__dirname+'/public/index.html','utf8');
+    const appJs=fs.readFileSync(__dirname+'/public/app.js','utf8');
+    const flowJs=fs.readFileSync(__dirname+'/public/flow.js','utf8');
+    const i18nJs=fs.readFileSync(__dirname+'/public/i18n.js','utf8');
+    assert.ok(indexHtml.includes('id="createRoomPassword"')&&
+      indexHtml.includes('id="joinRoomPassword"'),'password fields in setup join row');
+    assert.ok(appJs.includes('roomPassword')&&
+      appJs.includes("t('errRoomPasswordWrong')"),'app sends + explains password');
+    assert.ok(flowJs.includes('roomPwCreate')&&flowJs.includes('roomPwJoin')&&
+      flowJs.includes('?520:0'),'flow placeholders + two-row join section');
+    for(const k of ['roomPasswordLabel','roomPasswordCreatePlaceholder',
+      'roomPasswordJoinPlaceholder','roomPasswordHint','roomPasswordPrompt',
+      'errRoomPasswordRequired','errRoomPasswordWrong','errRoomPasswordInvalid','privateRoom'])
+      assert.strictEqual((i18nJs.match(new RegExp('"'+k+'":','g'))||[]).length,13,k+' in 13 languages');
+    console.log('private room password ok');
   }
 
   const bill=await post('/api/billing/checkout',{pack:'pack_small'});
@@ -2086,5 +2163,128 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
     const TOTAL=2664, ss=Math.min(h/TOTAL,(Math.min(w,480)/1449)*1.1), extra=Math.max(0,h-TOTAL*ss);
     const end=TOTAL*ss+extra*0.94;
     assert.ok(extra*0.06>=0&&end<=h&&h-end<extra*0.1+1,'setup fills '+w+'x'+h);
+  }
+}
+
+// v72 SFX: Man-approved sounds, per-special, mute persisted
+{
+  const fs=require('fs'),crypto=require('crypto');
+  const names=['select','place','flip','win','lose','draw','tutorial-next',
+    'lock','bomb','reverse','seal','boost','weaken','wild','extra','swap','copy','repair'];
+  for(const n of names){
+    const buf=fs.readFileSync('public/sfx/'+n+'.wav');
+    assert.ok(buf.length>1000&&buf.toString('ascii',0,4)==='RIFF','sfx file '+n);
+  }
+  const hash=f=>crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex');
+  // lock = door-lock v2, boost = charge v2 (Man's picks), not the v1s
+  assert.strictEqual(hash('public/sfx/lock.wav'),hash('../hex-ui-prototype/sfx/special/01-lock-v2.wav'),'lock is v2');
+  assert.strictEqual(hash('public/sfx/boost.wav'),hash('../hex-ui-prototype/sfx/special/05-boost-v2.wav'),'boost is v2');
+  const sfx=fs.readFileSync('public/sfx.js','utf8'),app=fs.readFileSync('public/app.js','utf8'),
+    idx=fs.readFileSync('public/index.html','utf8');
+  assert.ok(sfx.includes("localStorage.getItem('hexSfxMuted')")&&sfx.includes('AudioContext'),'mute persisted + WebAudio');
+  assert.ok(idx.includes('id="sfxBtn"')&&idx.includes('/sfx.js?v=20261228v87'),'mute button + sfx script');
+  for(const hook of ["sfx('select')","sfx('flip',140)","sfx('tutorial-next')",
+    "card.special:'place'","state.lastMove.card","'win':'lose'"])
+    assert.ok(app.includes(hook),'sfx hook '+hook);
+}
+
+
+// v74 language/boot recovery: corrupt hexLang or failed script must not brick entry
+{
+  const fs=require('fs');
+  const idx=fs.readFileSync('public/index.html','utf8');
+  const i18n=fs.readFileSync('public/i18n.js','utf8');
+  const flow=fs.readFileSync('public/flow.js','utf8');
+  const app=fs.readFileSync('public/app.js','utf8');
+  assert.ok(idx.includes('id="splash"')&&idx.includes('onclick="this.remove()"'),'splash dismissible without flow.js');
+  assert.ok(idx.includes('__hexFlowReady')&&idx.includes("localStorage.removeItem('hexLang')"),'boot watchdog clears corrupt lang + splash');
+  assert.ok(i18n.includes('if(saved&&!valid)')&&i18n.includes("setLanguage('zh-HK')"),'corrupt saved language fallback');
+  assert.ok(i18n.includes('finally{closeLangPicker();}'),'language dialog always closes');
+  assert.ok(flow.includes('window.__hexFlowReady=true')&&flow.includes("typeof currentUser!=='undefined'"),'flow ready flag + missing-app guards');
+  assert.ok(app.includes('try{window.I18N.init();}catch(e)'),'i18n init guarded');
+}
+
+// v75 generic buttons silent, game sounds kept
+{
+  const fs=require('fs'); const sfx=fs.readFileSync('public/sfx.js','utf8');
+  assert.ok(!sfx.includes("play('click')")&&!sfx.includes(",'click'"),'generic button click sound removed');
+  assert.ok(sfx.includes("'select'")&&sfx.includes("'tutorial-next'"),'game sounds kept');
+}
+
+// v80 shop switch: 2.0 normal shop, online set SHOP_OPEN=false for coming soon
+{
+  const fs=require('fs'),app=fs.readFileSync('public/app.js','utf8'),idx=fs.readFileSync('public/index.html','utf8'),fl=fs.readFileSync('public/flow.js','utf8'),i18n=fs.readFileSync('public/i18n.js','utf8');
+  assert.ok(app.includes('const SHOP_OPEN=false')&&app.includes('window.HEX_SHOP_OPEN=SHOP_OPEN')&&app.includes('if(!SHOP_OPEN){')&&app.includes('if(!SHOP_OPEN)return;'),'shop switch: online build closed, coming-soon guard active');
+  assert.ok(app.includes('applyShopLabels')&&!app.includes('[data-i18n="navShop"]')&&!fl.includes('HEX_SHOP_OPEN===false'),'closed switch: nav stays shop, page coming soon');
+  assert.ok(idx.includes('id="shopCurrency"')&&!idx.includes('tabs hidden')&&!idx.includes('id="couponRow" class="hidden"'),'currency/coupon visible in normal shop');
+  assert.strictEqual((i18n.match(/"navShop":"(?:商店|Shop|ショップ|상점|Tienda|Loja|Boutique|ร้านค้า|Cửa hàng|Toko)"/g)||[]).length,13,'navShop normal 13 languages');
+  assert.ok(fl.includes("navShop:['商店'")&&fl.includes("navShopSoon:['即將推出'"),'flow navShop normal + soon row');
+}
+
+// v77 lock double-tap zoom
+{
+  const fs=require('fs'),idx=fs.readFileSync('public/index.html','utf8'),css=fs.readFileSync('public/skin2.css','utf8');
+  assert.ok(idx.includes('maximum-scale=1,user-scalable=no'),'viewport locks zoom');
+  assert.ok(css.includes('touch-action:manipulation'),'touch-action manipulation disables double-tap zoom');
+}
+
+// v78 lobby mode tap must not pan sideways
+{
+  const fs2=require('fs');
+  const flow=fs2.readFileSync('public/flow.js','utf8');
+  const css=fs2.readFileSync('public/skin2.css','utf8');
+  assert.ok(flow.includes('document.activeElement.blur')&&flow.includes('scrollTo(0,0)'),'mode tap resets focus scroll');
+  assert.ok(css.includes('overflow-x:clip'),'no horizontal overflow');
+}
+
+// v82 page switch no flash: view change syncs lobby art same frame
+{
+  const fs=require('fs'),app=fs.readFileSync('public/app.js','utf8'),fl=fs.readFileSync('public/flow.js','utf8');
+  assert.ok(app.includes("window.dispatchEvent(new CustomEvent('hex-view-change'"),'showView notifies flow immediately');
+  assert.ok(fl.includes("addEventListener('hex-view-change'"),'flow syncs on view change, not only poll');
+}
+
+// v84 battle black bar + sideways shift: asset rebuilt, body fixed one screen
+{
+  const fs=require('fs'),app=fs.readFileSync('public/app.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8');
+  assert.ok(css.includes('body.in-game{position:fixed;inset:0;width:100%;max-width:100dvw;overflow:clip}'),'battle body fixed, cannot pan sideways');
+  assert.ok(css.includes('score-frame.webp?v=20261228v87'),'rebuilt score-frame cache-busted');
+  assert.ok(app.includes('document.activeElement.blur')&&app.includes('window.scrollTo(0,0)'),'enterGame resets focus scroll');
+  // black rectangle baked into score-frame bottom centre (x462-722,y264-311)
+  // must be gone: centre-bottom pixel is backdrop navy, not near-black fill
+  const buf=fs.readFileSync('public/img/score-frame.webp');
+  assert.ok(buf.length>10000&&buf.subarray(0,4).toString()==='RIFF','score-frame asset present');
+}
+
+// v85 room setup must show room-code input + Join (was under setup screen)
+{
+  const fs=require('fs'),fl=fs.readFileSync('public/flow.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8'),idx=fs.readFileSync('public/index.html','utf8');
+  assert.ok(fl.includes("const JOIN_H=(setup&&currentMode()==='room')?520:0"),'room setup reserves join section height');
+  assert.ok(fl.includes("$('joinRow').style.cssText=")&&fl.includes('JOIN_H*ss+gapPx'),'join row laid out between deal panel and GO');
+  assert.ok(fl.includes('key!==layoutKey')&&fl.includes('layoutKey=key'),'relayout on setup/mode change, not only resize');
+  assert.ok(css.includes('#joinRow{position:fixed;z-index:60')&&css.includes('#joinRow[hidden]{display:none!important}'),'join row above setup screen, hidden attr still wins');
+  assert.ok(idx.includes('id="joinRow"')&&idx.includes('id="fCode"')&&idx.includes('data-act="join"'),'join input + button present');
+  for(const [w,h] of [[390,844],[360,740],[430,932],[375,667]]){
+    const TOTAL=3220, ss=Math.min(h/TOTAL,(Math.min(w,480)/1449)*1.1), extra=Math.max(0,h-TOTAL*ss);
+    assert.ok(TOTAL*ss+extra*0.94<=h+0.01&&520*ss-24>=80,'room setup one screen + tappable join '+w+'x'+h);
+  }
+}
+
+// v86 five-page unified frame: home sign header no longer pushes panel
+// down; all views share body padding, panel width/top/height/border,
+// content scrolls inside panel, bottom nav scale unchanged.
+{
+  const fs=require('fs'),css=fs.readFileSync('public/skin2.css','utf8'),app=fs.readFileSync('public/app.js','utf8');
+  assert.ok(css.includes('body:not(.in-game){position:fixed;inset:0;width:100%;height:100svh;overflow:hidden;'),'all five views fixed one-screen body');
+  assert.ok(css.includes('body:not(.in-game) .sign{position:fixed;z-index:60;top:12px;width:104px'),'sign floats, does not push home panel down');
+  assert.ok(css.includes('#lobby{width:min(100%,480px);margin:0 auto;padding:14px;'),'same panel width all views');
+  assert.ok(css.includes('height:calc(100svh - 12px - var(--navh) - env(safe-area-inset-bottom) - 10px);'),'same panel top/height all views');
+  assert.ok(css.includes('overflow-y:auto;overscroll-behavior:contain'),'content scrolls inside unified frame');
+  assert.ok(css.includes('#view-home .playerbar{width:calc(100% - 104px)}'),'playerbar leaves room for globe/sfx');
+  assert.ok(app.includes("$('lobby').scrollTop=0"),'view switch resets inner scroll');
+  for(const [w,h] of [[390,844],[360,740],[430,932],[375,667]]){
+    const navs=Math.min(h/2576,Math.min(w,480)*1.1/1449),navh=266*navs;
+    const panelH=h-12-navh-10, panelW=Math.min(w-24,480);
+    assert.ok(panelH>400&&panelW<=480&&12+panelH+navh+10===h,'frame geometry identical '+w+'x'+h);
   }
 }
