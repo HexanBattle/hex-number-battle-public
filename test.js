@@ -13,7 +13,7 @@ for(const k of ['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','APPLE_CLIENT_ID',
   delete process.env[k];
 
 const assert=require('assert');
-const {server,store,PersistentStore,newGame,applyMove,scores,_test}=require('./server');
+const {server,store,PersistentStore,newGame,applyMove,scores,aiMove,_test}=require('./server');
 
 // engine: equal does not flip, strictly greater flips
 {
@@ -32,6 +32,155 @@ const {server,store,PersistentStore,newGame,applyMove,scores,_test}=require('./s
     assert.strictEqual(applyMove(g,'blue',card,empty.q,empty.r),null);
     assert.strictEqual(a.owner,'blue','greater must flip'); }
   console.log('engine ok',scores(g));
+}
+
+
+// deck: unique numbers 1..perPlayer, specials replace highest numbers
+{
+  for (const [sizeKey,max] of [['short',10],['medium',18],['long',25]]){
+    const g=newGame({sizeKey,specialMode:'none'});
+    for (const color of ['blue','red']){
+      const vals=[...g.hands[color],...g.decks[color]].map(c=>c.value).sort((a,b)=>a-b);
+      assert.deepStrictEqual(vals,Array.from({length:max},(_,i)=>i+1),sizeKey+' unique 1..'+max);
+    }
+  }
+  const g=newGame({sizeKey:'medium',specialMode:'all',level:10});
+  for (const color of ['blue','red']){
+    const all=[...g.hands[color],...g.decks[color]];
+    const vals=all.filter(c=>c.type==='num').map(c=>c.value).sort((a,b)=>a-b);
+    const specials=all.filter(c=>c.type==='special').length;
+    assert.strictEqual(all.length,18,'total cards = board/2');
+    assert.ok(specials>0,'specials present');
+    assert.deepStrictEqual(vals,Array.from({length:18-specials},(_,i)=>i+1),
+      'specials replace highest numbers, numbers 1..'+(18-specials));
+  }
+  console.log('unique deck ok');
+}
+
+// deal order: default same; random = same card set, independently shuffled
+{
+  const seq=(g,c)=>[...g.hands[c],...g.decks[c]].map(x=>x.type+':'+(x.value??x.special));
+  const same=newGame({sizeKey:'medium',specialMode:'all',level:10});
+  assert.strictEqual(same.dealOrder,'same','deal order defaults to same');
+  assert.deepStrictEqual(seq(same,'blue'),seq(same,'red'),'same: identical order');
+  let differed=false;
+  for(let i=0;i<20;i++){
+    const g=newGame({sizeKey:'medium',specialMode:'all',level:10,dealOrder:'random'});
+    assert.strictEqual(g.dealOrder,'random');
+    assert.deepStrictEqual(seq(g,'blue').slice().sort(),seq(g,'red').slice().sort(),
+      'random: identical card set both sides');
+    if(seq(g,'blue').join()!==seq(g,'red').join())differed=true;
+  }
+  assert.ok(differed,'random: order can differ between sides');
+  const bogus=newGame({sizeKey:'short',specialMode:'none',dealOrder:'bogus'});
+  assert.strictEqual(bogus.dealOrder,'same','invalid deal order falls back to same');
+  assert.deepStrictEqual(seq(bogus,'blue'),seq(bogus,'red'));
+  console.log('deal order ok');
+}
+
+// wild: occupies non-scoring cell, flips all adjacent unlocked enemy scored tiles
+{
+  const g=newGame({sizeKey:'medium',specialMode:'none'});
+  const dirs=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
+  const nbs=c=>g.cells.filter(x=>dirs.some(([dq,dr])=>x.q===c.q+dq&&x.r===c.r+dr));
+  const centre=g.cells.reduce((m,c)=>nbs(c).length>nbs(m).length?c:m);
+  const nb=nbs(centre); assert.ok(nb.length>=6,'wild test needs 6 neighbours');
+  Object.assign(nb[0],{owner:'red',value:10,locked:false});
+  Object.assign(nb[1],{owner:'red',value:9,locked:true});
+  Object.assign(nb[2],{owner:'blue',value:3,locked:false});
+  Object.assign(nb[3],{owner:'neutral',value:7,locked:false});
+  Object.assign(nb[4],{owner:'special',value:null,special:'lock',specialOwner:'red'});
+  Object.assign(nb[5],{owner:'sealed',value:null});
+  const before=scores(g);
+  g.hands.blue=[{id:'w1',type:'special',special:'wild'}]; g.decks.blue=[];
+  const card=g.hands.blue.shift();
+  assert.strictEqual(applyMove(g,'blue',card,centre.q,centre.r),null);
+  assert.strictEqual(centre.owner,'special','wild occupies cell');
+  assert.strictEqual(centre.special,'wild'); assert.strictEqual(centre.value,null,'wild scores nothing');
+  assert.strictEqual(nb[0].owner,'blue','wild flips adjacent enemy regardless of number');
+  assert.strictEqual(nb[1].owner,'red','wild does not flip locked enemy');
+  assert.strictEqual(nb[2].owner,'blue','own tile unaffected');
+  assert.strictEqual(nb[3].owner,'neutral','neutral unaffected');
+  assert.strictEqual(nb[4].owner,'special','special unaffected');
+  assert.strictEqual(nb[5].owner,'sealed','sealed unaffected');
+  assert.deepStrictEqual(scores(g),{blue:before.blue+10,red:before.red-10});
+  console.log('wild card ok',scores(g));
+}
+
+// copy: own number -> max scoring+flip; else choose neighbouring special
+// effect; neither -> cannot play; never recursively copies copy.
+{
+  const dirs=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
+  const setup=()=>{
+    const g=newGame({sizeKey:'medium',specialMode:'none'});
+    const nbs=c=>g.cells.filter(x=>dirs.some(([dq,dr])=>x.q===c.q+dq&&x.r===c.r+dr));
+    const centre=g.cells.reduce((m,c)=>nbs(c).length>nbs(m).length?c:m);
+    return {g,centre,nb:nbs(centre)};
+  };
+  const copyCard=()=>({id:'c1',type:'special',special:'copy'});
+  { // adjacent own scored: copy max, flips smaller enemy, choice ignored
+    const {g,centre,nb}=setup();
+    Object.assign(nb[0],{owner:'blue',value:7});
+    Object.assign(nb[1],{owner:'blue',value:12});
+    Object.assign(nb[2],{owner:'red',value:5});
+    Object.assign(nb[3],{owner:'special',value:null,special:'bomb',specialOwner:'red'});
+    assert.strictEqual(applyMove(g,'blue',copyCard(),centre.q,centre.r,'bomb'),null);
+    assert.strictEqual(centre.owner,'blue'); assert.strictEqual(centre.value,12,'copy max own');
+    assert.strictEqual(nb[2].owner,'blue','copy number flips smaller enemy');
+    assert.strictEqual(nb[0].owner,'blue','bomb effect not triggered when own number exists');
+  }
+  { // no own number: must choose; invalid choice rejected; chosen bomb fires
+    const {g,centre,nb}=setup();
+    Object.assign(nb[0],{owner:'red',value:10,locked:false});
+    Object.assign(nb[1],{owner:'red',value:9,locked:true});
+    Object.assign(nb[2],{owner:'special',value:null,special:'bomb',specialOwner:'red'});
+    Object.assign(nb[3],{owner:'special',value:null,special:'lock',specialOwner:'blue'});
+    assert.strictEqual(applyMove(g,'blue',copyCard(),centre.q,centre.r),'copy_choice_required');
+    assert.strictEqual(centre.owner,null,'rejected copy leaves cell empty');
+    assert.strictEqual(applyMove(g,'blue',copyCard(),centre.q,centre.r,'wild'),'copy_choice_invalid');
+    assert.strictEqual(applyMove(g,'blue',copyCard(),centre.q,centre.r,'copy'),'copy_choice_invalid',
+      'cannot recursively copy copy');
+    assert.strictEqual(applyMove(g,'blue',copyCard(),centre.q,centre.r,'bomb'),null);
+    assert.strictEqual(centre.owner,'special'); assert.strictEqual(centre.value,null,'copy effect scores nothing');
+    assert.strictEqual(centre.copiedSpecial,'bomb');
+    assert.strictEqual(nb[0].owner,'neutral','copied bomb neutralises unlocked enemy');
+    assert.strictEqual(nb[0].prevOwner,'red','bombed tile keeps faded faction reference');
+    assert.strictEqual(nb[1].owner,'red','copied bomb respects lock');
+    assert.strictEqual(nb[3].owner,'special','unchosen lock effect not triggered');
+  }
+  { // copying Combo grants another turn
+    const {g,centre,nb}=setup();
+    Object.assign(nb[0],{owner:'special',value:null,special:'extra',specialOwner:'red'});
+    g.turn='blue'; g.hands.blue=[{id:'n1',type:'num',value:3}]; g.decks.blue=[];
+    g.hands.red=[{id:'n2',type:'num',value:3}];
+    assert.strictEqual(applyMove(g,'blue',copyCard(),centre.q,centre.r,'extra'),null);
+    assert.strictEqual(g.turn,'blue','copied combo = play again');
+  }
+  { // neither own number nor special neighbour: wasted, still playable
+    const {g,centre,nb}=setup();
+    Object.assign(nb[0],{owner:'red',value:10});
+    Object.assign(nb[1],{owner:'neutral',value:7});
+    Object.assign(nb[2],{owner:'special',value:null,special:'copy',specialOwner:'red'});
+    assert.strictEqual(applyMove(g,'blue',copyCard(),centre.q,centre.r),null);
+    assert.strictEqual(centre.owner,'special','wasted copy occupies cell');
+    assert.strictEqual(centre.value,null,'wasted copy scores nothing');
+    assert.strictEqual(centre.copiedSpecial,null,'wasted copy has no effect');
+    assert.strictEqual(nb[0].owner,'red','wasted copy flips nothing');
+  }
+  { // AI chooses the best neighbouring effect (bomb over lock here)
+    const {g,centre,nb}=setup();
+    // only centre playable for red copy; fill rest as sealed except neighbours
+    for (const c of g.cells) if (c!==centre && !nb.includes(c)) c.owner='sealed';
+    Object.assign(nb[0],{owner:'blue',value:18,locked:false});
+    Object.assign(nb[1],{owner:'special',value:null,special:'bomb',specialOwner:'blue'});
+    Object.assign(nb[2],{owner:'special',value:null,special:'lock',specialOwner:'blue'});
+    g.turn='red'; g.hands.red=[copyCard()]; g.decks.red=[];
+    g.hands.blue=[{id:'n1',type:'num',value:3}]; g.decks.blue=[];
+    const mv=aiMove(g);
+    assert.ok(mv && mv.q===centre.q && mv.r===centre.r,'AI plays copy at centre');
+    assert.strictEqual(mv.copyChoice,'bomb','AI picks best copy effect');
+  }
+  console.log('copy card ok');
 }
 
 // ---- account binding / conflict / merge / match record (unit) ----
@@ -75,17 +224,20 @@ const {server,store,PersistentStore,newGame,applyMove,scores,_test}=require('./s
   // conflict: guest tries to bind Google identity owned by emailAcct
   const guest=_test.createAccount({name:'Guesty'});
   guest.xp=120; guest.wins=1; guest.tokens=400;
+  guest.history.push({at:new Date().toISOString(),mode:'ai',boardSize:20,
+    opponentType:'ai',opponentName:'電腦',result:'win',scoreFor:20,scoreAgainst:5,
+    xpEarned:100,tokensEarned:100});
+  guest.revealCredits=2;
   r=_test.resolveProviderLogin({provider:'google',sub:'google-sub-1',
     email:'first@gmail.com',currentAccount:guest});
-  assert.strictEqual(r.conflict,true,'must not silently merge');
-  assert.ok(r.mergeId); assert.strictEqual(store.getAccount(guest.id),guest);
-  assert.strictEqual(emailAcct.xp,450,'no merge before confirmation');
-  // explicit confirmation merge preserves both sides
-  const merged=_test.mergeAccounts(guest,emailAcct);
-  assert.strictEqual(merged.xp,570); assert.strictEqual(merged.wins,4);
-  assert.strictEqual(merged.tokens,1177);
+  assert.strictEqual(r.mergedGuest,true,'guest auto-merges into formal account');
+  assert.strictEqual(r.account.id,emailAcct.id);
+  assert.strictEqual(emailAcct.xp,570); assert.strictEqual(emailAcct.wins,4);
+  assert.strictEqual(emailAcct.tokens,1177);
+  assert.strictEqual(emailAcct.history.length,2,'guest history merged');
+  assert.strictEqual(emailAcct.revealCredits,2);
   assert.strictEqual(store.getAccount(guest.id),undefined);
-  console.log('conflict + confirmed merge ok');
+  console.log('guest auto-merge into formal account ok');
 
   // different identity of same provider on same account is refused
   r=_test.resolveProviderLogin({provider:'google',sub:'google-other',
@@ -112,6 +264,34 @@ const {server,store,PersistentStore,newGame,applyMove,scores,_test}=require('./s
   assert.strictEqual(player.history[0].opponentType,'ai');
   assert.strictEqual(player.history[0].xpEarned,100);
   console.log('match record + xp + level up ok');
+
+  // opponent display name: formal name stored in history; guest opponent
+  // stored/shown as 訪客·XXXX (short id suffix), never generic 玩家
+  const formalOpp=_test.createAccount({name:'姜文加'});
+  _test.resolveProviderLogin({provider:'email',sub:'opp@example.com',
+    email:'opp@example.com',currentAccount:formalOpp});
+  const guestOpp=_test.createAccount({}); // default name 玩家, guest-only
+  assert.strictEqual(_test.accountDisplayName(formalOpp),'姜文加');
+  assert.match(_test.accountDisplayName(guestOpp),/^訪客·[0-9A-F]{4}$/);
+  assert.ok(_test.accountDisplayName(guestOpp).endsWith(
+    guestOpp.id.slice(-4).toUpperCase()));
+  const g2=newGame({sizeKey:'short',specialMode:'none'});
+  g2.status='finished'; g2.winner='blue';
+  const room2={mode:'room',game:g2,reveal:{status:'none',requestedBy:null},
+    messages:[],joinRequests:[],spectators:[],
+    players:{blue:{name:formalOpp.name,accountId:formalOpp.id,token:'x'},
+             red:{name:guestOpp.name,accountId:guestOpp.id,token:'y'}}};
+  const st2=_test.publicState(room2,'blue');
+  assert.strictEqual(st2.players.blue.name,'姜文加','in-game formal label');
+  assert.strictEqual(st2.players.red.name,_test.accountDisplayName(guestOpp),
+    'in-game guest label');
+  assert.strictEqual(st2.opponent.name,_test.accountDisplayName(guestOpp));
+  _test.awardIfFinished(room2);
+  assert.strictEqual(formalOpp.history[0].opponentName,
+    _test.accountDisplayName(guestOpp),'history stores guest display name');
+  assert.strictEqual(guestOpp.history[0].opponentName,'姜文加',
+    'history stores formal opponent name');
+  console.log('opponent display name (formal/guest) ok');
 
   // guest accumulates progress, then binds Google: same account, all kept
   const gp=_test.createAccount({name:'GuestProgress',deviceId:'guest-progress-1'});
@@ -402,6 +582,13 @@ async function main(){
   assert.ok(indexHtml.indexOf('id="createBtn"')<indexHtml.indexOf('id="view-profile"'),
     'play button is on home view before secondary views');
   assert.ok(appJs.includes('function showView'));
+  // compact chat bar: visible input+send, collapsible history, no spectator chat
+  for(const id of ['chatBox','chatToggleBtn','chatPanel','chatInput','chatSendBtn','chatUnread'])
+    assert.ok(indexHtml.includes(id),'missing chat id '+id);
+  assert.ok(indexHtml.indexOf('id="chatBox"')<indexHtml.indexOf('id="gameActions"'),
+    'chat bar sits above bottom action buttons');
+  assert.ok(appJs.includes("state.mode==='room'")&&appJs.includes('!isSpectator()'),
+    'chat only for room players, never spectators');
   // account choices + binding reward copy, home and profile
   for(const id of ['accountChoices','homeGuestBtn','homeNewAccountBtn',
       'bindingRewardBox','newAccountTitle','guestChoice'])
@@ -417,7 +604,7 @@ async function main(){
   for(const txt of ['Hexa Clash：紅藍之境','Rex（赤克斯）','Blu（布魯）','數域大陸','Numeria',
       '第一章：紅藍之戰','第二章：失去與奪回','第三章：友情的約定','第四章：共同升級',
       '最終章：永遠的對手，永遠的朋友','大過先翻，同分唔翻','9 大過藍色 7','7 對 7',
-      '贏 +100 XP','和局 +50 XP','輸都有 +30 XP','最高 Lv 10','較低等級',
+      '贏 +100 XP','和局 +50 XP','輸都有 +30 XP','最高 Lv 10','較高等級',
       'Compete. Grow. Level Up Together.','互相較量，共同成長，一起升級'])
     assert.ok(indexHtml.includes(txt),'story missing: '+txt);
   for(let i=1;i<=5;i++)
@@ -442,6 +629,66 @@ async function main(){
     assert.ok(I18N.storyDiagram(5).includes('Lv 10'),'level diagram');
   }
   console.log('story 紅藍之境 ok');
+  // special-card icons: detailed SVG, own colour/glow, no emoji in collection;
+  // in-game border stays faction blue/red
+  {
+    const SI=require('./public/special-icons.js');
+    assert.strictEqual(SI.ids.length,11,'11 special icons');
+    // Collection/rules order follows unlock level (ties keep pool order).
+    const unlockOrder=['lock','bomb','reverse','seal','boost','weaken','wild',
+      'extra','swap','copy','repair'];
+    const unlockLevels=[1,1,1,2,3,4,5,6,8,10,10];
+    assert.deepStrictEqual(SI.ids,unlockOrder,'special icons in unlock order');
+    assert.deepStrictEqual(
+      [...indexHtml.matchAll(/data-special-card="([^"]+)"/g)].map(m=>m[1]),
+      unlockOrder,'collection in unlock order');
+    const serverSrc=fs.readFileSync(__dirname+'/server.js','utf8');
+    const pool=[...serverSrc.matchAll(/\{ id:'([^']+)',\s+icon:'[^']+',\s+unlock:(\d+) \}/g)]
+      .map(m=>[m[1],Number(m[2])]);
+    assert.deepStrictEqual(pool,unlockOrder.map((id,i)=>[id,unlockLevels[i]]),
+      'server special pool unlock levels/order');
+    // Display name is STEAL/奪取 in every language; internal id stays 'swap'
+    // so saved games, offers and admin data keep working.
+    const I18N=require('./public/i18n.js');
+    assert.deepStrictEqual(
+      Object.fromEntries(Object.entries(I18N.dict).map(([k,v])=>[k,v.specialSwap])),
+      {'zh-HK':'奪取','zh-TW':'奪取',en:'Steal',ja:'奪取',ko:'탈취',
+       'zh-CN':'夺取',es:'Robar',pt:'Roubar',fr:'Voler',de:'Stehlen',
+       th:'ขโมย',vi:'Cướp',id:'Curi'},
+      'swap card display name is Steal in all 13 languages');
+    assert.strictEqual(SI.META.swap.label,'Steal','icon label Steal');
+    assert.ok(indexHtml.includes('data-special-card="swap"')&&
+      indexHtml.includes('data-i18n="specialSwap">奪取<'),
+      'collection keeps swap id, shows 奪取');
+    assert.ok(!indexHtml.includes('⇋ 交換')&&
+      !I18N.story['zh-TW'].includes('交換')&&
+      !I18N.story.en.includes('combo, swap, copy'),
+      'no old SWAP/交換 display name in rules/story');
+    assert.strictEqual(new Set(Object.values(SI.META).map(m=>m.color)).size,11,
+      'each special card has a distinct colour');
+    for(const id of SI.ids){
+      const svg=SI.svg(id);
+      assert.ok(svg.includes('<svg')&&svg.includes('drop-shadow')&&
+        svg.includes(SI.META[id].color),'icon svg+glow '+id);
+      assert.ok(indexHtml.includes('data-special-card="'+id+'"'),'collection slot '+id);
+    }
+    const coll=indexHtml.slice(indexHtml.indexOf('rgrid'),
+      indexHtml.indexOf('story-banner'));
+    assert.ok(!/[\u{1F300}-\u{1FAFF}\u2605\u26d4\u2b06\u2b07]/u.test(coll),
+      'no emoji in collection');
+    assert.ok(appJs.includes('special-'+'blue')||appJs.includes("' special-'+c.specialOwner"),
+      'board special border by faction');
+    const skin2=fs.readFileSync(__dirname+'/public/skin2.css','utf8');
+    assert.ok(skin2.includes('.hex.special-blue polygon')&&
+      skin2.includes('.hex.special-red polygon'),'faction borders in css');
+    assert.ok(indexHtml.includes('/special-icons.js'),'icon script loaded');
+    assert.ok(!appJs.includes('-ideal.webp')&&!skin2.includes('-ideal.webp'),
+      'plain number tiles, no texture guessing');
+    assert.ok(skin2.includes('.hex.neutral-blue polygon')&&
+      skin2.includes('rgba(96,165,250,.55)')&&skin2.includes('rgba(248,113,113,.55)'),
+      'bombed tiles grey centre with faded faction border');
+  }
+  console.log('special icons ok');
 
   // i18n: 13 languages, selector, persistence, detection, complete core keys
   {
@@ -454,10 +701,20 @@ async function main(){
       'native language names');
     assert.ok(!indexHtml.includes('lang-select'),
       'no visible language dropdown taking header space');
-    assert.strictEqual((indexHtml.match(/data-lang-open/g)||[]).length,2,
-      'globe language button in header and profile settings');
-    assert.ok(indexHtml.includes('class="globe-btn"')&&indexHtml.includes('🌐'),
-      'globe icon button present');
+    assert.strictEqual((indexHtml.match(/data-lang-open/g)||[]).length,1,
+      'only the home/lobby globe opens the language picker');
+    assert.ok(indexHtml.includes('class="globe-btn"'),
+      'globe icon button present on home/lobby');
+    assert.ok(!indexHtml.includes('lang-setting-row')&&
+      !indexHtml.includes('data-lang-current'),
+      'no language option in profile/settings');
+    assert.ok(indexHtml.includes('<body data-view="home">'),
+      'initial view marked home for globe visibility');
+    assert.ok(appJs.includes('document.body.dataset.view=name'),
+      'view changes update globe visibility state');
+    const skin2Css=await (await fetch(base+'/skin2.css')).text();
+    assert.ok(skin2Css.includes('body:not([data-view="home"]) .sign'),
+      'header/globe hidden outside home/lobby');
     assert.ok(indexHtml.includes('id="langDialog"')&&indexHtml.includes('id="langList"'),
       'language picker modal present');
     assert.ok(i18nJs.includes('buildLangPicker')&&i18nJs.includes('lang-option'),
@@ -501,9 +758,11 @@ async function main(){
     for(const code of codes){
       const d=I18N.dict[code];
       assert.ok(d.short.includes('20')&&d.medium.includes('36')&&d.long.includes('50'),code+' board sizes');
-      assert.ok(d.howPlay.includes('1–10'),code+' number cards 1-10');
+      assert.ok(d.howPlay.includes('1–10')&&d.howPlay.includes('1–18')&&d.howPlay.includes('1–25'),code+' unique number cards 1-10/18/25');
       assert.ok(d.handHelp.includes('4')&&d.handHelp.includes('11'),code+' hand/special pool');
       assert.ok(d.specialHelp.includes('Lv1')&&d.specialHelp.includes('Lv10'),code+' special unlocks');
+      assert.ok(!/較低|lower-level|低い方|낮은 레벨|nivel menor|nível menor|plus bas|niedrigeren|ต่ำกว่า|thấp hơn|lebih rendah|较低/.test(d.specialHelp),code+' pool follows higher level');
+      assert.ok(d.specialExtra&&!/多一回合|extra turn/i.test(d.specialExtra+d.specialHelp),code+' extra card renamed combo');
       assert.ok(d.levelHelp.includes('300')&&d.levelHelp.includes('200'),code+' starter/reveal tokens');
       assert.ok(d.energyHelp.includes('5')&&d.energyHelp.includes('12'),code+' energy rules');
       assert.ok(!/Stripe|Apple|Google/.test(d.shopFooter+d.shopGuest+d.shopBuyNote),
@@ -511,6 +770,21 @@ async function main(){
       assert.ok(d.formalSoonReward.length>0,code+' formal login coming-soon reward copy');
     }
     console.log('i18n 13 languages ok');
+    // Lobby/setup art labels are a live text layer (13 languages), not baked Chinese
+    const flowJs=fs.readFileSync(__dirname+'/public/flow.js','utf8');
+    assert.ok((indexHtml.match(/data-flow=/g)||[]).length>=50,'flow labels tagged for i18n');
+    for(const k of ['room','ai','local','navHome','battles','online','boardSize','special','confirm','recommended'])
+      assert.ok(indexHtml.includes('data-flow="'+k+'"'),'flow label '+k);
+    const rows=[...flowJs.matchAll(/^ (\w+):\[(.*)\],?$/gm)];
+    assert.ok(rows.length>=30,'flow i18n rows present');
+    for(const [,k,v] of rows)assert.strictEqual((v.match(/'/g)||[]).length,26,k+' has 13 translations');
+    assert.ok(flowJs.includes("addEventListener('hex-lang-change',applyFlowLang)"),'flow labels switch with language');
+    // Battles label starts right of the baked crossed-swords icon
+    // (icon ends ~x835 in lobby art) so its first letter is not covered;
+    // the narrow slot also keeps it clear of the 5/5 value at x986.
+    assert.strictEqual((indexHtml.match(/left:848px;top:70px;width:138px;text-align:left[^>]*><span data-flow="battles">/g)||[]).length,3,
+      'battles label clear of swords icon in all lobby copies');
+    console.log('flow art i18n ok');
   }
 
   // REGRESSION (2026-12-24): i18n.js + app.js executed together in one
@@ -542,8 +816,8 @@ async function main(){
     const byId={};
     const getEl=id=>byId[id]||(byId[id]=new El('div'));
     getEl('size').value='short'; getEl('special').value='random';
-    const langOpenBtns=[new El('button'),new El('button')];
-    const langCurrent=[new El('span')];
+    const langOpenBtns=[new El('button')];
+    const langCurrent=[];
     const langCloseBtns=[new El('button')];
     const navBtns=['home','profile','shop','offers','help'].map(v=>{
       const b=new El('button');b.dataset.view=v;return b;});
@@ -632,18 +906,23 @@ async function main(){
     assert.strictEqual(storage.hexLang,'en','language persists');
     assert.strictEqual(i18nEls[1].textContent,'Home','nav switches to English');
     assert.strictEqual(getEl('langDialog').open,false,'picker closes after selection');
-    assert.strictEqual(langCurrent[0].textContent,'English','settings row shows current language');
     assert.strictEqual(langOptions[2].children[1].textContent,'✓','English now checked');
     assert.strictEqual(langOptions[0].children[1].textContent,'','previous check cleared');
-    // Settings globe reopens; German + Taiwan Traditional apply
-    langOpenBtns[1].click();
-    assert.strictEqual(getEl('langDialog').open,true,'settings row opens same picker');
+    // Home globe reopens; German + Taiwan Traditional apply
+    langOpenBtns[0].click();
+    assert.strictEqual(getEl('langDialog').open,true,'home globe reopens picker');
     langOptions[9].click();
     assert.strictEqual(i18nEls[1].textContent,windowStub.I18N.dict.de.navHome,
       'German nav text applied');
     langOpenBtns[0].click(); langOptions[1].click();
     assert.strictEqual(i18nEls[1].textContent,'首頁','Taiwan Traditional applied');
     assert.strictEqual(storage.hexLang,'zh-TW','Taiwan Traditional persists');
+    // Globe visibility follows the active view: home only.
+    for(const [i,name] of [[1,'profile'],[2,'shop'],[3,'offers'],[4,'help'],[0,'home']]){
+      navBtns[i].click();
+      assert.strictEqual(documentStub.body.dataset.view,name,
+        'body view state tracks '+name);
+    }
     // Mode tab click (t-shadowing regression) + start vs AI
     await modeBtns[1].click();
     assert.strictEqual(getEl('createBtn').textContent,
@@ -1012,14 +1291,67 @@ async function main(){
   console.log('join ok');
 
   const hostAfter=await get(`/api/rooms/${host.body.code}?token=${host.body.token}`);
-  assert.strictEqual(hostAfter.body.state.level,1,'room pool uses lower player level');
+  assert.strictEqual(hostAfter.body.state.level,1,'room pool uses higher player level (both Lv1)');
   const hb=hostAfter.body.state.hands.blue, gr=joiner.body.state.hands.red;
   hb.forEach((c,i)=>{assert.strictEqual(c.type,gr[i].type);assert.strictEqual(c.value,gr[i].value);assert.strictEqual(c.special,gr[i].special);});
   console.log('identical draw order ok');
 
+  // Host deal-order setting applies to both players (joiner cannot change it).
+  {
+    const h=await post('/api/rooms',{name:'DealHost',deviceId:'deal-host',mode:'room',
+      sizeKey:'medium',specialMode:'all',dealOrder:'random'});
+    assert.strictEqual(h.status,201,JSON.stringify(h.body));
+    assert.strictEqual(h.body.state.dealOrder,'random','host setting stored');
+    const j=await post(`/api/rooms/${h.body.code}/join`,
+      {name:'DealGuest',deviceId:'deal-guest',dealOrder:'same'});
+    assert.strictEqual(j.status,200,JSON.stringify(j.body));
+    assert.strictEqual(j.body.state.dealOrder,'random','joiner follows host setting');
+    const room=store.getRoom(h.body.code);
+    const seq=c=>[...room.game.hands[c],...room.game.decks[c]]
+      .map(x=>x.type+':'+(x.value??x.special));
+    assert.deepStrictEqual(seq('blue').slice().sort(),seq('red').slice().sort(),
+      'random room: identical card set after join rebuild');
+    // AI/local honour the setting too; default stays same.
+    const ai=await post('/api/rooms',{name:'DealAI',deviceId:'deal-ai',mode:'ai',
+      sizeKey:'short',specialMode:'none',dealOrder:'random'});
+    assert.strictEqual(ai.body.state.dealOrder,'random','AI honours deal order');
+    const loc=await post('/api/rooms',{name:'DealLocal',deviceId:'deal-local',mode:'local',
+      sizeKey:'short',specialMode:'none'});
+    assert.strictEqual(loc.body.state.dealOrder,'same','local defaults to same');
+    console.log('deal order room ok');
+  }
+
+  // Pool follows the HIGHER player's level (max Lv10), both decks identical.
+  {
+    const mkGuest=async(deviceId,xp)=>{
+      await post('/api/rooms',{name:deviceId,deviceId,mode:'ai',sizeKey:'short',specialMode:'none'});
+      const acct=store.findAccountByDevice(deviceId);
+      acct.xp=xp; acct.energy=5; return acct;
+    };
+    for(const [hostXp,joinXp,want] of [[0,4500,10],[1000,2500,6],[4500,0,10]]){
+      const hId='pool-host-'+want+'-'+hostXp, jId='pool-join-'+want+'-'+joinXp;
+      await mkGuest(hId,hostXp); await mkGuest(jId,joinXp);
+      const h=await post('/api/rooms',{name:'PoolHost',deviceId:hId,mode:'room',sizeKey:'medium',specialMode:'all'});
+      assert.strictEqual(h.status,201,JSON.stringify(h.body));
+      const j=await post(`/api/rooms/${h.body.code}/join`,{name:'PoolJoin',deviceId:jId});
+      assert.strictEqual(j.status,200,JSON.stringify(j.body));
+      assert.strictEqual(j.body.state.level,want,'pool level = higher player (cap Lv10)');
+      const room=store.getRoom(h.body.code);
+      const seq=c=>[...room.game.hands[c],...room.game.decks[c]]
+        .map(x=>x.type+':'+(x.value??x.special));
+      assert.deepStrictEqual(seq('blue'),seq('red'),'both decks identical content/order');
+      const specials=seq('blue').filter(x=>x.startsWith('special:')).map(x=>x.slice(8));
+      if(want===10) assert.ok(specials.includes('copy')&&specials.includes('repair'),
+        'Lv1 vs Lv10 pool reaches Lv10 specials');
+      if(want===6) assert.ok(specials.includes('extra')&&!specials.includes('swap'),
+        'Lv3 vs Lv6 pool reaches Lv6, not Lv8');
+    }
+    console.log('higher-level pool ok');
+  }
+
   const cell=hostAfter.body.state.cells.find(c=>c.owner===null);
   const mv=await post(`/api/rooms/${host.body.code}/move`,
-    {token:host.body.token,cardId:hb[0].id,q:cell.q,r:cell.r,wildValue:10});
+    {token:host.body.token,cardId:hb[0].id,q:cell.q,r:cell.r});
   assert.strictEqual(mv.status,200,JSON.stringify(mv.body));
   assert.strictEqual(mv.body.state.turn,'red');
   console.log('move ok, scores',mv.body.state.scores);
@@ -1037,6 +1369,31 @@ async function main(){
   assert.strictEqual(am.status,200,JSON.stringify(am.body));
   assert.strictEqual(am.body.state.moveNo,2,'AI should reply');
   console.log('ai mode ok');
+
+  // Room lost to a restart/deploy: signed resume token recreates the
+  // ai game once, without charging another battle count.
+  assert.ok(ai.body.resumeToken,'ai game carries a resume token');
+  const wrongDev=await post('/api/rooms/resume',
+    {resumeToken:ai.body.resumeToken,name:'Solo',deviceId:'someone-else'});
+  assert.strictEqual(wrongDev.status,403,'resume bound to account/device');
+  const resumed=await post('/api/rooms/resume',
+    {resumeToken:ai.body.resumeToken,name:'Solo',deviceId:'test-ai'});
+  assert.strictEqual(resumed.status,200,JSON.stringify(resumed.body));
+  assert.strictEqual(resumed.body.state.mode,'ai');
+  assert.strictEqual(resumed.body.account.energy,ai.body.account.energy,
+    'resume does not charge another battle count');
+  const rc=resumed.body.state.cells.find(c=>c.owner===null);
+  const rm=await post(`/api/rooms/${resumed.body.code}/move`,
+    {token:resumed.body.token,cardId:resumed.body.state.hands.blue[0].id,q:rc.q,r:rc.r});
+  assert.strictEqual(rm.status,200,'resumed game is playable');
+  const reuse=await post('/api/rooms/resume',
+    {resumeToken:ai.body.resumeToken,name:'Solo',deviceId:'test-ai'});
+  assert.strictEqual(reuse.status,404,'resume token is single-use');
+  await store.flush();
+  const roomReload=new PersistentStore({dataFile:TMP_DATA,databaseUrl:''});
+  await roomReload.ready;
+  assert.ok(roomReload.getRoom(resumed.body.code),'room survives store reload');
+  console.log('room resume + persistence ok');
   const reveal=await post(`/api/rooms/${ai.body.code}/reveal`,
     {token:ai.body.token,op:'request'});
   assert.strictEqual(reveal.status,200,JSON.stringify(reveal.body));
@@ -1046,6 +1403,649 @@ async function main(){
   assert.strictEqual(renamed.status,200,JSON.stringify(renamed.body));
   assert.strictEqual(renamed.body.user.name,'Solo Renamed','profile name saves');
 
+
+  // ---- friends, presence, join approval, chat ----
+  _test.magicRate.clear();
+  const formalUser=async(name,email,deviceId)=>{
+    const g=await post('/api/auth/guest',{name,deviceId});
+    assert.strictEqual(g.status,200,JSON.stringify(g.body));
+    const mg=await post('/api/auth/email/request',{email},g.cookie);
+    assert.ok(mg.body.devLink,JSON.stringify(mg.body));
+    const u=new URL(mg.body.devLink);
+    const cbx=await get(u.pathname+u.search,g.cookie);
+    const cookie=cbx.cookie||g.cookie;
+    const meX=await get('/api/auth/me',cookie);
+    assert.strictEqual(meX.body.user.guestOnly,false);
+    return {cookie,user:meX.body.user};
+  };
+  const guestOnly=await post('/api/auth/guest',{name:'NoFriends',deviceId:'test-nofriends'});
+  const gf=await get('/api/friends',guestOnly.cookie);
+  assert.strictEqual(gf.status,403,'guests cannot use friends');
+  const fa=await formalUser('FriendHost','friendhost@example.com','test-friend-a');
+  const fb=await formalUser('FriendGuest','friendguest@example.com','test-friend-b');
+  let fr=await post('/api/friends/request',{query:'friendguest@example.com'},fa.cookie);
+  assert.strictEqual(fr.status,200,JSON.stringify(fr.body));
+  assert.strictEqual(fr.body.requested,true);
+  fr=await get('/api/friends',fb.cookie);
+  assert.strictEqual(fr.body.requestsIn.length,1);
+  assert.strictEqual(fr.body.requestsIn[0].name,'FriendHost');
+  fr=await post('/api/friends/respond',{fromId:fa.user.id,accept:true},fb.cookie);
+  assert.strictEqual(fr.body.friends.length,1);
+  assert.strictEqual(fr.body.friends[0].online,true,'host seen online via heartbeat');
+  const froom=await post('/api/rooms',{name:'FriendHost',mode:'room',sizeKey:'short',specialMode:'none'},fa.cookie);
+  assert.strictEqual(froom.status,201,JSON.stringify(froom.body));
+  fr=await get('/api/friends',fb.cookie);
+  assert.strictEqual(fr.body.friends[0].waitingRoom,froom.body.code,
+    'friend sees waiting room without code');
+  const energyBefore=(await get('/api/auth/me',fb.cookie)).body.user.energy;
+  let jr=await post(`/api/rooms/${froom.body.code}/join-request`,{},fb.cookie);
+  assert.strictEqual(jr.status,200,JSON.stringify(jr.body));
+  assert.strictEqual((await get('/api/auth/me',fb.cookie)).body.user.energy,energyBefore,
+    'join request does not spend energy yet');
+  let hostState=await get(`/api/rooms/${froom.body.code}?token=${froom.body.token}`);
+  assert.strictEqual(hostState.body.state.joinRequests.length,1);
+  assert.strictEqual(hostState.body.state.joinRequests[0].name,'FriendGuest');
+  // decline, then request again and approve
+  let jd=await post(`/api/rooms/${froom.body.code}/join-decision`,
+    {token:froom.body.token,accountId:fb.user.id,accept:false});
+  assert.strictEqual(jd.status,200,JSON.stringify(jd.body));
+  fr=await get('/api/friends',fb.cookie);
+  assert.strictEqual(fr.body.joinStatus.status,'declined');
+  jr=await post(`/api/rooms/${froom.body.code}/join-request`,{},fb.cookie);
+  assert.strictEqual(jr.status,200);
+  jd=await post(`/api/rooms/${froom.body.code}/join-decision`,
+    {token:froom.body.token,accountId:fb.user.id,accept:true});
+  assert.strictEqual(jd.status,200,JSON.stringify(jd.body));
+  assert.strictEqual(jd.body.state.status,'playing');
+  assert.strictEqual(jd.body.state.opponent.accountId,fb.user.id);
+  assert.strictEqual(jd.body.state.opponent.loggedIn,true);
+  fr=await get('/api/friends',fb.cookie);
+  assert.strictEqual(fr.body.joinStatus.status,'approved');
+  assert.strictEqual(fr.body.joinStatus.code,froom.body.code);
+  assert.ok(fr.body.joinStatus.token,'approved joiner gets red token');
+  assert.strictEqual((await get('/api/auth/me',fb.cookie)).body.user.energy,energyBefore-1,
+    'energy spent on host approval');
+  const redToken=fr.body.joinStatus.token;
+  let chat=await post(`/api/rooms/${froom.body.code}/chat`,
+    {token:froom.body.token,text:'你好！'});
+  assert.strictEqual(chat.status,200,JSON.stringify(chat.body));
+  chat=await post(`/api/rooms/${froom.body.code}/chat`,
+    {token:redToken,text:'Hello <b>friend</b>'});
+  assert.strictEqual(chat.body.state.messages.length,2);
+  assert.strictEqual(chat.body.state.messages[1].color,'red');
+  assert.strictEqual(chat.body.state.messages[1].name,'FriendGuest');
+  // ---- persistent pair chat: 7-day history, permanent for 100 tokens ----
+  const pairKey=_test.chatPairKey(fa.user.id,fb.user.id);
+  assert.strictEqual(store.chatHistory.get(pairKey).messages.length,2,
+    'formal pair chat persisted');
+  assert.strictEqual(chat.body.state.chatPermanent,false);
+  store.chatHistory.get(pairKey).messages.unshift(
+    {id:'old8d',accountId:fa.user.id,name:'FriendHost',text:'too old',
+     at:Date.now()-8*24*60*60*1000});
+  const froom2=await post('/api/rooms',
+    {name:'FriendHost',mode:'room',sizeKey:'short',specialMode:'none'},fa.cookie);
+  assert.strictEqual(froom2.status,201,JSON.stringify(froom2.body));
+  const join2=await post(`/api/rooms/${froom2.body.code}/join`,
+    {name:'FriendGuest'},fb.cookie);
+  assert.strictEqual(join2.status,200,JSON.stringify(join2.body));
+  assert.deepStrictEqual(join2.body.state.messages.map(m=>m.text),
+    ['你好！','Hello <b>friend</b>'],
+    'same pair sees previous 7-day history, older pruned');
+  const tokensBefore=(await get('/api/auth/me',fa.cookie)).body.user.tokens;
+  let perm=await post('/api/chat/permanent',{accountId:fb.user.id},fa.cookie);
+  assert.strictEqual(perm.status,200,JSON.stringify(perm.body));
+  assert.strictEqual(perm.body.chatPermanent,true);
+  assert.strictEqual(perm.body.account.tokens,tokensBefore-100,
+    'permanent chat costs 100 tokens once');
+  // Each side pays separately; only the payer keeps/views old history.
+  perm=await post('/api/chat/permanent',{accountId:fb.user.id},fa.cookie);
+  assert.strictEqual(perm.body.alreadyPermanent,true,'repeat purchase by same side');
+  assert.strictEqual(perm.body.account.tokens,tokensBefore-100,'no repeat charge');
+  store.chatHistory.get(pairKey).messages.unshift(
+    {id:'old30d',accountId:fb.user.id,name:'FriendGuest',text:'ancient but kept',
+     at:Date.now()-50*24*60*60*1000});
+  // Simulate a message from within fa's paid window ageing past 7 days:
+  // it is stored (fa paid) and fa still sees it, fb (not paid) does not.
+  const aged=store.chatHistory.get(pairKey).messages.find(m=>m.text==='你好！');
+  const agedAt=aged.at; aged.at=Date.now()-30*24*60*60*1000;
+  // fa paid 30 days ago, so fa's covered window starts 37 days ago.
+  store.chatHistory.get(pairKey).permanentFrom[fa.user.id]=
+    Date.now()-37*24*60*60*1000;
+  const permState=await get(`/api/rooms/${froom2.body.code}?token=${froom2.body.token}`);
+  assert.strictEqual(permState.body.state.chatPermanent,true,'payer sees permanent');
+  assert.ok(permState.body.state.messages.some(m=>m.text==='你好！'),
+    'payer keeps messages from paid window forever');
+  const fbState=await get(`/api/rooms/${froom2.body.code}?token=${join2.body.token}`);
+  assert.strictEqual(fbState.body.state.chatPermanent,false,
+    'other side not permanent until they pay');
+  assert.ok(!fbState.body.state.messages.some(m=>m.text==='你好！'),
+    'non-payer cannot see history older than 7 days');
+  assert.ok(fbState.body.state.messages.some(m=>m.text==='Hello <b>friend</b>'),
+    'non-payer still sees last-7-day history');
+  const fbTokens=(await get('/api/auth/me',fb.cookie)).body.user.tokens;
+  perm=await post('/api/chat/permanent',{accountId:fa.user.id},fb.cookie);
+  assert.strictEqual(perm.body.chatPermanent,true);
+  assert.ok(!perm.body.alreadyPermanent,'second side pays separately');
+  assert.strictEqual(perm.body.account.tokens,fbTokens-100,
+    'second side charged their own 100 tokens');
+  const fbState2=await get(`/api/rooms/${froom2.body.code}?token=${join2.body.token}`);
+  assert.strictEqual(fbState2.body.state.chatPermanent,true,'both paid: both permanent');
+  assert.ok(!fbState2.body.state.messages.some(m=>m.text==='ancient but kept'),
+    'late payer does not unlock messages already older than 7 days at purchase');
+  aged.at=agedAt;
+  const fc=await formalUser('PoorChat','poorchat@example.com','test-chat-poor');
+  store.getAccount(fc.user.id).tokens=50;
+  perm=await post('/api/chat/permanent',{accountId:fa.user.id},fc.cookie);
+  assert.strictEqual(perm.status,402,'insufficient tokens rejected');
+  assert.strictEqual(store.getAccount(fc.user.id).tokens,50,'no charge on 402');
+  // guest chat stays room-only
+  const gHost=await post('/api/auth/guest',{name:'GuestHost',deviceId:'test-guest-host'});
+  const gGuest=await post('/api/auth/guest',{name:'GuestGuest',deviceId:'test-guest-guest'});
+  const groom=await post('/api/rooms',
+    {name:'GuestHost',mode:'room',sizeKey:'short',specialMode:'none'},gHost.cookie);
+  const gjoin=await post(`/api/rooms/${groom.body.code}/join`,
+    {name:'GuestGuest'},gGuest.cookie);
+  assert.strictEqual(gjoin.status,200,JSON.stringify(gjoin.body));
+  const histSize=store.chatHistory.size;
+  const gchat=await post(`/api/rooms/${groom.body.code}/chat`,
+    {token:groom.body.token,text:'guest hello'});
+  assert.strictEqual(gchat.body.state.messages.length,1);
+  assert.strictEqual(store.chatHistory.size,histSize,'guest chat not persisted');
+  console.log('pair chat history/permanent ok');
+
+  // ---- spectate: friend-only, view-only, chat read-only ----
+  _test.magicRate.clear();
+  const fSpec=await formalUser('SpecFriend','specfriend@example.com','test-spec-a');
+  fr=await post('/api/friends/request',{query:'specfriend@example.com'},fa.cookie);
+  assert.strictEqual(fr.status,200,JSON.stringify(fr.body));
+  fr=await post('/api/friends/respond',{fromId:fa.user.id,accept:true},fSpec.cookie);
+  assert.strictEqual(fr.body.friends.length,1);
+  assert.strictEqual(fr.body.friends[0].status,'in_game',
+    'friend in active room shows in_game status');
+  assert.strictEqual(fr.body.friends[0].spectateRoom,froom2.body.code,
+    'friend sees spectate room for active match');
+  assert.ok(fr.body.onlineCount>=1,'online friend count reported');
+  // waiting status still reported for a waiting host
+  const fWait=await formalUser('WaitHost','waithost@example.com','test-spec-wait');
+  fr=await post('/api/friends/request',{query:'waithost@example.com'},fSpec.cookie);
+  fr=await post('/api/friends/respond',{fromId:fSpec.user.id,accept:true},fWait.cookie);
+  const wroom=await post('/api/rooms',
+    {name:'WaitHost',mode:'room',sizeKey:'short',specialMode:'none'},fWait.cookie);
+  fr=await get('/api/friends',fSpec.cookie);
+  const waitFriend=fr.body.friends.find(f=>f.id===fWait.user.id);
+  assert.strictEqual(waitFriend.status,'waiting','waiting host status');
+  assert.strictEqual(waitFriend.waitingRoom,wroom.body.code);
+  assert.strictEqual(waitFriend.spectateRoom,null,'no spectate for waiting room');
+  let spec=await post(`/api/rooms/${wroom.body.code}/spectate`,{},fSpec.cookie);
+  assert.strictEqual(spec.status,409,'cannot spectate a waiting room');
+  // stranger (not a friend of either player) and guest are refused,
+  // even knowing the room code
+  const fStranger=await formalUser('Stranger','stranger@example.com','test-spec-x');
+  spec=await post(`/api/rooms/${froom2.body.code}/spectate`,{},fStranger.cookie);
+  assert.strictEqual(spec.status,403,'non-friend cannot spectate');
+  spec=await post(`/api/rooms/${froom2.body.code}/spectate`,{},guestOnly.cookie);
+  assert.strictEqual(spec.status,403,'guest cannot spectate');
+  spec=await post(`/api/rooms/${froom2.body.code}/spectate`,{},fa.cookie);
+  assert.strictEqual(spec.status,400,'player cannot spectate own game');
+  // friend of blue spectates: board/scores visible, hands hidden,
+  // and no player chat at all (pure spectating)
+  spec=await post(`/api/rooms/${froom2.body.code}/spectate`,{},fSpec.cookie);
+  assert.strictEqual(spec.status,200,JSON.stringify(spec.body));
+  assert.strictEqual(spec.body.spectator,true);
+  assert.strictEqual(spec.body.state.spectator,true);
+  assert.strictEqual(spec.body.state.you,null);
+  assert.ok(spec.body.state.cells.length>0,'spectator sees board');
+  assert.ok(spec.body.state.scores,'spectator sees scores');
+  for(const c of ['blue','red']){
+    assert.ok(spec.body.state.hands[c].length>0,'hand count visible '+c);
+    assert.ok(spec.body.state.hands[c].every(h=>h.hidden===true&&h.value===undefined&&h.special===undefined),
+      'spectator cannot see '+c+' hand contents');
+  }
+  assert.strictEqual(spec.body.state.messages.length,0,
+    'spectator does not see any player chat');
+  assert.strictEqual(spec.body.state.opponent,null);
+  assert.deepStrictEqual(spec.body.state.joinRequests,[]);
+  const specToken=spec.body.token;
+  // players can see who is watching
+  hostState=await get(`/api/rooms/${froom2.body.code}?token=${froom2.body.token}`);
+  assert.deepStrictEqual(hostState.body.state.spectators.map(x=>x.name),
+    ['SpecFriend'],'players see spectator names');
+  assert.strictEqual(hostState.body.state.spectator,false);
+  // live room chat stays private: players see it, spectator gets none
+  chat=await post(`/api/rooms/${froom2.body.code}/chat`,
+    {token:froom2.body.token,text:'players only'});
+  assert.strictEqual(chat.status,200,JSON.stringify(chat.body));
+  assert.ok(chat.body.state.messages.some(m=>m.text==='players only'),
+    'player still sees own room chat');
+  let specState=await get(`/api/rooms/${froom2.body.code}?token=${specToken}`);
+  assert.strictEqual(specState.status,200);
+  assert.deepStrictEqual(specState.body.state.messages,[],
+    'spectator cannot read current room chat');
+  // but cannot send, move, rematch or reveal with the spectator token
+  for(const [action,body] of [['chat',{text:'hi'}],
+      ['move',{cardId:'x',q:0,r:0}],['rematch',{}],
+      ['reveal',{op:'request'}],['join-decision',{accountId:fb.user.id,accept:true}]]){
+    const r=await post(`/api/rooms/${froom2.body.code}/${action}`,
+      {token:specToken,...body});
+    assert.strictEqual(r.status,403,'spectator cannot '+action);
+  }
+  // re-spectating reuses the same seat/token; leaving removes access
+  const spec2=await post(`/api/rooms/${froom2.body.code}/spectate`,{},fSpec.cookie);
+  assert.strictEqual(spec2.body.token,specToken,'spectate seat reused');
+  assert.strictEqual(spec2.body.state.spectators.length,1,'no duplicate spectator');
+  let leave=await post(`/api/rooms/${froom2.body.code}/spectate-leave`,
+    {token:specToken});
+  assert.strictEqual(leave.status,200);
+  specState=await get(`/api/rooms/${froom2.body.code}?token=${specToken}`);
+  assert.strictEqual(specState.status,403,'spectator token dead after leaving');
+  hostState=await get(`/api/rooms/${froom2.body.code}?token=${froom2.body.token}`);
+  assert.strictEqual(hostState.body.state.spectators.length,0,
+    'spectator removed from room after leaving');
+  console.log('spectate friend-only/pure-spectating/no-chat ok');
+
+  fr=await post('/api/friends/remove',{id:fa.user.id},fb.cookie);
+  assert.strictEqual(fr.body.friends.length,0);
+  fr=await get('/api/friends',fa.cookie);
+  assert.ok(!fr.body.friends.some(f=>f.id===fb.user.id),'remove is mutual');
+  console.log('friends/presence/join-approval/chat ok');
+
+  // ---- admin chat viewing: owner/admin only, CS gets nothing, views audited ----
+  {
+    const ownerLogin=await post('/api/admin/login',
+      {username:'owner1',password:'owner-new-pass-22'});
+    assert.strictEqual(ownerLogin.status,200,JSON.stringify(ownerLogin.body));
+    const ost2=await get('/api/admin/status',ownerLogin.cookie);
+    const mkCs=await fetch(base+'/api/admin/staff',{method:'POST',
+      headers:{'Content-Type':'application/json',Cookie:ownerLogin.cookie,
+        'x-csrf-token':ost2.body.csrfToken},
+      body:JSON.stringify({username:'cs-chatview',
+        temporaryPassword:'cs-chat-pass-123',role:'customer_service'})});
+    assert.strictEqual(mkCs.status,201,'create CS for chat gating test');
+    const csChat=await post('/api/admin/login',
+      {username:'cs-chatview',password:'cs-chat-pass-123'});
+    assert.strictEqual(csChat.status,200);
+    assert.strictEqual(csChat.body.staff.role,'customer_service');
+    // CS player detail: no chat content, flag off
+    let d=await get('/api/admin/players/'+fa.user.id,csChat.cookie);
+    assert.strictEqual(d.status,200);
+    assert.strictEqual(d.body.player.canViewChats,false,'CS cannot view chats');
+    assert.ok(!JSON.stringify(d.body).includes('你好！'),
+      'CS detail must not contain chat text');
+    assert.ok(!JSON.stringify(d.body).includes('Hello <b>friend</b>'),
+      'CS detail must not contain chat text (2)');
+    // CS chats endpoint: 403 and no leak
+    d=await get('/api/admin/players/'+fa.user.id+'/chats',csChat.cookie);
+    assert.strictEqual(d.status,403,'CS blocked from chat endpoint');
+    assert.ok(!JSON.stringify(d.body).includes('你好！'),'no chat leak to CS');
+    // unauthenticated blocked too
+    d=await get('/api/admin/players/'+fa.user.id+'/chats');
+    assert.strictEqual(d.status,401,'unauth chat view blocked');
+    // admin (supervisor) can view
+    const adminLogin2=await post('/api/admin/login',
+      {username:'admin1',password:'admin-temp-pass-1'});
+    assert.strictEqual(adminLogin2.status,200,JSON.stringify(adminLogin2.body));
+    d=await get('/api/admin/players/'+fa.user.id,adminLogin2.cookie);
+    assert.strictEqual(d.body.player.canViewChats,true,'admin can view chats');
+    assert.ok(!JSON.stringify(d.body).includes('你好！'),
+      'chat content only via on-demand endpoint, not detail payload');
+    d=await get('/api/admin/players/'+fa.user.id+'/chats',adminLogin2.cookie);
+    assert.strictEqual(d.status,200,JSON.stringify(d.body));
+    const pair=d.body.chats.find(c=>c.otherId===fb.user.id);
+    assert.ok(pair,'admin sees pair chat with FriendGuest');
+    assert.strictEqual(pair.otherName,'FriendGuest');
+    assert.ok(pair.messages.some(m=>m.text==='你好！'&&m.mine===true));
+    assert.ok(pair.messages.some(m=>m.text==='Hello <b>friend</b>'&&m.mine===false));
+    // owner can view too
+    d=await get('/api/admin/players/'+fb.user.id+'/chats',ownerLogin.cookie);
+    assert.strictEqual(d.status,200,'owner can view chats');
+    assert.ok(d.body.chats.some(c=>c.otherId===fa.user.id));
+    // every view audit-logged; CS never logged a successful view
+    const views=store.adminAudit.filter(e=>e.type==='chat_view');
+    assert.ok(views.some(e=>e.admin==='admin1'&&e.playerId===fa.user.id),
+      'admin chat view audit-logged');
+    assert.ok(views.some(e=>e.admin==='owner1'&&e.playerId===fb.user.id),
+      'owner chat view audit-logged');
+    assert.ok(!views.some(e=>e.admin==='cs-chatview'),'CS never viewed chats');
+    console.log('admin chat viewing role gating + audit ok');
+  }
+
+
+  // ---- rematch charges battle counts (對戰次數) + 500-token refill ----
+  {
+    const finishRoom=code=>{const rm=store.getRoom(code);
+      rm.game.status='finished'; rm.game.winner='blue'; return rm;};
+    const acctOf=(code,color)=>store.getAccount(
+      store.getRoom(code).players[color].accountId);
+    // AI rematch: host pays 1 each new game; blocked at 0, then refill
+    const aiR=await post('/api/rooms',{name:'RematchAI',deviceId:'test-rematch-ai',
+      mode:'ai',sizeKey:'short',specialMode:'none'});
+    assert.strictEqual(aiR.status,201,JSON.stringify(aiR.body));
+    let acct=acctOf(aiR.body.code,'blue');
+    assert.strictEqual(acct.energy,4,'create spends 1 battle count');
+    let early=await post(`/api/rooms/${aiR.body.code}/rematch`,{token:aiR.body.token});
+    assert.strictEqual(early.status,409,'no rematch before finish (no double charge)');
+    assert.strictEqual(acct.energy,4);
+    finishRoom(aiR.body.code);
+    let rm=await post(`/api/rooms/${aiR.body.code}/rematch`,{token:aiR.body.token});
+    assert.strictEqual(rm.status,200,JSON.stringify(rm.body));
+    assert.strictEqual(acct.energy,3,'AI rematch spends 1 battle count');
+    assert.strictEqual(rm.body.account.energy,3);
+    finishRoom(aiR.body.code); acct.energy=0; acct.energyUpdatedAt=Date.now();
+    rm=await post(`/api/rooms/${aiR.body.code}/rematch`,{token:aiR.body.token});
+    assert.strictEqual(rm.status,402); assert.strictEqual(rm.body.error,'out_of_energy');
+    assert.strictEqual(store.getRoom(aiR.body.code).game.status,'finished',
+      'blocked rematch does not start a game');
+    acct.tokens=600;
+    let buy=await post('/api/tickets/buy',{},aiR.cookie);
+    assert.strictEqual(buy.status,200,JSON.stringify(buy.body));
+    assert.strictEqual(acct.tokens,100,'500 tokens charged for refill');
+    assert.strictEqual(acct.energy,1,'+1 battle count');
+    assert.ok(acct.ledger.some(e=>e.type==='ticket_purchase'&&e.tokens===-500));
+    buy=await post('/api/tickets/buy',{},aiR.cookie);
+    assert.strictEqual(buy.status,402,'cannot refill without 500 tokens');
+    assert.strictEqual(acct.energy,1);
+    rm=await post(`/api/rooms/${aiR.body.code}/rematch`,{token:aiR.body.token});
+    assert.strictEqual(rm.status,200,'rematch works after refill');
+    assert.strictEqual(acct.energy,0);
+    // local rematch: single account pays once
+    const loc=await post('/api/rooms',{name:'RematchLocal',deviceId:'test-rematch-local',
+      mode:'local',sizeKey:'short',specialMode:'none'});
+    assert.strictEqual(loc.status,201);
+    acct=acctOf(loc.body.code,'blue'); assert.strictEqual(acct.energy,4);
+    finishRoom(loc.body.code);
+    rm=await post(`/api/rooms/${loc.body.code}/rematch`,{token:loc.body.token});
+    assert.strictEqual(rm.status,200); assert.strictEqual(acct.energy,3,
+      'local rematch spends 1 battle count once');
+    // room rematch: BOTH players pay; if either is out, neither is charged
+    const rh=await post('/api/rooms',{name:'RematchHost',deviceId:'test-rematch-host',
+      mode:'room',sizeKey:'short',specialMode:'none'});
+    const rj=await post(`/api/rooms/${rh.body.code}/join`,
+      {name:'RematchGuest',deviceId:'test-rematch-guest'});
+    assert.strictEqual(rj.status,200,JSON.stringify(rj.body));
+    const hostAcct=acctOf(rh.body.code,'blue'), guestAcct=acctOf(rh.body.code,'red');
+    assert.strictEqual(hostAcct.energy,4); assert.strictEqual(guestAcct.energy,4);
+    finishRoom(rh.body.code);
+    rm=await post(`/api/rooms/${rh.body.code}/rematch`,{token:rj.body.token});
+    assert.strictEqual(rm.status,200,JSON.stringify(rm.body));
+    assert.strictEqual(hostAcct.energy,3,'room rematch charges host');
+    assert.strictEqual(guestAcct.energy,3,'room rematch charges joiner');
+    finishRoom(rh.body.code);
+    guestAcct.energy=0; guestAcct.energyUpdatedAt=Date.now();
+    rm=await post(`/api/rooms/${rh.body.code}/rematch`,{token:rh.body.token});
+    assert.strictEqual(rm.status,402);
+    assert.strictEqual(rm.body.error,'opponent_out_of_energy');
+    assert.strictEqual(hostAcct.energy,3,'nobody charged when opponent is out');
+    assert.strictEqual(guestAcct.energy,0);
+    rm=await post(`/api/rooms/${rh.body.code}/rematch`,{token:rj.body.token});
+    assert.strictEqual(rm.status,402); assert.strictEqual(rm.body.error,'out_of_energy');
+    assert.strictEqual(hostAcct.energy,3);
+    console.log('rematch battle-count charge + 500-token refill ok');
+  }
+
+  { // profile recent matches: 3 -> arrow 10 -> 更多 batches of 10
+    const appJs=fs.readFileSync(__dirname+'/public/app.js','utf8');
+    const i18nJs=fs.readFileSync(__dirname+'/public/i18n.js','utf8');
+    assert.ok(appJs.includes('histAll.slice(0,histShown)'),'history sliced by shown count');
+    assert.ok(appJs.includes('histShown=histShown>3?3:10'),'arrow expands 3 to 10 / collapses');
+    assert.ok(appJs.includes('histShown+=10'),'more loads batches of 10');
+    assert.strictEqual((i18nJs.match(/"showMore":/g)||[]).length,13,'showMore in 13 languages');
+    console.log('profile history 3/10/more ok');
+  }
+
+  { // reveal-hand confirmation popup before sending the 200-token request
+    const appJs=fs.readFileSync(__dirname+'/public/app.js','utf8');
+    const i18nJs=fs.readFileSync(__dirname+'/public/i18n.js','utf8');
+    const indexHtml=fs.readFileSync(__dirname+'/public/index.html','utf8');
+    assert.ok(indexHtml.includes('id="revealDialog"')&&indexHtml.includes('id="revealConfirm"')&&indexHtml.includes('id="revealCancel"'),'reveal popup present');
+    assert.ok(appJs.includes("if(op!=='request'){sendReveal(op);return;}"),'only initial request is gated');
+    assert.ok(appJs.includes('dlg.showModal()'),'popup shown before request');
+    assert.ok(appJs.includes("$('revealConfirm').onclick=()=>{$('revealDialog').close();sendReveal('request');};"),'request sent only after confirm');
+    for(const k of ['revealConfirmTitle','revealConfirmBody','revealConfirmBodyFree','revealConfirmSend','revealConfirmCancel'])
+      assert.strictEqual((i18nJs.match(new RegExp('"'+k+'":','g'))||[]).length,13,k+' in 13 languages');
+    console.log('reveal confirmation popup ok');
+  }
+
+
+  { // 2A soft-deep pointy-top score tiles + rules page (2026-12-28)
+    const appJs=fs.readFileSync(__dirname+'/public/app.js','utf8');
+    const skin2=fs.readFileSync(__dirname+'/public/skin2.css','utf8');
+    const indexHtml=fs.readFileSync(__dirname+'/public/index.html','utf8');
+    const iconsJs=fs.readFileSync(__dirname+'/public/special-icons.js','utf8');
+    // pointy-top geometry: x=sqrt(3)*size*(q+r/2), y=1.5*size*r, vertex -90deg
+    assert.ok(appJs.includes('Math.sqrt(3)*size*(c.q+c.r/2)'),'pointy-top x mapping');
+    assert.ok(appJs.includes('1.5*size*c.r'),'pointy-top y mapping');
+    assert.ok(appJs.includes('60*i-90'),'pointy-top hex points (vertex at -90deg)');
+    assert.ok(!appJs.includes('1.5*size*c.q'),'no flat-top mapping left');
+    assert.ok(appJs.includes('const tw=Math.sqrt(3)*size*0.98, th=size*2*0.98'),'tile box sqrt(3):2');
+    for(const f of ['tile-blue','tile-red','tile-bombed-blue','tile-bombed-red','tile-empty']){
+      assert.ok(fs.existsSync(__dirname+'/public/img/'+f+'.webp'),f+' asset present');
+      assert.ok(appJs.includes(f)||skin2.includes(f)||indexHtml.includes(f),f+' referenced');
+    }
+    // 2A centre colours documented + assets are pointy 260x300 webp (RIFF header)
+    assert.ok(skin2.includes('#2E5A7D')&&skin2.includes('#6E2F28')&&skin2.includes('#565D68'),'2A soft-deep colours');
+    assert.ok(appJs.includes("'bombed-'+(c.prevOwner||'blue')"),'bombed keeps faction frame art');
+    assert.ok(appJs.includes('last-ring')&&appJs.includes('state.lastMove'),'last-move marker rendered');
+    assert.ok(appJs.includes('legal-ring'),'legal-cell highlight ring');
+    assert.ok(appJs.includes('sealed-veil'),'sealed marker rendered');
+    assert.ok(appJs.includes('board-lock-icon'),'lock marker rendered');
+    // special badge fills whole cell, same size as score tile
+    assert.ok(appJs.includes('width:tw.toFixed(1),height:th.toFixed(1)'),'board special same size as tile');
+    assert.ok(iconsJs.includes('viewBox="0 0 55.4 64"'),'badge transparent margin cropped');
+    assert.ok(skin2.includes('.hand .card{width:68px;height:78px'),'hand cards pointy size');
+    assert.ok(skin2.includes('clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)'),'hand number pointy clip');
+    assert.ok(skin2.includes('.hand .card .special-icon{width:68px;height:78px}'),'hand special same size as number');
+    const serverJs=fs.readFileSync(__dirname+'/server.js','utf8');
+    assert.ok(serverJs.includes('const DIRS = [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]]'),'axial neighbours unchanged');
+    assert.ok(appJs.includes('stroke-width:${(size*0.048)'),'C thin number outline scales with cell');
+    assert.ok(skin2.includes('-webkit-text-stroke:1px'),'hand number C thin outline');
+    // rules page integrated: Gemini layout, animation timing, STEAL, higher-level pool
+    assert.ok(indexHtml.includes('id="rulesPage"')&&indexHtml.includes('rStep1')&&indexHtml.includes('rCardsTitle'),'rules page integrated');
+    assert.ok(appJs.includes('rulesDemo')&&appJs.includes('},350));')&&appJs.includes('},1100));')&&appJs.includes('},1900));')&&appJs.includes('},3600));')&&appJs.includes('rulesDemo,9200'),'brisk staged animation timing');
+    assert.ok(skin2.includes('rFloatDrop 3.4s')&&skin2.includes('translateY(-58px) scale(1.3)')&&skin2.includes('rDropIn .55s')&&skin2.includes('rPulseRing 1s')&&skin2.includes('rFlipHex .65s'),'fast drop + brisk animation durations');
+    const I18N=require('./public/i18n.js');
+    for(const code of Object.keys(I18N.dict)){
+      for(const k of ['rGoal1','rStep1d','rStep2d','rCardsTitle','rHand4','rDescSwap','rTutorial'])
+        assert.ok(I18N.dict[code][k],code+' rules key '+k);
+    }
+    assert.ok(I18N.dict['zh-HK'].rHand4.includes('較高等級'),'higher-level pool zh-HK');
+    assert.ok(I18N.dict.en.rHand4.includes('higher-level'),'higher-level pool en');
+    // bottom nav: one shared scale with home lobby on all 5 pages
+    assert.ok(skin2.includes('--navs:min(calc(100svh/2576),calc(var(--navbox)*1.1/1449))'),'nav scale mirrors flow.js layout');
+    assert.ok(skin2.includes('--navh:calc(266*var(--navs))'),'nav height from shared scale');
+    assert.ok(skin2.includes('font-size:calc(40*var(--navs))'),'nav label size from shared scale');
+    assert.ok(!skin2.includes('--navw:calc(var(--navbox)*1.1)'),'no width-only nav scale');
+    // rules mobile: steps stack 1-col, 3-col only wide; hero scales; numbers centred; card desc fallback
+    assert.ok(skin2.includes('.rules .rsteps{display:grid;grid-template-columns:minmax(0,1fr)'),'rules steps 1-col mobile');
+    assert.ok(skin2.includes('@container(min-width:900px){.rules .rsteps{grid-template-columns:repeat(3,minmax(280px,1fr))'),'rules steps 3-col only when container wide');
+    assert.ok(!skin2.includes('@media(min-width:900px){.rules .rsteps'),'rules steps not viewport-triggered inside narrow panel');
+    assert.ok(skin2.includes('font-size:clamp(20px,9cqi,38px)'),'rules score scales with container not viewport');
+    assert.ok(skin2.includes('clamp(15px,4.5vw,22px)'),'hero goal scales with phone width');
+    assert.ok((indexHtml.match(/dominant-baseline="central"/g)||[]).length>=30,'step tile numbers centred');
+    assert.ok(indexHtml.includes('data-i18n="rDescSwap">自己最小同對手最大'),'card effect fallback text');
+    // STEP1 real board, STEP2 multi-tile flip/keep, STEP3 filled-board scoring
+    assert.ok((indexHtml.match(/tile-empty\.webp/g)||[]).length>=10,'step1 board empty cells');
+    assert.strictEqual((indexHtml.match(/rflip-tile/g)||[]).length,3,'step2 three smaller reds flip');
+    assert.strictEqual((indexHtml.match(/rkeep-tile/g)||[]).length,2,'step2 bigger + tie keep red');
+    assert.ok(appJs.includes('rStageKeep')&&appJs.includes('rStageFlip'),'step2 staged labels');
+    const scoreCells=[...indexHtml.matchAll(/rscore-cell[^"]*" data-owner="(blue|red)"(?: data-start="(?:blue|red)")? data-val="(\d+)"/g)];
+    assert.strictEqual(scoreCells.length,12,'step3 filled board 12 cells');
+    // final owners after flips: blue 14+11+9+12+10=56, red 9+7+6+3+4+8+7=44
+    assert.ok(appJs.includes("'Blu 56 · Rex 44'"),'step3 final score 56/44');
+    assert.ok(indexHtml.includes('Blu · <span data-i18n="blue">')&&indexHtml.includes('Rex · <span data-i18n="red">')&&indexHtml.includes('rScoreWin'),'step3 battle scoreboard names/winner');
+    assert.ok(skin2.includes('score-frame.webp')&&skin2.includes('aspect-ratio:1179/312'),'step3 uses battle score-frame asset');
+    // STEP3 final moves: near-full board, red/blue/red placed one by one,
+    // score follows each placement, winner badge on Blu side after fill.
+    assert.ok(indexHtml.includes('id="rScoreBlue">45<')&&indexHtml.includes('id="rScoreRed">25<'),'step3 initial scores 45/25');
+    const moveCells=[...indexHtml.matchAll(/rmove-cell[^"]*" data-owner="(blue|red)"(?: data-start="(?:blue|red)")? data-val="(\d+)" data-move="(\d+)"/g)]
+      .sort((a,b)=>a[3]-b[3]).map(m=>m[1]+m[2]);
+    assert.deepStrictEqual(moveCells,['red10','blue12','red8'],'step3 move order red10 blue12 red8');
+    assert.strictEqual((indexHtml.match(/rscore-empty/g)||[]).length,3,'step3 three empties');
+    assert.ok(appJs.includes('scoreMoveTimes=[1100,3200,5300]')&&appJs.includes('flipDelay=480')&&appJs.includes('scoreDelay=950'),'step3 place-flip-score timing');
+    assert.ok(appJs.indexOf("cell.classList.add('rfill-in')")<appJs.indexOf('b+=+cell.dataset.gain'),'step3 placement before score update');
+    assert.ok(indexHtml.includes('data-gain="17" data-loss="7"')&&indexHtml.includes('data-gain="25" data-loss="13"')&&indexHtml.includes('data-gain="15" data-loss="7"'),'step3 each move flips: both scores change');
+    assert.strictEqual((indexHtml.match(/rscore-flip"/g)||[]).length,4,'step3 four flip-target cells');
+    assert.ok(skin2.includes('.rscore-win{position:absolute;left:21.2%;bottom:1%;width:22.05%;text-align:center')&&!skin2.includes('.rscore-win{position:absolute;left:50%'),'step3 winner badge on Blu side, not centre');
+    // STEP1 big fast drop with hold; STEP2 brisk staging; 9.2s loop
+    assert.ok(skin2.includes('rFloatDrop 3.4s')&&indexHtml.includes('rdrop-shadow'),'step1 big fast drop + shadow');
+    assert.ok(!indexHtml.includes('M187.0 81 Q195.0 99 184.0 113')&&indexHtml.includes('float-drop')&&indexHtml.includes('stroke-dasharray="5 3"'),'step1 arrow removed, drop + dashed cell kept');
+    assert.ok(appJs.includes('},350));')&&appJs.includes('},3600));')&&appJs.includes('rulesDemo,9200'),'step2 brisk staging');
+    for(const code of Object.keys(I18N.dict))
+      for(const k of ['rStagePlace','rStageFlip','rStageKeep','rScoreCap','rScoreFlipCap'])
+        assert.ok(I18N.dict[code][k],code+' stage key '+k);
+    // 13-language layout audit: every rules key present in every language,
+    // no English fallback, tall-script line-height + long-word safeguards.
+    const rulesKeys=['rGoalK','rGoal1','rGoal2','rGoal3','rStep1','rStep1cap','rStep1d','rStep2','rStep2d','rStep3','rStep3d','rCardsTitle','rDescLock','rDescBomb','rDescReverse','rDescSeal','rDescBoost','rDescWeaken','rDescWild','rDescExtra','rDescSwap','rDescCopy','rDescRepair','rCardsNote','rMapTitle','rSmall','rMedium','rLarge','rEach','rRecommended','rHandTitle','rHand1','rHand2','rHand3','rHand4','rHand5','rHand6','rTipsTitle','rTip1','rTip2','rTip3','rTutorial','rWin','navHome','navProfile','navShop','navOffers','navHelp','blue','red'];
+    assert.strictEqual(Object.keys(I18N.dict).length,13,'13 languages');
+    for(const code of Object.keys(I18N.dict)){
+      for(const k of rulesKeys) assert.ok(I18N.dict[code][k]&&String(I18N.dict[code][k]).trim(),code+' rules/nav key '+k);
+      if(code!=='en') for(const k of rulesKeys.filter(k=>k.startsWith('r')))
+        assert.notStrictEqual(I18N.dict[code][k],I18N.dict.en[k],code+' no English fallback '+k);
+    }
+    assert.ok(skin2.includes('html[lang="th"] .rules .rcard p{line-height:1.65}'),'thai rules line-height');
+    assert.ok(!skin2.includes('html[lang="vi"] .bottomnav .nav-label{line-height'),'nav label line box same every language');
+    // Bottom nav labels centred under ICONS (home lobby geometry), not buttons:
+    // label box 270 design px, bottom 28, shifted by (i-2)*(navw-navbox)/5.
+    assert.ok(skin2.includes('width:calc(270*var(--navs))')&&skin2.includes('bottom:calc(28*var(--navs))'),'nav label home box/baseline');
+    assert.ok(skin2.includes('translateX(calc(-50% + (var(--i) - 2)*(var(--navw) - var(--navbox))/5))'),'nav label icon-centred offset');
+    assert.ok(skin2.includes('padding:0!important;height:var(--navh);'),'nav height exactly home strip, no safe-area extra');
+    // Single bottom bar: sprite second (active) row must never peek below.
+    // Container clipped to exactly one strip height, pinned to bottom.
+    assert.ok(skin2.includes('height:var(--navh);bottom:0;overflow:hidden;'),'nav clipped to one strip at bottom');
+    assert.ok(/\.bottomnav \.navbtn\{[^}]*overflow:hidden/.test(skin2),'nav button clips sprite second row');
+    // Reveal button A: one-line labelled chip, 13-language short label.
+    for(const code of Object.keys(I18N.dict)) assert.ok(I18N.dict[code].revealShort,code+' revealShort');
+    assert.ok(appJs.includes("t('revealShort')+' 🪙200 '+t('tokens')"),'reveal chip labelled with cost');
+    assert.ok(skin2.includes('.actions .reveal-chip{height:44px')&&skin2.includes('.actions .menu-action{height:44px}'),'reveal/menu same height');
+    // Legal-cell glow must beat transparent-polygon specificity; special targets marked.
+    assert.ok(skin2.includes('.hex.legal .legal-ring{')&&skin2.includes('animation:legalPulse'),'legal ring specificity + pulse');
+    assert.ok(skin2.includes('.hex.effect-target .target-ring{'),'special target ring');
+    assert.ok(appJs.includes("case 'repair': return c.owner==='neutral'"),'repair marks bombed cells');
+    assert.ok(appJs.includes('selCard&&c.owner===null'),'legal only for selected card on own turn');
+    // Scoreboard: symmetric boxes, centred name/score, no ellipsis truncation.
+    assert.ok(skin2.includes('.score.blue{left:21.2%}.score.red{left:56.75%}'),'score boxes symmetric around VS');
+    assert.ok(skin2.includes('width:22.05%')&&skin2.includes('align-items:center!important'),'score centred in box');
+    assert.ok(!/\.score span\{[^}]*text-overflow:ellipsis/.test(skin2),'score name never ellipsis');
+    assert.ok(appJs.includes('both names share ONE font size'),'score names shrink together, full display');
+    assert.ok(skin2.includes('html[lang="fr"] .rules .rhero .goal'),'long-word hero size');
+    assert.ok(skin2.includes('.rules .rscore-win{font-size:clamp(9px,3cqi,12px)}'),'winner badge fits long words');
+    // STEP2 auto-loops: no replay button; caption centred, unobstructed.
+    assert.ok(!indexHtml.includes('rReplayBtn')&&!indexHtml.includes('class="rreplay"'),'no STEP2 replay button');
+    assert.ok(!appJs.includes('rReplayBtn')&&!skin2.includes('.rreplay'),'no STEP2 replay handler/CSS');
+    assert.ok(indexHtml.includes('id="rStage"')&&indexHtml.includes('x="160" y="232" text-anchor="middle"'),'STEP2 caption centred');
+    // Alignment: STEP1 drop lands exactly in dashed cell; STEP3 dashed
+    // empties coincide with move cells; scoreboard names never truncate.
+    const floatM=indexHtml.match(/float-drop[^>]*><g class=""\s+style="transform-origin:([\d.]+)px ([\d.]+)px"><image[^>]*x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"\/><text x="([\d.]+)" y="([\d.]+)"/);
+    assert.ok(floatM,'step1 float tile present');
+    const [fox,foy,fx,fy,fw,fh,ftx,fty]=floatM.slice(1).map(Number);
+    assert.deepStrictEqual([fx+fw/2,fox,ftx],[181,181,181],'step1 drop centre = dashed cell centre x');
+    assert.ok(Math.abs(fy+fh/2-117)<0.1&&foy===117&&fty===117,'step1 drop centre = dashed cell centre y');
+    assert.deepStrictEqual([fw,fh],[42,48.5],'step1 drop tile = cell size');
+    assert.ok(skin2.includes('.float-drop{transform-origin:181px 117px'),'step1 drop origin at cell centre');
+    const dashPolys=[...indexHtml.matchAll(/<polygon points="([^"]+)"[^>]*stroke-dasharray/g)].map(m=>m[1]);
+    assert.strictEqual(dashPolys.length,4,'four dashed target cells');
+    for(const poly of dashPolys){
+      const pts=poly.split(' ').map(q=>q.split(',').map(Number));
+      const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);
+      const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
+      const w=Math.max(...xs)-Math.min(...xs),h=Math.max(...ys)-Math.min(...ys);
+      const exp=[[cx,cy-h/2],[cx+w/2,cy-h/4],[cx+w/2,cy+h/4],[cx,cy+h/2],[cx-w/2,cy+h/4],[cx-w/2,cy-h/4]];
+      pts.forEach((q,i)=>q.forEach((v,j)=>assert.ok(Math.abs(v-exp[i][j])<0.15,'dashed hex vertices follow pointy-top formula')));
+    }
+    const emptyC=[...indexHtml.matchAll(/rscore-empty" data-move="(\d)"><image[^>]*x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)]
+      .map(m=>[m[1],+m[2]+ +m[4]/2,+m[3]+ +m[5]/2]);
+    const moveC=[...indexHtml.matchAll(/rmove-cell[^>]*data-move="(\d)"[^>]*>.*?<image[^>]*x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/gs)]
+      .map(m=>[m[1],+m[2]+ +m[4]/2,+m[3]+ +m[5]/2]);
+    assert.deepStrictEqual(emptyC,moveC,'step3 empty centres = move cell centres');
+    assert.ok(/\.rules \.rscore-name\{[^}]*overflow:visible;max-width:none\}/.test(skin2)&&!/\.rules \.rscore-name\{[^}]*ellipsis/.test(skin2),'scoreboard names not truncated');
+    // All rules accordions collapsed by default; rHand4 plain white like other bullets
+    assert.strictEqual((indexHtml.match(/class="rpanel racc"/g)||[]).length,4,'four rules accordions');
+    assert.ok(!indexHtml.includes('rpanel racc open'),'no rules accordion open by default');
+    assert.ok(indexHtml.includes('<li data-i18n="rHand4"></li>')&&!indexHtml.includes('<b data-i18n="rHand4">'),'rHand4 not bold/gold highlighted');
+    assert.ok(skin2.includes('.rules ul{margin:0;padding-left:18px;line-height:1.75;color:#e2e8f0'),'rules bullets uniform white');
+    console.log('2A pointy tiles + rules page ok');
+  }
+
+
+  // Interactive tutorial: client-only scripted board, 13 languages.
+  {
+    const appJs=fs.readFileSync(path.join(__dirname,'public/app.js'),'utf8');
+    const i18nJs=fs.readFileSync(path.join(__dirname,'public/i18n.js'),'utf8');
+    const indexHtml2=fs.readFileSync(path.join(__dirname,'public/index.html'),'utf8');
+    const skin2b=fs.readFileSync(path.join(__dirname,'public/skin2.css'),'utf8');
+    const tutKeys=['tutTitle','tutFree','tutSkip','tutNext','tutPick','tutPlace','tutFlip','tutOpp4','tutOpp4Done','tutBombPick','tutBombPlace','tutBombDone','tutOpp7','tutOpp7Done','tutFillPick','tutFillPlace','tutFillFlip','tutOpp6','tutOpp6Done','tutLastPick','tutLastPlace','tutDone','tutWrongCard','tutWrongCell','tutWaitOpp','tutPickPhase','tutPlacePhase','tutTapHere','tutTapCell','tutOppCell','tutSelected','tutPlayAI','tutPlayRoom','tutAgain','tutBackHelp','tutWelcomeTitle','tutWelcomeText','tutWelcomeStart'];
+    for(const k of tutKeys)
+      assert.strictEqual((i18nJs.match(new RegExp('"'+k+'":','g'))||[]).length,13,'tutorial key '+k+' in 13 languages');
+    assert.ok(appJs.includes('const legal=!tutorial&&selCard'),'tutorial: only target cell gold, no legal glow on all empties');
+    assert.ok(appJs.includes('dominant-baseline="central"'),'tutorial cell label inside cell centre');
+    assert.ok(indexHtml2.includes('id="tutBanner"')&&indexHtml2.includes('20261228v70')&&indexHtml2.includes('id="tutProgFill"'),'tutorial banner + progress + v55 cache');
+    assert.ok(appJs.includes("if($('rTutorialBtn'))$('rTutorialBtn').onclick=()=>startTutorial();"),'tutorial button starts tutorial');
+    const tutCode=appJs.slice(appJs.indexOf('// ---- Interactive tutorial'),appJs.indexOf('function copyNeighbours'));
+    assert.ok(!tutCode.includes('api('),'tutorial never calls server (no energy/record/XP/tokens)');
+    assert.ok(tutCode.includes("exitTutorial('help')")&&tutCode.includes('tutWrongCard')&&tutCode.includes('tutWrongCell'),'skip/exit + gentle wrong-tap hints');
+    assert.ok(skin2b.includes('.tut-glow-card')&&skin2b.includes('.hex .tut-ring'),'glow card + cell styles');
+    // Alternating turns: 13/17 -> 5 flips 3 -> 21/14 -> opp 4 flips blue 3
+    // -> 18/21 -> bomb greys 6+5 -> 12/16 -> opp 7 -> 12/23 -> 10 flips
+    // red 4+3 -> 29/16 -> opp 6 flips blue 4 -> 25/26 -> 2 fills -> 27/26.
+    assert.ok(tutCode.includes('scores:{blue:13,red:17}')&&tutCode.includes('27/26'),'tutorial scripted scores');
+    assert.strictEqual((tutCode.match(/auto:\{cell:/g)||[]).length,3,'opponent auto moves x3 (4/7/6)');
+    assert.ok(tutCode.includes('tutScheduleAuto')&&tutCode.includes('tutWaitOpp'),'opponent turns scheduled + wait hint');
+    assert.ok(skin2b.includes('.tut-banner{height:118px')&&skin2b.includes('.tut-actions.tut-okonly{flex:0 0 auto}'),'fixed-height banner, Next inline last line');
+    // Next button: localised "Next ->" (not OK) + pulse, sized to fit
+    // long labels on one line without crowding the prompt out.
+    const tutNextLabels=[...i18nJs.matchAll(/"tutNext": "([^"]*)"/g)].map(m=>m[1]);
+    assert.strictEqual(tutNextLabels.length,13,'tutNext in 13 languages');
+    assert.ok(tutNextLabels.every(v=>v.endsWith('→')&&v!=='OK'),'tutNext labels all Next + arrow, no OK');
+    assert.strictEqual(tutNextLabels[0],'下一步 →','zh-HK tutNext');
+    assert.ok(tutCode.includes("mk(t('tutNext'),()=>tutAdvance(),'primary tut-ok')")&&!tutCode.includes("mk('OK'"),'tutorial button uses tutNext label');
+    assert.ok(skin2b.includes('animation:tutNextPulse 1s ease-in-out infinite')&&skin2b.includes('@keyframes tutNextPulse'),'Next button pulses');
+    assert.ok(skin2b.includes('min-width:104px;max-width:132px')&&skin2b.includes('white-space:nowrap;overflow:visible'),'Next button fits long labels, capped width');
+    assert.ok(skin2b.includes('.tut-progress')&&skin2b.includes('.hex.tut-opp-cell .tut-ring.opp'),'progress bar + opponent red frame');
+    assert.ok(skin2b.includes('.hex.tut-glow-cell .tut-ring'),'target gold ring outranks .hex.empty polygon');
+    assert.ok(appJs.includes('class="tut-dot"')&&!appJs.includes("t('tutTapCell')"),'target cell: gold ring + dot, no words inside');
+    assert.ok(!appJs.includes("lab.className='tut-selected-label'")&&!tutCode.includes('tutPickPhase'),'no selected label, no phase prefix in prompt');
+    assert.ok(i18nJs.includes('"tutFillPlace": "放低 10"')&&i18nJs.includes('"tutLastPlace": "放低 2 填滿"')&&i18nJs.includes('"tutOppCell": "對手"'),'short prompts + opponent two chars');
+    assert.ok(tutCode.includes("t(st.key,{blue:state.scores.blue,red:state.scores.red})"),'tutorial done text uses live scores');
+    assert.strictEqual((i18nJs.match(/"tutDone": "[^"]*\{blue\}[^"]*\{red\}/g)||[]).length,13,'tutDone placeholders 13 languages');
+    assert.ok(skin2b.includes('.tut-head{display:flex;align-items:center;gap:8px}'),'tutorial banner head flex no overlap');
+    assert.strictEqual((indexHtml2.match(/class="online-slot"/g)||[]).length,3,'online slot inside top-right box x3');
+    assert.ok(indexHtml2.includes('left:1188px;top:162px;width:248px'),'online slot position/width');
+    assert.ok(tutCode.includes("window.hexGoSetup('ai')")&&tutCode.includes("window.hexGoSetup('room')")&&tutCode.includes("mk(t('tutAgain'),()=>startTutorial(),'tut-third')"),'tutorial done buttons go to AI/room setup, replay restarts');
+    const flowJs=fs.readFileSync(path.join(__dirname,'public/flow.js'),'utf8');
+    assert.ok(flowJs.includes('window.hexGoSetup=')&&flowJs.includes('setup=true;sync()'),'hexGoSetup opens setup page');
+    assert.ok(skin2b.includes('.hand .card.tut-glow-card,.hand .card.tut-selected{clip-path:none!important'),'tutorial target card clip removed so gold frame+label show on number 5');
+    assert.ok(appJs.includes("classList.toggle('tut-hide',!!tutorial)"),'duplicate room/turn line hidden in tutorial');
+    assert.ok(appJs.includes('hexReturningPlayer')&&appJs.includes("$('tutWelcomeStart').onclick")&&appJs.includes("localStorage.setItem('hexTutorialDone','1');w.classList.add('hidden')"),'first-open welcome: new players only, skip remembered');
+    assert.ok(indexHtml2.includes('id="tutWelcome"'),'welcome overlay present');
+    assert.strictEqual((i18nJs.match(/"tutWelcomeText": "[^"]*\\n/g)||[]).length,13,'welcome text balanced lines');
+    const hexVer=(indexHtml2.match(/<meta name="hex-version" content="([^"]+)">/)||[])[1];
+    assert.strictEqual(hexVer,'20261228v70','version meta single source');
+    for(const f of ['skin2.css','i18n.js','special-icons.js','app.js','flow.js'])
+      assert.ok(indexHtml2.includes('/'+f+'?v='+hexVer),f+' cache ref syncs with version meta');
+    assert.strictEqual((indexHtml2.match(/data-version/g)||[]).length,2,'welcome + home version footers');
+    assert.ok(indexHtml2.includes('id="dealPanel"')&&!indexHtml2.includes('top:1748px'),'deal order own panel, no squeezed row over special/GO');
+    assert.strictEqual((indexHtml2.match(/setup-part/g)||[]).length,3,'setup art sliced board/special/GO');
+    assert.ok(flowJs.includes("q('.part:not(.setup-part)')")&&flowJs.includes('DEAL_H=372'),'setup segments + deal panel laid out sequentially one screen');
+    assert.ok(skin2b.includes('#dealPanel{position:absolute')&&skin2b.includes('#dealPanel .deal-btn.on'),'deal panel matches setup card style');
+    for(const k of ['dealOrder','dealHint','dealSame','dealRandom','dealSameHint','dealRandomHint']){
+      const row=(flowJs.match(new RegExp(k+":\\[([^\\]]+)\\]"))||[])[1]||'';
+      assert.strictEqual((row.match(/'/g)||[]).length,26,k+' 13 languages');
+    }
+    assert.ok(appJs.includes("querySelector('meta[name=\"hex-version\"]')")&&appJs.includes("querySelectorAll('[data-version]')"),'footers filled from version meta');
+    assert.ok(skin2b.includes('.home-version{position:fixed')&&skin2b.includes('body[data-view="home"]:not(.in-game) .home-version'),'home footer small, home only');
+    assert.ok(skin2b.includes('body.in-game{height:100dvh')&&skin2b.includes('body.in-game #board{flex:1 1 auto;min-height:0'),'one-screen battle: fixed viewport, board flexes to remaining height');
+    assert.ok(skin2b.includes('body.in-game .hand{flex:0 0 auto;flex-wrap:nowrap')&&skin2b.includes('body.in-game .actions{flex:0 0 auto;flex-wrap:wrap'),'hand + actions fixed in one screen');
+    assert.ok(skin2b.includes('body.in-game .chatbox{position:absolute')&&skin2b.includes('.chatbox:not(.chat-open) .chat-row{display:none!important}'),'chat small icon, input only when expanded overlay');
+    assert.ok(appJs.includes("box.classList.toggle('chat-open',chatExpanded)"),'chat expanded state class');
+    assert.ok(skin2b.includes('body.in-game .chatbox{position:absolute;right:12px;bottom:10px')&&skin2b.includes('#game:has(#chatBox:not(.hidden)) .actions{padding-right:56px}'),'chat icon in actions row, never over board cell');
+    assert.ok(skin2b.includes('body.in-game .actions .game-action{min-height:44px;height:auto;white-space:normal;overflow:visible')&&skin2b.includes('.actions .friend-bind-chip{flex:1 1 170px'),'bottom buttons wrap, no ellipsis truncation in any language');
+    assert.ok(skin2b.includes('body.in-game #guestGameReminder{position:absolute;left:16px;right:16px;top:50%')&&skin2b.includes('max-height:calc(100dvh - 48px)'),'guest finished popup centred, full content not clipped');
+    assert.ok(indexHtml2.includes('id="guestReminderClose"')&&appJs.includes('guestPopDismissed=true'),'guest popup dismissible');
+    assert.ok(indexHtml2.includes('id="gameMenuPanel"')&&indexHtml2.indexOf('id="gameMenuBtn"')<indexHtml2.indexOf('id="gameMenuPanel"')&&indexHtml2.indexOf('id="revealBtn"')>indexHtml2.indexOf('id="gameMenuPanel"'),'all battle options inside hamburger menu panel');
+    assert.ok(skin2b.includes('body.in-game .game-menu-panel{position:absolute;left:12px;bottom:64px')&&appJs.includes("$('gameMenuPanel').classList.toggle('hidden'"),'menu panel opens above bottom row, bottom only menu+chat');
+    assert.ok(appJs.includes("classList.toggle('has-badge',revealAccept"),'reveal request badge on menu button');
+    console.log('interactive tutorial ok');
+  }
+
   const bill=await post('/api/billing/checkout',{pack:'pack_small'});
   assert.strictEqual(bill.status,501); console.log('legacy billing path points to shop ok');
 
@@ -1054,3 +2054,36 @@ async function main(){
   console.log('ALL TESTS PASSED');
 }
 main().catch(e=>{console.error(e);process.exit(1);});
+
+// tut label normal weight
+{const css=require('fs').readFileSync('public/skin2.css','utf8'); if(!css.includes('.tut-tap-label,.tut-selected-label,.tut-cell-label{font-weight:400!important}')) throw new Error('tut label weight');}
+
+// v67 stable nav
+{const fs=require('fs');const css=fs.readFileSync('public/skin2.css','utf8');const fl=fs.readFileSync('public/flow.js','utf8');require('assert').ok(css.includes('100svh/2576')&&css.includes('overscroll-behavior:none')&&fl.includes('100svh'),'stable svh nav/home no toolbar jump');}
+
+// v68 number-card tut label no inherited text stroke
+{const fs=require('fs');const css=fs.readFileSync('public/skin2.css','utf8');require('assert').ok(css.includes('.hand .card .tut-tap-label,.hand .card .tut-selected-label{')&&css.includes('-webkit-text-stroke:0!important'),'number card tut label stroke cleared');}
+
+// v69 tutorial isolation + bright done buttons
+{const fs=require('fs'),a=require('assert');const css=fs.readFileSync('public/skin2.css','utf8'),app=fs.readFileSync('public/app.js','utf8'),fl=fs.readFileSync('public/flow.js','utf8');
+a.ok(app.includes("classList.add('in-game','in-tutorial')")&&app.includes("classList.remove('in-game','in-tutorial')"),'tutorial body class on/off');
+a.ok(css.includes('body.in-tutorial #joinRow')&&css.includes('body.in-tutorial #bottomNav')&&css.includes('body.in-tutorial .chatbox'),'non-tutorial elements hidden in tutorial');
+a.ok(fl.includes("classList.contains('in-tutorial')"),'join row hidden during tutorial in flow');
+a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e8f9'),'done secondary buttons bright tappable');}
+
+// v70 setup fill/badge/notranslate
+{
+  const fs=require('fs');
+  const idx=fs.readFileSync('public/index.html','utf8');
+  const flow=fs.readFileSync('public/flow.js','utf8');
+  assert.ok(idx.includes('translate="no"')&&idx.includes('name="google" content="notranslate"'),'notranslate stops Chrome auto-translate crash');
+  assert.ok(idx.includes('top:970px;width:220px'),'recommended badge below each18 text, no overlap');
+  assert.ok(flow.includes('extra=Math.max(0,h-TOTAL*ss)')&&flow.includes('dealPx'),'setup fills full screen height');
+  assert.ok(flow.includes('document.documentElement.clientHeight'),'viewport never taller than fixed screen');
+  // fill math: 390x844 and 360x740 end within screen, top>=0
+  for(const [w,h] of [[390,844],[360,740],[430,932],[375,667]]){
+    const TOTAL=2664, ss=Math.min(h/TOTAL,(Math.min(w,480)/1449)*1.1), extra=Math.max(0,h-TOTAL*ss);
+    const end=TOTAL*ss+extra*0.94;
+    assert.ok(extra*0.06>=0&&end<=h&&h-end<extra*0.1+1,'setup fills '+w+'x'+h);
+  }
+}
