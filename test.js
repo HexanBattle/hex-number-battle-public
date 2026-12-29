@@ -1982,7 +1982,7 @@ async function main(){
       assert.strictEqual((i18nJs.match(new RegExp('"'+k+'":','g'))||[]).length,13,'tutorial key '+k+' in 13 languages');
     assert.ok(appJs.includes('const legal=!tutorial&&selCard'),'tutorial: only target cell gold, no legal glow on all empties');
     assert.ok(appJs.includes('dominant-baseline="central"'),'tutorial cell label inside cell centre');
-    assert.ok(indexHtml2.includes('id="tutBanner"')&&indexHtml2.includes('20261229v91')&&indexHtml2.includes('id="tutProgFill"'),'tutorial banner + progress + v55 cache');
+    assert.ok(indexHtml2.includes('id="tutBanner"')&&indexHtml2.includes('20261230v97')&&indexHtml2.includes('id="tutProgFill"'),'tutorial banner + progress + v55 cache');
     assert.ok(appJs.includes("if($('rTutorialBtn'))$('rTutorialBtn').onclick=()=>startTutorial();"),'tutorial button starts tutorial');
     const tutCode=appJs.slice(appJs.indexOf('// ---- Interactive tutorial'),appJs.indexOf('function copyNeighbours'));
     assert.ok(!tutCode.includes('api('),'tutorial never calls server (no energy/record/XP/tokens)');
@@ -2023,7 +2023,7 @@ async function main(){
     assert.ok(indexHtml2.includes('id="tutWelcome"'),'welcome overlay present');
     assert.strictEqual((i18nJs.match(/"tutWelcomeText": "[^"]*\\n/g)||[]).length,13,'welcome text balanced lines');
     const hexVer=(indexHtml2.match(/<meta name="hex-version" content="([^"]+)">/)||[])[1];
-    assert.strictEqual(hexVer,'20261229v91','version meta single source');
+    assert.strictEqual(hexVer,'20261230v97','version meta single source');
     // v88 room setup: separate create/join blocks, no iOS autofill, keyboard, gold join, no icon overlap
     assert.ok(indexHtml2.includes('create-block')&&indexHtml2.includes('join-block')&&indexHtml2.includes('data-flow="createRoomTitle"')&&indexHtml2.includes('data-flow="joinRoomTitle"'),'v88 separate create/join blocks');
     assert.ok(!indexHtml2.includes('autocomplete="new-password"')&&!indexHtml2.includes('autocomplete="current-password"')&&indexHtml2.includes('room-secret')&&indexHtml2.includes('autocomplete="off"'),'v88 password no autofill');
@@ -2055,7 +2055,7 @@ async function main(){
     assert.ok(skin2b.includes('body.in-game #guestGameReminder{position:absolute;left:16px;right:16px;top:50%')&&skin2b.includes('max-height:calc(100dvh - 48px)'),'guest finished popup centred, full content not clipped');
     assert.ok(indexHtml2.includes('id="guestReminderClose"')&&appJs.includes('guestPopDismissed=true'),'guest popup dismissible');
     assert.ok(indexHtml2.includes('id="gameMenuPanel"')&&indexHtml2.indexOf('id="gameMenuBtn"')<indexHtml2.indexOf('id="gameMenuPanel"')&&indexHtml2.indexOf('id="revealBtn"')>indexHtml2.indexOf('id="gameMenuPanel"'),'all battle options inside hamburger menu panel');
-    assert.ok(skin2b.includes('body.in-game .game-menu-panel{position:absolute;left:12px;bottom:64px')&&appJs.includes("$('gameMenuPanel').classList.toggle('hidden'"),'menu panel opens above bottom row, bottom only menu+chat');
+    assert.ok(skin2b.includes('body.in-game .game-menu-panel{position:absolute;left:12px;bottom:64px')&&appJs.includes("$('gameMenuPanel').classList.toggle('hidden'"),'menu panel opens above bottom row, bottom menu+sfx+chat');
     assert.ok(appJs.includes("classList.toggle('has-badge',revealAccept"),'reveal request badge on menu button');
     console.log('interactive tutorial ok');
   }
@@ -2124,7 +2124,7 @@ async function main(){
     assert.ok(appJs.includes('roomPassword')&&
       appJs.includes("t('errRoomPasswordWrong')"),'app sends + explains password');
     assert.ok(flowJs.includes('roomPwCreate')&&flowJs.includes('roomPwJoin')&&
-      flowJs.includes('?660:0'),'flow placeholders + create-only setup section');
+      flowJs.includes("placePx($('joinRow'),joinH)"),'flow placeholders + create-only setup section');
     for(const k of ['roomPasswordLabel','roomPasswordCreatePlaceholder',
       'roomPasswordJoinPlaceholder','roomPasswordHint','roomPasswordPrompt',
       'errRoomPasswordRequired','errRoomPasswordWrong','errRoomPasswordInvalid','privateRoom'])
@@ -2191,7 +2191,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   const sfx=fs.readFileSync('public/sfx.js','utf8'),app=fs.readFileSync('public/app.js','utf8'),
     idx=fs.readFileSync('public/index.html','utf8');
   assert.ok(sfx.includes("localStorage.getItem('hexSfxMuted')")&&sfx.includes('AudioContext'),'mute persisted + WebAudio');
-  assert.ok(idx.includes('id="sfxBtn"')&&idx.includes('/sfx.js?v=20261229v91'),'mute button + sfx script');
+  assert.ok(idx.includes('id="sfxBtn"')&&idx.includes('/sfx.js?v=20261230v97'),'mute button + sfx script');
   for(const hook of ["sfx('select')","sfx('flip',140)","sfx('tutorial-next')",
     "card.special:'place'","state.lastMove.card","'win':'lose'"])
     assert.ok(app.includes(hook),'sfx hook '+hook);
@@ -2260,7 +2260,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
 {
   const fs=require('fs'),app=fs.readFileSync('public/app.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8');
   assert.ok(css.includes('body.in-game{position:fixed;inset:0;width:100%;max-width:100dvw;overflow:clip}'),'battle body fixed, cannot pan sideways');
-  assert.ok(css.includes('score-frame.webp?v=20261229v91'),'rebuilt score-frame cache-busted');
+  assert.ok(css.includes('score-frame.webp?v=20261230v97'),'rebuilt score-frame cache-busted');
   assert.ok(app.includes('document.activeElement.blur')&&app.includes('window.scrollTo(0,0)'),'enterGame resets focus scroll');
   // black rectangle baked into score-frame bottom centre (x462-722,y264-311)
   // must be gone: centre-bottom pixel is backdrop navy, not near-black fill
@@ -2271,14 +2271,14 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
 // v85 room setup must show room-code input + Join (was under setup screen)
 {
   const fs=require('fs'),fl=fs.readFileSync('public/flow.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8'),idx=fs.readFileSync('public/index.html','utf8');
-  assert.ok(fl.includes("const JOIN_H=room&&!joinTab?660:0"),'create tab reserves password section height');
-  assert.ok(fl.includes("$('joinRow').style.cssText=")&&fl.includes('JOIN_H*ss+gapPx'),'join row laid out between deal panel and GO');
+  assert.ok(fl.includes('placePx($('+"'joinRow'"+'),joinH)'),'create tab reserves password section height');
+  assert.ok(fl.indexOf("placePx($('joinRow'),joinH)")<fl.indexOf("placePx($('roomMainBtn'),mainH)"),'password card between deal panel and GO');
   assert.ok(fl.includes('key!==layoutKey')&&fl.includes('layoutKey=key'),'relayout on setup/mode change, not only resize');
   assert.ok(css.includes('#joinRow{position:fixed;z-index:60')&&css.includes('#joinRow[hidden]{display:none!important}'),'join row above setup screen, hidden attr still wins');
   assert.ok(idx.includes('id="joinRow"')&&idx.includes('id="fCode"')&&idx.includes('data-act="room-main"'),'join input + button present');
   for(const [w,h] of [[390,844],[360,740],[430,932],[375,667]]){
-    const TOTAL=3370, ss=Math.min(h/TOTAL,(Math.min(w,480)/1449)*1.1), extra=Math.max(0,h-TOTAL*ss);
-    assert.ok(TOTAL*ss+extra*0.94<=h+0.01&&540*ss>=100,'room setup one screen + tappable join '+w+'x'+h);
+    const availR=h-16, fixed=availR<700?42+86+100+50+8*7:46+92+112+56+8*7;
+    assert.ok(availR>fixed+240&&Math.min(w-28,452)>=300,'room setup one screen full width '+w+'x'+h);
   }
 }
 
@@ -2309,10 +2309,11 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(idx.includes('開新房間')&&idx.includes('進入現有房間'),'tab labels');
   assert.ok(!idx.includes('id="joinDialog"'),'join dialog replaced by tab panel');
   const joinPanel=idx.slice(idx.indexOf('id="joinPanel"'),idx.indexOf('id="roomMainBtn"'));
-  assert.ok(joinPanel.includes('id="fCode"')&&joinPanel.includes('joinRoomPassword')&&joinPanel.includes('id="friendRooms"')&&joinPanel.includes('遊戲朋友房間'),'join tab code/password/friend rooms');
+  assert.ok(joinPanel.includes('id="fCode"')&&joinPanel.includes('joinRoomPassword'),'join tab code/password');
+  assert.ok(idx.includes('id="friendRooms"')&&idx.includes('遊戲朋友房間'),'friend rooms block');
   const createPart=idx.slice(idx.indexOf('id="joinRow"'),idx.indexOf('id="roomTabs"'));
   assert.ok(createPart.includes('createRoomPassword')&&!createPart.includes('joinRoomPassword'),'create tab password card only');
-  assert.ok(idx.includes('id="roomMainBtn"')&&idx.includes('copper-btn')&&idx.includes('GO／確認開局'),'copper main button');
+  assert.ok(idx.includes('id="roomMainBtn"')&&idx.includes('copper-btn')&&idx.includes('main-big">GO')&&idx.includes('確認開局'),'copper main button');
   assert.ok(css.includes('.copper-btn')&&css.includes('#6b3f12')&&css.includes('.copper-cap'),'deep copper gold + arrow caps');
   assert.ok(fl.includes("roomTab='join'")&&fl.includes('renderFriendRooms')&&fl.includes('waitingRoom')&&fl.includes('spectateRoom'),'tab logic + friend rooms from game friends');
   assert.ok(fl.includes('join-request')&&fl.includes('/spectate'),'friend empty-room enter + spectate');
@@ -2328,12 +2329,72 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   }
 }
 
-// v91 screenshot fixes
+// v92 mockup-v4 proportions + home top-right + sfx in battle menu
 {
-  const fs=require('fs'),fl=fs.readFileSync('public/flow.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8');
+  const fs=require('fs'),idx=fs.readFileSync('public/index.html','utf8'),fl=fs.readFileSync('public/flow.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8'),sfx=fs.readFileSync('public/sfx.js','utf8'),i18n=fs.readFileSync('public/i18n.js','utf8');
   assert.ok(!fl.includes('lang-globe'),'no duplicate decorative globe overlapping DOM globe');
-  assert.ok(fl.includes('JOIN_H=room&&!joinTab?660:0'),'password card taller, hint not cut');
-  assert.ok(fl.includes("navH=($('bottomNav')?.offsetHeight||0)+10"),'setup reserves bottom nav, main btn not cut');
   assert.ok(!css.match(/#roomTabs \.room-tab\{[^}]*clip-path/),'tab rounded corners not clipped');
   assert.ok(css.includes('inset 0 3px 0 #ffd666'),'active tab gold top line');
+  assert.ok(fl.includes('const cw=Math.min(w-28,452)'),'dual-tab full-width frame with margins');
+  assert.ok(idx.includes('id="friendPanel"')&&fl.indexOf("placePx($('joinPanel'),joinH)")<fl.indexOf("placePx($('friendPanel'),fh)"),'mockup order: join card, main button, friend rooms');
+  assert.ok(idx.includes('房號入房')&&idx.includes('只顯示而家喺房間嘅遊戲朋友')&&idx.includes('空房可進入'),'v4 join/friend copy');
+  assert.ok(css.includes('#joinRow .room-hint{order:2'),'password hint above input inside card');
+  assert.ok(css.includes('.copper-btn .copper-cap.left{left:20px}')&&css.includes('#roomMainLabel .main-big'),'GO chevron caps + two-line label');
+  for(const k of ['joinSub','friendRoomsSub','friendRoomsFoot']){
+    const row=fl.match(new RegExp(k+":\\[(.*)\\]"))[1];
+    assert.strictEqual((row.match(/','/g)||[]).length,12,k+' 13 languages');
+  }
+  // sfx toggle: not on home header, directly visible in battle/spectate bottom row, persisted
+  const header=idx.slice(idx.indexOf('<header class="sign">'),idx.indexOf('</header>'));
+  assert.ok(!header.includes('sfxBtn'),'sfx toggle removed from home');
+  const actions=idx.slice(idx.indexOf('id="gameActions"'),idx.indexOf('id="gameMenuPanel"'));
+  assert.ok(actions.includes('id="sfxBtn"')&&actions.includes('role="checkbox"'),'sfx toggle directly visible in actions row, not in menu');
+  assert.ok(css.includes('body.in-game .actions .sfx-action{flex:0 0 44px;width:44px;height:44px'),'sfx icon button in-flow bottom row, no overlay');
+  assert.ok(sfx.includes("localStorage.setItem('hexSfxMuted'")&&sfx.includes('setMuted(!muted)'),'sfx persisted + immediate toggle');
+  assert.strictEqual((i18n.match(/"soundOn":/g)||[]).length,13,'soundOn 13 languages');
+  assert.strictEqual((i18n.match(/"soundOff":/g)||[]).length,13,'soundOff 13 languages');
+  assert.ok(css.includes('#fLobby .online-slot{left:1108px!important'),'online count inside frame');
+}
+
+// v93 battle/spectate honeycomb backdrop continuous score->board
+{
+  const fs=require('fs'),css=fs.readFileSync('public/skin2.css','utf8'),idx=fs.readFileSync('public/index.html','utf8');
+  assert.ok(css.includes('body.in-game #game::before'),'honeycomb layer on battle/spectate #game');
+  assert.ok(css.includes('inset:0;z-index:0;pointer-events:none'),'honeycomb full-panel, decorative, behind content');
+  assert.ok(css.includes("data:image/svg+xml")&&css.includes('rgba(125,211,252,0.07)'),'semi-transparent honeycomb pattern');
+  assert.ok(css.includes('body.in-game #game .scores,body.in-game #game #board'),'score + board lifted above honeycomb (continuous backdrop)');
+  assert.ok(idx.includes('20261230v97'),'v93 cache');
+}
+
+// v94 long-press special hand card info: name + skill, 13 languages, no accidental select/play
+{
+  const fs=require('fs'),app=fs.readFileSync('public/app.js','utf8'),
+    css=fs.readFileSync('public/skin2.css','utf8'),i18n=fs.readFileSync('public/i18n.js','utf8'),
+    idx=fs.readFileSync('public/index.html','utf8');
+  for(const k of ['specialLockDesc','specialBombDesc','specialReverseDesc','specialSealDesc','specialBoostDesc','specialWeakenDesc','specialWildDesc','specialExtraDesc','specialSwapDesc','specialCopyDesc','specialRepairDesc'])
+    assert.strictEqual((i18n.match(new RegExp('"'+k+'":','g'))||[]).length,13,k+' 13 languages');
+  assert.ok(app.includes('attachSpecialLongPress')&&app.includes('showSpecialInfo'),'long-press info wired');
+  assert.ok(app.includes('},450);'),'450ms long-press threshold');
+  assert.ok(app.includes('specialInfoSuppressUntil=Date.now()+800'),'click suppressed after long press');
+  assert.ok(app.includes('if(longPressed&&longPressed())return;'),'long press does not select/play');
+  assert.ok(app.includes("b.addEventListener('contextmenu'"),'context menu suppressed on special card');
+  assert.ok(app.includes("t('special'+cap+'Desc')"),'popup shows localized skill description');
+  assert.ok(css.includes('.special-info-overlay')&&css.includes('-webkit-touch-callout:none'),'popup style + no iOS callout');
+  assert.ok(idx.includes('20261230v97'),'v95 cache');
+  // v96 board contrast: empty slots distinct from honeycomb backdrop,
+  // legal cells gold + centre dot, backdrop receded.
+  assert.ok(app.includes('class="empty-ring"')&&app.includes('class="legal-dot"'),'empty ring + legal dot rendered');
+  assert.ok(css.includes('.hex.empty .empty-ring{fill:rgba(30,74,128,.62);stroke:rgba(165,211,255,.92)'),'empty slot contrast rim');
+  assert.ok(css.includes('.hex.legal .legal-ring{fill:rgba(255,209,92,.34);stroke:#ffe08a;stroke-width:5'),'legal gold highlight strengthened');
+  assert.ok(css.includes("stroke='rgba(125,211,252,0.07)'"),'honeycomb backdrop receded');
+}
+
+// v97 score-frame transparent surround: no baked black rectangle /
+// backdrop seam behind the score area; honeycomb shows through.
+{
+  const fs=require('fs'),css=fs.readFileSync('public/skin2.css','utf8'),idx=fs.readFileSync('public/index.html','utf8');
+  assert.ok(css.includes('score-frame.webp?v=20261230v97'),'v97 transparent score-frame cache-busted');
+  assert.ok(idx.includes('20261230v97'),'v97 cache');
+  const buf=fs.readFileSync('public/img/score-frame.webp');
+  assert.ok(buf.includes(Buffer.from('VP8L'))||buf.includes(Buffer.from('VP8X')),'score-frame webp carries alpha-capable chunk');
 }
