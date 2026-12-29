@@ -37,7 +37,7 @@ function rulesDemo(){
   atk.classList.remove('hex-drop-in');pulse.classList.remove('pulse-ring');
   atk.setAttribute('opacity','0');pulse.setAttribute('opacity','0');
   flips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20261229v91');});
+    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20261230v97');});
   keeps.forEach(g=>g.classList.remove('keep-pulse'));
   fb.concat(kb).forEach(g=>g.setAttribute('opacity','0'));
   if(stage){stage.textContent=t('rStagePlace');stage.setAttribute('fill','#bae6fd');}
@@ -45,7 +45,7 @@ function rulesDemo(){
   const cells=[...document.querySelectorAll('.rscore-cell')];
   const scoreFlips=[...document.querySelectorAll('.rscore-flip')];
   scoreFlips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20261229v91');});
+    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20261230v97');});
   const moves=[...document.querySelectorAll('.rmove-cell')].sort((a,b)=>a.dataset.move-b.dataset.move);
   const empties=[...document.querySelectorAll('.rscore-empty')];
   const rings=[...document.querySelectorAll('.rcount-ring')];
@@ -72,7 +72,7 @@ function rulesDemo(){
         void g.getBBox;g.classList.add('flip-anim');
         const ring=rings[cells.indexOf(g)];if(ring)ring.classList.add('on');
         rulesTimers.push(setTimeout(()=>{g.querySelector('.rscore-flip-img')
-          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20261229v91');},325));
+          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20261230v97');},325));
       });
       if(scap)scap.textContent=t('rScoreFlipCap',{name:cell.dataset.owner==='blue'?'Blu':'Rex',
         val:cell.dataset.val,flip:cell.dataset.flip,gain:cell.dataset.gain,
@@ -95,7 +95,7 @@ function rulesDemo(){
     if(stage){stage.textContent=t('rStageFlip');stage.setAttribute('fill','#7eeeff');}
     flips.forEach((g,i)=>rulesTimers.push(setTimeout(()=>{
       void g.getBBox;g.classList.add('flip-anim');
-      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20261229v91');
+      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20261230v97');
         if(fb[i])fb[i].setAttribute('opacity','1');},325);
     },i*220)));
   },1900));
@@ -815,7 +815,7 @@ function render(){
     const tileKey=c.owner==='blue'||c.owner==='red'?c.owner
       :c.owner==='neutral'?'bombed-'+(c.prevOwner||'blue'):'empty';
     const tw=Math.sqrt(3)*size*0.98, th=size*2*0.98;
-    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20261229v91" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
+    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20261230v97" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
     const icon=c.owner==='special'
       ?ICONS.svg(c.copiedSpecial||c.special,{x:(x-tw/2).toFixed(1),y:(y-th/2).toFixed(1),
         width:tw.toFixed(1),height:th.toFixed(1),className:'board-special-icon',faction:c.specialOwner}):'';
@@ -827,7 +827,8 @@ function render(){
     return `<g class="hex ${cls}${legal}${target}${tutGlow}${tutOpp}${last?' last':''}" data-q="${c.q}" data-r="${c.r}">
       <polygon class="cell-hit" points="${hexPoints(x,y,size-1)}"></polygon>${tile}
       ${c.owner==='sealed'?`<polygon class="sealed-veil" points="${hexPoints(x,y,size*0.97)}"></polygon>`:''}
-      ${legal?`<polygon class="legal-ring" points="${hexPoints(x,y,size*0.94)}"></polygon>`:''}
+      ${c.owner===null?`<polygon class="empty-ring" points="${hexPoints(x,y,size*0.94)}"></polygon>`:''}
+      ${legal?`<polygon class="legal-ring" points="${hexPoints(x,y,size*0.94)}"></polygon><circle class="legal-dot" cx="${x}" cy="${y}" r="${(size*0.13).toFixed(1)}"></circle>`:''}
       ${tutGlow?`<polygon class="tut-ring" points="${hexPoints(x,y,size*0.92)}"></polygon><circle class="tut-dot" cx="${x}" cy="${y}" r="${(size*0.14).toFixed(1)}"></circle>`:''}
       ${tutOpp?`<polygon class="tut-ring opp" points="${hexPoints(x,y,size*0.92)}"></polygon><text class="tut-cell-label opp" x="${x}" y="${y}" dominant-baseline="central" text-anchor="middle" textLength="${(size*1.05).toFixed(1)}" lengthAdjust="spacingAndGlyphs">${t('tutOppCell')}</text>`:''}
       ${target?`<polygon class="target-ring" points="${hexPoints(x,y,size*0.88)}"></polygon>`:''}
@@ -855,12 +856,56 @@ function render(){
     b.title=card.type==='special'
       ?t('special'+card.special.replace(/^./,c=>c.toUpperCase())):String(card.value);
     b.setAttribute('aria-label',b.title);
-    b.disabled=state.turn!==mine||state.gameStatus!=='playing';
-    b.onclick=()=>{if(tutorial)return tutorialPick(card);selected=selected===card.id?null:card.id;if(selected)sfx('select');render();};
+    const longPressed=card.type==='special'?attachSpecialLongPress(b,card,mine):null;
+    // Special cards stay enabled so long-press info works even off-turn;
+    // the click handler below still guards selection by turn/status.
+    b.disabled=card.type!=='special'&&(state.turn!==mine||state.gameStatus!=='playing');
+    if(card.type==='special'&&(state.turn!==mine||state.gameStatus!=='playing'))b.classList.add('off-turn');
+    b.onclick=()=>{
+      if(longPressed&&longPressed())return; // long-press info: do not select/play
+      if(state.turn!==mine||state.gameStatus!=='playing')return;
+      if(tutorial)return tutorialPick(card);selected=selected===card.id?null:card.id;if(selected)sfx('select');render();};
     $('hand').appendChild(b);
   });
   if(state.reveal.status==='requested')
     $('gameMsg').textContent=t(state.reveal.requestedBy===mine?'revealWaiting':'revealOpponent');
+}
+
+
+// Long-press a special hand card: show name + skill, never select/play it.
+let specialInfoSuppressUntil=0;
+function showSpecialInfo(card,faction){
+  let overlay=document.getElementById('specialInfoOverlay');
+  if(!overlay){
+    overlay=document.createElement('div');
+    overlay.id='specialInfoOverlay';overlay.className='special-info-overlay';overlay.hidden=true;
+    overlay.innerHTML='<div class="special-info-card" role="dialog" aria-modal="true"><button type="button" class="special-info-close" aria-label="Close">×</button><div class="special-info-icon"></div><h3 class="special-info-name"></h3><p class="special-info-desc"></p></div>';
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click',e=>{if(Date.now()<specialInfoSuppressUntil)return;if(e.target===overlay)overlay.hidden=true;});
+    overlay.querySelector('.special-info-close').addEventListener('click',()=>{overlay.hidden=true;});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')overlay.hidden=true;});
+  }
+  const cap=card.special.replace(/^./,c=>c.toUpperCase());
+  overlay.querySelector('.special-info-icon').innerHTML=ICONS.svg(card.special,{className:'special-icon',faction:faction||'blue'});
+  overlay.querySelector('.special-info-name').textContent=t('special'+cap);
+  overlay.querySelector('.special-info-desc').textContent=t('special'+cap+'Desc');
+  overlay.dataset.shownAt=Date.now();overlay.hidden=false;
+}
+function attachSpecialLongPress(b,card,faction){
+  let timer=null,startX=0,startY=0,fired=false;
+  const clear=()=>{if(timer){clearTimeout(timer);timer=null;}};
+  b.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse'&&e.button!==0)return;
+    fired=false;startX=e.clientX;startY=e.clientY;clear();
+    timer=setTimeout(()=>{fired=true;specialInfoSuppressUntil=Date.now()+800;showSpecialInfo(card,faction);},450);
+  });
+  b.addEventListener('pointermove',e=>{
+    if(Math.hypot(e.clientX-startX,e.clientY-startY)>10)clear();
+  });
+  b.addEventListener('pointerup',()=>{if(fired)specialInfoSuppressUntil=Date.now()+800;clear();});
+  ['pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,clear));
+  b.addEventListener('contextmenu',e=>e.preventDefault());
+  return ()=>fired||Date.now()<specialInfoSuppressUntil;
 }
 
 // ---- Interactive tutorial (client-only, 2026-12-28) ----

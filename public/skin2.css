@@ -185,7 +185,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 
 /* Reference score frame (2026-12-28): cleaned designer frame asset,
    dynamic name/score overlaid; no 攻/守 badges. */
-.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261229v91) center/100% 100% no-repeat;margin:4px -4px 40px}
+.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261230v97) center/100% 100% no-repeat;margin:4px -4px 40px}
 /* Symmetric score boxes around the VS centre (frame 1179 wide, centre
    589.5): blue box 250-510, red box 669-929, both 260 wide, centres
    380/799 = centre -/+209.5. Name + score centred in each box, same
@@ -235,7 +235,13 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
    showed no playable cells in 2.0. Gold pulsing ring = can place here;
    cyan dashed ring = special-effect target cells (e.g. bombed cells
    Repair would restore). */
-.hex.legal .legal-ring{fill:rgba(255,209,92,.22);stroke:#ffd15c;stroke-width:4;stroke-linejoin:round;filter:drop-shadow(0 0 7px rgba(255,209,92,1));pointer-events:none;animation:legalPulse 1.1s ease-in-out infinite}
+/* v96 board contrast: empty cells must read as playable slots against
+   the honeycomb backdrop even before a card is selected — lighter
+   steel-blue fill + bright rim; legal (selected-card) cells go gold
+   with a centre dot so placeable cells are unmistakable. */
+.hex.empty .empty-ring{fill:rgba(30,74,128,.62);stroke:rgba(165,211,255,.92);stroke-width:2.6;stroke-linejoin:round;filter:drop-shadow(0 0 4px rgba(125,211,252,.55));pointer-events:none}
+.hex.legal .legal-ring{fill:rgba(255,209,92,.34);stroke:#ffe08a;stroke-width:5;stroke-linejoin:round;filter:drop-shadow(0 0 9px rgba(255,209,92,1));pointer-events:none;animation:legalPulse 1.1s ease-in-out infinite}
+.hex.legal .legal-dot{fill:#fff3c4;stroke:#b45309;stroke-width:1.6;filter:drop-shadow(0 0 6px rgba(255,209,92,1));pointer-events:none;animation:legalPulse 1.1s ease-in-out infinite}
 .hex.effect-target .target-ring{fill:rgba(56,189,248,.16);stroke:#38bdf8;stroke-width:3;stroke-dasharray:6 4;stroke-linejoin:round;filter:drop-shadow(0 0 6px rgba(56,189,248,.95));pointer-events:none;animation:legalPulse 1.1s ease-in-out infinite}
 @keyframes legalPulse{0%,100%{opacity:.72}50%{opacity:1}}
 /* Last-move breathing ring: selector MUST beat transparent-polygon rule
@@ -290,7 +296,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 .rules .rflip-badge,.rkeep-badge{transition:opacity .3s}
 .rules .rkeep-tile.keep-pulse{animation:rkp .45s ease-in-out}
 @keyframes rkp{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
-.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261229v91) center/100% 100% no-repeat;margin-bottom:4px}
+.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261230v97) center/100% 100% no-repeat;margin-bottom:4px}
 .rules .rscore-side{position:absolute;top:19%;width:22.05%;height:62%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;min-width:0;overflow:visible;text-align:center}
 .rules .blue-side{left:21.2%}.rules .red-side{left:56.75%}
 .rules .rscore-name{width:100%;text-align:center;font-weight:700;font-size:clamp(8px,2.8cqi,11px);line-height:1.3;color:#e8f6ff;white-space:nowrap;overflow:visible;max-width:none}
@@ -509,10 +515,11 @@ body.in-game #game:has(#chatBox:not(.hidden)) .actions{padding-right:56px}
 body.in-game .actions .game-action{min-height:44px;height:auto;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.2}
 body.in-game .actions .reveal-chip{flex:1 1 190px;max-width:100%;justify-content:center;text-align:center;font-size:clamp(12px,3.6vw,14px)}
 body.in-game .actions .friend-bind-chip{flex:1 1 170px;max-width:100%;text-align:center;font-size:clamp(12px,3.4vw,13px)}
-body.in-game .actions .menu-action{flex:0 0 44px;margin-right:auto;position:relative}
+body.in-game .actions .menu-action{flex:0 0 44px;position:relative}
+body.in-game .actions .sfx-action{flex:0 0 44px;width:44px;height:44px;padding:8px 0;font-size:18px;line-height:1;border-radius:50%}
 body.in-game .actions .menu-action.has-badge::after{content:"";position:absolute;top:6px;right:6px;width:10px;height:10px;border-radius:50%;background:#4ade80;box-shadow:0 0 8px #4ade80}
-/* All battle options live in the ☰ menu panel; bottom row is only
-   ☰ (left) + chat icon (right), clear of the hand above. */
+/* Battle options live in the ☰ menu panel; bottom row is ☰ + 🔊 (left,
+   in-flow below hand/gameMsg) + chat icon (right), clear of board/hand. */
 body.in-game .game-menu-panel{position:absolute;left:12px;bottom:64px;z-index:15;width:min(320px,calc(100% - 88px));display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid rgba(255,209,92,.65);border-radius:16px;background:rgba(8,18,34,.97);box-shadow:0 16px 44px rgba(0,0,0,.6)}
 body.in-game .game-menu-panel.hidden{display:none!important}
 body.in-game .game-menu-panel .game-action{width:100%;flex:0 0 auto}
@@ -575,7 +582,7 @@ body.in-game .chat-messages{max-height:min(180px,28dvh)}
    During tutorial hide every non-tutorial element; done secondary
    buttons get bright border/text so they clearly read as tappable. */
 body.in-tutorial #joinRow,body.in-tutorial #bottomNav,body.in-tutorial .chatbox,
-body.in-tutorial #gameMenuBtn,body.in-tutorial #gameMenuPanel,
+body.in-tutorial #gameMenuBtn,body.in-tutorial #gameMenuPanel,body.in-tutorial #sfxBtn,
 body.in-tutorial #guestGameReminder,body.in-tutorial #joinRequestBanner,
 body.in-tutorial #spectatorInfo,body.in-tutorial #coach{display:none!important}
 .tut-btn:not(.primary){background:linear-gradient(180deg,#16406e,#0e2c50);
@@ -725,3 +732,89 @@ body:not(.in-game) .sign .globe-btn{right:4px;width:38px;height:38px}
 #joinRow{overflow:visible}
 #joinRow .room-hint{font-size:12.5px;line-height:1.4}
 .copper-btn{margin-bottom:6px}
+
+/* v92 mockup-v4 proportions + home top-right clear (2026-12-29):
+   dual-tab frame full width, tab text never clipped, password hint
+   inside its card, GO/Join two-line label with chevron caps at the
+   pointed ends, friend-rooms card below the main button. */
+#roomTabs{gap:10px}
+#roomTabs .room-tab{height:100%;min-height:0;padding:4px 6px;border-radius:12px;
+  font-size:clamp(13px,4.3vw,17px);line-height:1.2;white-space:nowrap;overflow:visible}
+#joinRow{padding:10px 14px;overflow:hidden;border-radius:16px}
+#joinRow .create-block{display:flex;flex-direction:column;gap:4px;height:100%;
+  padding:0;border:0;background:none}
+#joinRow .room-field{display:contents}
+#joinRow .room-field span{order:1;font-size:17px;font-weight:900;color:#fff;line-height:1.25;white-space:nowrap;overflow:hidden}
+#joinRow .room-hint{order:2;font-size:12.5px;line-height:1.35;color:#9fb2cc}
+#joinRow input{order:3;flex:1;min-height:40px;font-size:16px}
+#dealPanel{padding:calc(var(--ds)*30px) calc(var(--ds)*52px) calc(var(--ds)*34px)}
+#joinPanel{padding:0;overflow:visible}
+#joinPanel .join-block{height:100%;gap:7px;padding:14px 16px;border-radius:16px}
+#joinPanel h3,#friendPanel h3{font-size:20px;color:#fff;letter-spacing:.02em}
+.room-sub{margin:-4px 0 2px;font-size:13px;line-height:1.35;color:#9fb2cc}
+#joinPanel .room-field{gap:3px;font-size:15px;font-weight:700;color:#eaf4ff}
+#joinPanel input{min-height:46px;font-size:16px}
+#joinPanel .room-hint{font-size:13px;line-height:1.4;color:#9fb2cc}
+#joinPanel #joinMsg{min-height:0}
+#joinPanel #joinMsg:empty{display:none}
+#friendPanel{position:fixed;z-index:60;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;color:#eaf4ff}
+#friendPanel[hidden]{display:none!important}
+#friendPanel .friend-rooms{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;
+  padding:14px 16px;border:2px solid rgba(56,214,255,.5);border-radius:16px;
+  background:linear-gradient(180deg,rgba(18,42,78,.97),rgba(10,26,52,.98));box-shadow:0 0 16px rgba(56,214,255,.25)}
+#friendPanel .friend-foot{margin:0;text-align:center;font-size:13px;line-height:1.4;color:#9fb2cc}
+.friend-room-row{padding:8px 10px}
+.friend-room-btn{border-color:rgba(125,211,252,.7);background:linear-gradient(180deg,#155e8a,#0b2d52);color:#eaf4ff}
+.copper-btn{padding:6px 54px;border-radius:0}
+.copper-btn .copper-cap{position:absolute;top:50%;transform:translateY(-50%);
+  font-size:19px;font-weight:900;letter-spacing:-4px;color:#ffe2a0;
+  text-shadow:0 2px 3px rgba(0,0,0,.8),0 0 8px rgba(255,190,80,.6)}
+.copper-btn .copper-cap.left{left:20px}
+.copper-btn .copper-cap.right{right:24px}
+#roomMainLabel{display:flex;flex-direction:column;align-items:center;gap:0;line-height:1.05}
+#roomMainLabel .main-big{font-size:clamp(20px,6vw,27px);font-weight:900;letter-spacing:.04em;color:#fff3d6}
+#roomMainLabel .main-small{font-size:clamp(11px,3.4vw,14px);font-weight:800;color:#ffe2a0}
+body.keyboard-open #friendPanel{display:none!important}
+/* Home top-right: sfx + globe clear of 5/5, online count fully inside
+   the frame under the icons, nothing overlapping or cut. */
+body:not(.in-game) .sign{top:6px;width:78px;height:40px;min-height:40px;
+  right:calc((100vw - min(100vw,480px))/2 + 4px)}
+body:not(.in-game) .sign .sfx-btn{right:42px;width:34px;height:34px;font-size:15px}
+body:not(.in-game) .sign .globe-btn{right:4px;width:34px;height:34px}
+body:not(.in-game) .sign .globe-btn svg{width:20px;height:20px}
+#fLobby .online-slot{left:1108px!important;width:320px!important;top:196px!important;text-align:center}
+#joinPanel .join-block{gap:6px;padding:12px 16px}
+#joinPanel .room-hint{font-size:12.5px}
+#friendPanel .friend-rooms{justify-content:flex-start}
+#friendPanel .room-sub{margin:0}
+#dealPanel{padding-left:calc(var(--ds)*72px);padding-top:calc(var(--ds)*42px)}
+/* sfx toggle visible in battle/spectate bottom row; home header = globe */
+body:not(.in-game) .sign{width:44px}
+#friendPanel h3{margin:0}
+#dealPanel .deal-head{line-height:1.3;overflow:visible}
+#dealPanel .deal-hint{line-height:1.3;overflow:visible}
+
+/* v93 battle/spectate honeycomb backdrop: ONE semi-transparent layer
+   spanning the whole #game panel so the pattern runs continuously
+   behind the score frame, turn line, board and hand with no seam or
+   break between score area and board area. Spectate shares #game /
+   body.in-game, so both get it. Pattern is decorative only:
+   pointer-events none, content lifted above it. */
+body.in-game #game{isolation:isolate}
+body.in-game #game::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:
+    linear-gradient(90deg,rgba(0,120,220,.16),rgba(5,12,26,.05) 42%,rgba(5,12,26,.05) 58%,rgba(220,40,70,.15)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='55.4' viewBox='0 0 96 55.4'%3E%3Cg fill='rgba(16,48,92,0.07)' stroke='rgba(125,211,252,0.07)' stroke-width='1.4'%3E%3Cpath d='M16 0h32l16 27.7-16 27.7H16L0 27.7Z'/%3E%3Cpath d='M64-27.7h32l16 27.7-16 27.7H64L48 0Z'/%3E%3Cpath d='M64 27.7h32l16 27.7-16 27.7H64L48 55.4Z'/%3E%3Cpath d='M-32-27.7h32l16 27.7-16 27.7h-32L-48 0Z'/%3E%3Cpath d='M-32 27.7h32l16 27.7-16 27.7h-32L-48 55.4Z'/%3E%3C/g%3E%3C/svg%3E");
+  background-size:auto,64px 36.9px}
+body.in-game #game .scores,body.in-game #game #board,body.in-game #game .hand,body.in-game #game #gameMsg{position:relative;z-index:1}
+
+/* Long-press special hand card info (name + skill) */
+.hand .card.special-card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.hand .card.special-card.off-turn{opacity:.55}
+.special-info-overlay{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(2,8,20,.72);backdrop-filter:blur(3px)}
+.special-info-overlay[hidden]{display:none}
+.special-info-card{position:relative;width:min(320px,88vw);text-align:center;padding:22px 20px 20px;border:1px solid rgba(125,211,252,.75);border-radius:16px;background:linear-gradient(180deg,#0d2138,#102a47);color:#e2e8f0;box-shadow:0 0 28px rgba(56,189,248,.35)}
+.special-info-close{position:absolute;top:6px;right:10px;width:36px;height:36px;border:0;background:transparent;color:#bae6fd;font-size:26px;line-height:1;cursor:pointer}
+.special-info-icon .special-icon{width:76px;height:88px;margin:0 auto}
+.special-info-name{margin:8px 0 6px;font-size:22px;color:#ffd15c}
+.special-info-desc{margin:0;font-size:15px;line-height:1.6;overflow-wrap:break-word}

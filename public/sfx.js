@@ -4,7 +4,7 @@
    Specials each own sound (lock = door-lock v2, boost = charge v2):
    lock bomb reverse seal boost weaken wild extra(combo) swap(steal) copy repair.
    WebAudio buffers, lazy-loaded after first user interaction (autoplay policy).
-   Mute toggle persisted in localStorage hexSfxMuted. */
+   Mute toggle visible in battle/spectate bottom row, persisted in localStorage hexSfxMuted, applies immediately. */
 (function(){
   var NAMES=['select','place','flip','win','lose','draw','tutorial-next',
     'lock','bomb','reverse','seal','boost','weaken','wild','extra','swap','copy','repair'];
@@ -39,8 +39,9 @@
     muted=!!m;
     try{localStorage.setItem('hexSfxMuted',muted?'1':'0');}catch(e){}
     var b=document.getElementById('sfxBtn');
-    if(b){b.textContent=muted?'🔇':'🔊';b.setAttribute('aria-pressed',muted?'true':'false');
-      b.title=muted?'Sound off':'Sound on';b.setAttribute('aria-label',b.title);}
+    if(b){var label=(window.I18N&&window.I18N.t)?window.I18N.t(muted?'soundOff':'soundOn'):(muted?'音效關':'音效開');
+      b.textContent=muted?'🔇':'🔊';b.setAttribute('aria-checked',muted?'false':'true');
+      b.title=label;b.setAttribute('aria-label',label);}
   }
   // First interaction unlocks audio + starts lazy buffer loading.
   ['pointerdown','keydown'].forEach(function(ev){
@@ -53,6 +54,7 @@
       b.addEventListener('click',function(){setMuted(!muted);});}
     setMuted(muted);
   }
+  document.addEventListener('hex-lang-change',function(){setMuted(muted);});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initBtn);
   else initBtn();
   window.HexSfx={play:play,setMuted:setMuted,isMuted:function(){return muted;},names:NAMES.slice()};

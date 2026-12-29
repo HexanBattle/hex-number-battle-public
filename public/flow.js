@@ -46,7 +46,7 @@ const FLOW_ROWS={
  recommended:['推薦','推薦','Recommended','おすすめ','추천','推荐','Recomendado','Recomendado','Recommandé','Empfohlen','แนะนำ','Đề xuất','Disarankan'],
  joinPlaceholder:['輸入 6 位房號','輸入 6 位房號','Enter 6-character room code','6文字のルームコード','6자리 방 코드 입력','输入 6 位房号','Código de sala de 6 caracteres','Código da sala de 6 caracteres','Code du salon (6 caractères)','6-stelliger Raumcode','รหัสห้อง 6 ตัวอักษร','Nhập mã phòng 6 ký tự','Kode ruang 6 karakter'],
  createRoomTitle:['開新房間','開新房間','Create new room','新しいルーム作成','새 방 만들기','开新房','Crear sala nueva','Criar nova sala','Créer un salon','Neuen Raum erstellen','สร้างห้องใหม่','Tạo phòng mới','Buat ruang baru'],
- joinRoomTitle:['加入房間','加入房間','Join room','ルームに参加','방 참가','加入房间','Unirse a sala','Entrar na sala','Rejoindre un salon','Raum beitreten','เข้าร่วมห้อง','Vào phòng','Gabung ruang'],
+ joinRoomTitle:['房號入房','房號入房','Room code entry','ルームに参加','방 참가','加入房间','Unirse a sala','Entrar na sala','Rejoindre un salon','Raum beitreten','เข้าร่วมห้อง','Vào phòng','Gabung ruang'],
  createPwLabel:['私人房密碼（可選）','私人房密碼（可選）','Private room password (optional)','ルームパスワード（任意）','방 비밀번호(선택)','房间密码（可选）','Contraseña de sala (opcional)','Senha da sala (opcional)','Mot de passe du salon (optionnel)','Raumpasswort (optional)','รหัสห้อง (ไม่บังคับ)','Mật khẩu phòng (tùy chọn)','Kata sandi ruang (opsional)'],
  roomCodeLabel:['房號','房號','Room code','ルームコード','방 코드','房号','Código de sala','Código da sala','Code du salon','Raumcode','รหัสห้อง','Mã phòng','Kode ruang'],
  joinPwLabel:['房間密碼','房間密碼','Room password','ルームパスワード（あれば）','방 비밀번호(있는 경우)','房间密码（如有）','Contraseña de sala (si tiene)','Senha da sala (se houver)','Mot de passe du salon (si besoin)','Raumpasswort (falls vorhanden)','รหัสห้อง (ถ้ามี)','Mật khẩu phòng (nếu có)','Kata sandi ruang (jika ada)'],
@@ -62,6 +62,9 @@ const FLOW_ROWS={
  mainCreate:['GO／確認開局','GO／確認開局','GO / Confirm & play','GO／対戦開始','GO / 대전 시작','GO／确认开局','GO / Confirmar y jugar','GO / Confirmar e jogar','GO / Confirmer et jouer','GO / Bestätigen & spielen','GO / ยืนยันเริ่มเกม','GO / Xác nhận chơi','GO / Konfirmasi & main'],
  mainJoin:['加入／進入房間','加入／進入房間','Join / Enter room','参加／ルームに入る','참가 / 방 입장','加入／进入房间','Unirse / Entrar','Entrar na sala','Rejoindre / Entrer','Beitreten / Raum betreten','เข้าร่วม / เข้าห้อง','Tham gia / Vào phòng','Gabung / Masuk ruang'],
  friendRoomsTitle:['遊戲朋友房間','遊戲朋友房間','Game friends’ rooms','ゲーム友達のルーム','게임 친구 방','游戏朋友房间','Salas de amigos del juego','Salas de amigos do jogo','Salons des amis du jeu','Räume der Spielfreunde','ห้องของเพื่อนในเกม','Phòng của bạn trong game','Ruang teman game'],
+ joinSub:['輸入朋友俾你嘅房號','輸入朋友給你的房號','Enter the room code your friend gave you','友達から聞いたルームコードを入力','친구가 알려준 방 코드 입력','输入朋友给你的房号','Introduce el código que te dio tu amigo','Introduza o código que o seu amigo lhe deu','Saisissez le code donné par votre ami','Gib den Raumcode deines Freundes ein','ใส่รหัสห้องที่เพื่อนให้มา','Nhập mã phòng bạn bè đưa cho bạn','Masukkan kode ruang dari temanmu'],
+ friendRoomsSub:['只顯示而家喺房間嘅遊戲朋友','只顯示現在在房間的遊戲朋友','Only game friends currently in a room','今ルームにいるゲーム友達のみ','지금 방에 있는 게임 친구만 표시','只显示现在在房间的游戏朋友','Solo amigos del juego que están en una sala','Só amigos do jogo que estão numa sala','Seuls les amis du jeu dans un salon','Nur Spielfreunde, die gerade in einem Raum sind','เฉพาะเพื่อนในเกมที่อยู่ในห้องตอนนี้','Chỉ bạn trong game đang ở trong phòng','Hanya teman game yang sedang di ruang'],
+ friendRoomsFoot:['空房可進入 · 正在遊戲可觀戰 · 私人房要密碼','空房可進入 · 正在遊戲可觀戰 · 私人房要密碼','Open rooms: enter · In a match: watch · Private: password','空きルームは参加 · 対戦中は観戦 · プライベートはパスワード','빈 방 입장 · 대전 중 관전 · 비공개 방은 비밀번호','空房可进入 · 正在游戏可观战 · 私人房要密码','Sala abierta: entrar · En partida: ver · Privada: contraseña','Sala aberta: entrar · Em partida: assistir · Privada: senha','Salon ouvert : entrer · En partie : regarder · Privé : mot de passe','Offen: betreten · Im Spiel: zuschauen · Privat: Passwort','ห้องว่าง: เข้า · กำลังเล่น: ชม · ส่วนตัว: รหัสผ่าน','Phòng trống: vào · Đang chơi: xem · Riêng tư: mật khẩu','Terbuka: masuk · Bermain: tonton · Privat: kata sandi'],
  friendRoomsEmpty:['暫時冇遊戲朋友喺房間。','暫時沒有遊戲朋友在房間。','No game friends are in a room right now.','今ルームにいるゲーム友達はいません。','지금 방에 있는 게임 친구가 없습니다。','暂时没有游戏朋友在房间。','Ningún amigo del juego está en una sala ahora.','Nenhum amigo do jogo está numa sala agora.','Aucun ami du jeu n’est dans un salon pour le moment.','Gerade ist kein Spielfreund in einem Raum.','ตอนนี้ไม่มีเพื่อนในเกมอยู่ในห้อง','Hiện không có bạn trong game ở phòng nào.','Belum ada teman game di ruang saat ini.'],
  friendWaitingRoom:['空房 · 等待加入','空房 · 等待加入','Open room · waiting','空きルーム · 待機中','빈 방 · 대기 중','空房 · 等待加入','Sala abierta · esperando','Sala aberta · à espera','Salon ouvert · en attente','Offener Raum · wartet','ห้องว่าง · รอเข้าร่วม','Phòng trống · đang chờ','Ruang terbuka · menunggu'],
  friendPlayingRoom:['正在遊戲','正在遊戲','In a match','対戦中','대전 중','正在游戏','En partida','Em partida','En partie','Im Spiel','กำลังเล่น','Đang chơi','Sedang bermain'],
@@ -83,7 +86,7 @@ function flowText(key,vars){
   return s;
 }
 function applyFlowLang(){
-  q('[data-flow]').forEach(e=>{e.textContent=flowText(e.dataset.flow);});
+  q('[data-flow]').forEach(e=>{if(e.id!=='roomMainLabel')e.textContent=flowText(e.dataset.flow);});
   // Deal-order pills: shrink long translations to fit the pill, no overflow.
   // Deal panel: shrink long translations inside title/hint/buttons.
   q('#dealPanel .deal-head span,#dealPanel .deal-hint span,#dealPanel .deal-btn span,#dealPanel .deal-btn small').forEach(e=>{
@@ -139,32 +142,59 @@ function layout(){
   // panel as its own section between special and GO (no overlap, one screen).
   const DEAL_H=340,GAP=36,TAB_H=210,MAIN_H=280;
   const room=setup&&currentMode()==='room', joinTab=room&&roomTab==='join';
+  if(room){
+    // v92 mockup-v4 proportions: full-width frame (content ~95% of phone
+    // width, not the old 270px column), cards sized like the mockup, main
+    // button clear of the bottom nav. Art slices are cropped to their card
+    // area and gently squashed vertically so everything fits one screen.
+    const ss=Math.min((w/1449)*1.1,480/1449), sl=(innerWidth-w)/2+(w-1449*ss)/2;
+    const availR=Math.max(420,h-16); // setup frame is full-screen (nav art covered)
+    const cw=Math.min(w-28,452), cx=(innerWidth-cw)/2, gap=8;
+    let y=4;
+    const placePx=(el,hh)=>{el.style.cssText=`left:${cx}px;top:${y}px;width:${cw}px;height:${hh}px`;y+=hh+gap;};
+    const art=(p,y0,y1,hh)=>{p.style.display='';p.style.cssText=`width:${1449*ss}px;height:${hh}px;left:${sl}px;top:${y}px;opacity:1`;
+      p.firstChild.style.transform=`scale(${ss},${hh/(y1-y0)}) translateY(${-y0}px)`;y+=hh+gap;};
+    const parts={};q('#fSetup .setup-part').forEach(p=>parts[p.dataset.y0]=p);
+    if(!joinTab){
+      const small=availR<700,tabH=small?42:46,dealH=small?86:92,joinH=small?100:112,mainH=small?50:56;
+      const fixed=tabH+dealH+joinH+mainH+gap*7;
+      const artTotal=Math.max(300,availR-fixed);
+      const titleH=artTotal*240/1530, boardH=artTotal*680/1530, specH=artTotal-titleH-boardH;
+      art(parts['0'],80,320,titleH);
+      placePx($('roomTabs'),tabH);
+      art(parts['360'],400,1080,boardH);
+      art(parts['1130'],1170,1780,specH);
+      parts['1820'].style.display='none';
+      const dp=$('dealPanel');dp.style.cssText=`left:${cx}px;top:${y}px;width:${cw}px;height:${dealH}px;--ds:${ss*0.82}`;y+=dealH+gap;
+      placePx($('joinRow'),joinH);
+      placePx($('roomMainBtn'),mainH);
+    }else{
+      const tabH=availR<700?42:46,joinH=Math.min(318,Math.round(availR*0.40)),mainH=availR<700?50:58,titleH=availR<700?52:64;
+      art(parts['0'],80,320,titleH);
+      placePx($('roomTabs'),tabH);
+      parts['360'].style.display='none';parts['1130'].style.display='none';parts['1820'].style.display='none';
+      placePx($('joinPanel'),joinH);
+      placePx($('roomMainBtn'),mainH);
+      const fh=Math.max(120,availR-y);
+      placePx($('friendPanel'),fh);
+    }
+    return;
+  }
   // v90 dual tab: create = board/special/deal/password; join = code/
   // password + game-friend rooms only. Title slice + tabs stay common.
-  const JOIN_H=room&&!joinTab?660:0;
-  const TOTAL=joinTab?360+TAB_H+1500+MAIN_H+3*GAP
-    :2220+DEAL_H+JOIN_H+(room?TAB_H+MAIN_H-400:0)+(room?5:2)*GAP;
+  const JOIN_H=0;
+  const TOTAL=2220+DEAL_H+(2)*GAP;
   const navH=($('bottomNav')?.offsetHeight||0)+10, avail=Math.max(320,h-navH);
   const ss=Math.min(avail/TOTAL,(w/1449)*1.1), sl=(innerWidth-w)/2+(w-1449*ss)/2;
   const extra=Math.max(0,avail-TOTAL*ss), gapPx=GAP*ss+extra*0.18, dealPx=DEAL_H*ss+extra*0.18;
   let y=extra*0.05;
-  const place=(el,hh)=>{el.style.cssText=`left:${sl+100*ss}px;top:${y}px;width:${1249*ss}px;height:${hh}px`;y+=hh+gapPx;};
   q('#fSetup .setup-part').forEach(p=>{
     const y0=+p.dataset.y0,y1=+p.dataset.y1;
-    const hide=joinTab?y0>=360:(room&&y0===1820);
-    p.style.display=hide?'none':'';
-    if(hide)return;
-    if(room&&y0===360){place($('roomTabs'),TAB_H*ss);}
+    p.style.display='';
     p.style.cssText=`width:${1449*ss}px;height:${(y1-y0)*ss}px;left:${sl}px;top:${y}px;opacity:1`;
     p.firstChild.style.transform=`scale(${ss},${ss}) translateY(${-y0}px)`;
     y+=(y1-y0)*ss;
-    if(y1===360&&joinTab){y+=gapPx;place($('roomTabs'),TAB_H*ss);
-      const jp=$('joinPanel');const jh=Math.max(300*ss,avail-y-MAIN_H*ss-gapPx*2);
-      jp.style.cssText=`left:${sl+100*ss}px;top:${y}px;width:${1249*ss}px;height:${jh}px`;y+=jh+gapPx;
-      place($('roomMainBtn'),MAIN_H*ss);}
-    if(y1===1820){y+=gapPx;const dp=$('dealPanel');dp.style.cssText=`left:${sl+100*ss}px;top:${y}px;width:${1249*ss}px;height:${dealPx}px;--ds:${ss}`;y+=dealPx+gapPx;
-      if(JOIN_H){$('joinRow').style.cssText=`left:${sl+100*ss}px;top:${y}px;width:${1249*ss}px;height:${JOIN_H*ss}px`;y+=JOIN_H*ss+gapPx;
-        place($('roomMainBtn'),MAIN_H*ss);}}
+    if(y1===1820){y+=gapPx;const dp=$('dealPanel');dp.style.cssText=`left:${sl+100*ss}px;top:${y}px;width:${1249*ss}px;height:${dealPx}px;--ds:${ss}`;y+=dealPx+gapPx;}
   });
 }
 function mark(){
@@ -182,12 +212,17 @@ function mark(){
   $('roomEntries').hidden=true; // home GO opens dual-tab setup; no overlay entries covering GO
   const roomSetup=setup&&mode==='room'&&document.body.dataset.view==='home'&&!document.body.classList.contains('in-game')&&!document.body.classList.contains('in-tutorial');
   $('joinRow').hidden=!roomSetup||roomTab!=='create';
-  $('roomTabs').hidden=!roomSetup; $('joinPanel').hidden=!roomSetup||roomTab!=='join';
+  $('roomTabs').hidden=!roomSetup; $('joinPanel').hidden=!roomSetup||roomTab!=='join'; $('friendPanel').hidden=!roomSetup||roomTab!=='join';
   $('roomMainBtn').hidden=!roomSetup;
   $('dealPanel').style.display=(roomSetup&&roomTab==='join')?'none':'';
   q('#roomTabs .room-tab').forEach(b=>{const on=b.dataset.act==='tab:'+roomTab;b.classList.toggle('on',on);b.setAttribute('aria-selected',String(on));});
   const ml=$('roomMainLabel'), mk=roomTab==='join'?'mainJoin':'mainCreate';
-  if(ml.dataset.flow!==mk){ml.dataset.flow=mk;ml.textContent=flowText(mk);}
+  const mtxt=flowText(mk);
+  if(ml.dataset.flow!==mk||ml.dataset.txt!==mtxt){ml.dataset.flow=mk;ml.dataset.txt=mtxt;
+    const seg=mtxt.split(/[／/]/).map(x=>x.trim()).filter(Boolean);
+    ml.innerHTML='<b class="main-big"></b><small class="main-small"></small>';
+    ml.querySelector('.main-big').textContent=seg[0]||mtxt;
+    ml.querySelector('.main-small').textContent=seg.slice(1).join(' / ');}
   if(roomSetup&&roomTab==='join')renderFriendRooms();
   q('#fLobby .st i').forEach(e=>{ const n=String((typeof friendsData!=='undefined'&&friendsData.onlineCount)||0); if(e.textContent!==n) e.textContent=n; });
   q('[data-flow="full"]').forEach(e=>{e.style.visibility=(u.energy??5)<5?'hidden':'';});
