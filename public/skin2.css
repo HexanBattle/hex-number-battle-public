@@ -1,6 +1,9 @@
 /* Lock double-tap zoom (Man approved): manipulation keeps scrolling/taps, disables double-tap zoom. */
 html,body{overflow-x:clip;max-width:100%}
 .screen{left:0;width:100dvw;max-width:100dvw}
+/* Hide unlaid-out art slices until flow.js layout() sets inline geometry
+   (cssText overwrite clears this) — prevents old-layout flash on load. */
+.screen .part{opacity:0}
 html,body,button,a,input,select,textarea,label,[role="button"],svg{touch-action:manipulation}
 :root{--bg:#050a14;--panel:rgba(14,24,42,.88);--blu:#00a8ff;--rex:#ff2e43;--gold:#f5c542}
 body{background:radial-gradient(circle at 15% 30%,rgba(0,168,255,.25),transparent 40%),radial-gradient(circle at 85% 30%,rgba(255,46,67,.22),transparent 40%),#050a14!important}
@@ -179,7 +182,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 
 /* Reference score frame (2026-12-28): cleaned designer frame asset,
    dynamic name/score overlaid; no 攻/守 badges. */
-.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261228v88) center/100% 100% no-repeat;margin:4px -4px 40px}
+.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261229v90) center/100% 100% no-repeat;margin:4px -4px 40px}
 /* Symmetric score boxes around the VS centre (frame 1179 wide, centre
    589.5): blue box 250-510, red box 669-929, both 260 wide, centres
    380/799 = centre -/+209.5. Name + score centred in each box, same
@@ -284,7 +287,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 .rules .rflip-badge,.rkeep-badge{transition:opacity .3s}
 .rules .rkeep-tile.keep-pulse{animation:rkp .45s ease-in-out}
 @keyframes rkp{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
-.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261228v88) center/100% 100% no-repeat;margin-bottom:4px}
+.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261229v90) center/100% 100% no-repeat;margin-bottom:4px}
 .rules .rscore-side{position:absolute;top:19%;width:22.05%;height:62%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;min-width:0;overflow:visible;text-align:center}
 .rules .blue-side{left:21.2%}.rules .red-side{left:56.75%}
 .rules .rscore-name{width:100%;text-align:center;font-weight:700;font-size:clamp(8px,2.8cqi,11px);line-height:1.3;color:#e8f6ff;white-space:nowrap;overflow:visible;max-width:none}
@@ -654,3 +657,55 @@ body.keyboard-open #joinRow input{background:#123763;color:#fff}
 #joinRow .room-field span{flex:0 0 92px}
 #joinRow input{flex:1;min-width:0;min-height:38px}
 #joinRow .room-join-btn{min-height:40px}
+
+/* v89 room entries + join dialog */
+#roomEntries{position:fixed;z-index:65;left:50%;transform:translateX(-50%);bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 12px);width:min(92vw,440px);display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#roomEntries[hidden]{display:none!important}
+#roomEntries .room-entry{min-height:52px;border-radius:14px;font-size:17px;font-weight:900;color:#fff;border:2px solid rgba(125,211,252,.8);background:linear-gradient(180deg,#155e8a,#0b2d52);box-shadow:0 6px 20px rgba(0,0,0,.45)}
+#roomEntries .room-entry.join{border-color:#d9a92f;color:#ffd666;background:linear-gradient(180deg,#3a2c08,#171104)}
+.room-hint{margin:0;font-size:13px;line-height:1.45;color:#bcd7f5;overflow-wrap:anywhere}
+#joinDialog{width:min(92vw,420px);max-height:88dvh;overflow-y:auto;border:2px solid rgba(56,214,255,.6);border-radius:18px;background:linear-gradient(180deg,#122c52,#091a36);color:#eaf4ff;padding:14px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+#joinDialog::backdrop{background:rgba(2,8,20,.72)}
+#joinDialog .room-block{display:flex;flex-direction:column;gap:9px}
+#joinDialog h3{margin:0;font-size:20px;color:#ffd666}
+#joinDialog .room-field{display:flex;flex-direction:column;gap:4px;font-size:14px;color:#cfe6ff}
+#joinDialog input{width:100%;min-height:44px;padding:9px 11px;border:1.5px solid rgba(125,211,252,.75);border-radius:10px;background:#0d2a52;color:#fff;font-size:16px}
+#joinDialog #fCode{text-transform:uppercase}
+#joinDialog .room-secret{-webkit-text-security:disc;text-security:disc}
+#joinDialog .room-join-btn,#joinDialog .room-cancel-btn{width:100%;min-height:46px;border-radius:12px;font-size:17px;font-weight:900}
+#joinDialog .room-join-btn{border:2px solid #d9a92f;background:linear-gradient(180deg,#2a2108,#171104);color:#ffd666}
+#joinDialog .room-cancel-btn{border:1.5px solid rgba(125,211,252,.6);background:transparent;color:#cfe6ff}
+body.in-game #roomEntries,body.in-tutorial #roomEntries{display:none!important}
+
+/* v90 room dual tab (姜文加 v4): tabs under setup title, join panel with
+   game-friend rooms, deep copper-gold main button with arrow caps. */
+#roomTabs{position:fixed;z-index:62;display:grid;grid-template-columns:1fr 1fr;gap:10px;box-sizing:border-box}
+#roomTabs[hidden],#joinPanel[hidden],#roomMainBtn[hidden]{display:none!important}
+#roomTabs .room-tab{min-height:48px;padding:8px 10px;border-radius:14px 14px 6px 6px;clip-path:polygon(14px 0,calc(100% - 14px) 0,100% 100%,0 100%);border:2px solid rgba(125,211,252,.45);background:linear-gradient(180deg,rgba(16,38,70,.92),rgba(9,22,44,.96));color:#9fbcd8;font-size:17px;font-weight:900;line-height:1.25;overflow-wrap:anywhere;cursor:pointer}
+#roomTabs .room-tab.on{color:#fff;border-color:#38d6ff;background:linear-gradient(180deg,rgba(14,80,120,.96),rgba(8,48,84,.98));box-shadow:0 0 16px rgba(56,214,255,.55),inset 0 0 14px rgba(56,180,255,.3)}
+#joinPanel{position:fixed;z-index:60;display:flex;flex-direction:column;gap:10px;box-sizing:border-box;overflow-y:auto;padding:2px;color:#eaf4ff}
+#joinPanel .room-block{display:flex;flex-direction:column;gap:9px;padding:12px;border:2px solid rgba(56,214,255,.5);border-radius:16px;background:linear-gradient(180deg,rgba(18,42,78,.97),rgba(10,26,52,.98));box-shadow:0 0 16px rgba(56,214,255,.25)}
+#joinPanel h3{margin:0;font-size:18px;line-height:1.3;color:#ffd666;letter-spacing:.04em}
+#joinPanel .room-field{display:flex;flex-direction:column;gap:4px;font-size:15px;line-height:1.35;color:#cfe6ff}
+#joinPanel .room-field span{overflow-wrap:anywhere}
+#joinPanel input{width:100%;min-height:48px;padding:10px 12px;border:1.5px solid rgba(125,211,252,.8);border-radius:11px;background:#0d2a52;color:#fff;font-size:17px;box-sizing:border-box}
+#joinPanel input::placeholder{color:#bcd7f5;opacity:1}
+#joinPanel #fCode{text-transform:uppercase;letter-spacing:.18em}
+#joinPanel .room-secret{-webkit-text-security:disc;text-security:disc}
+#joinPanel #joinMsg{margin:0;min-height:20px;color:#ffb4b4;font-size:14px;line-height:1.4}
+#friendRooms{display:flex;flex-direction:column;gap:8px}
+.friend-room-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid rgba(125,211,252,.4);border-radius:12px;background:rgba(8,22,45,.72)}
+.friend-room-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.friend-room-name{font-weight:800;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.friend-room-sub{font-size:13px;color:#9fbcd8;overflow-wrap:anywhere}
+.friend-room-btn{flex:0 0 auto;min-height:42px;padding:8px 16px;border-radius:11px;border:2px solid #b98a3e;background:linear-gradient(180deg,#4a2f0e,#2a1a06);color:#ffe2a0;font-size:15px;font-weight:900;cursor:pointer}
+.copper-btn{position:fixed;z-index:62;display:flex;align-items:center;justify-content:center;gap:14px;box-sizing:border-box;padding:10px 18px;cursor:pointer;color:#fff3d6;font-size:clamp(19px,5.4vw,26px);font-weight:900;letter-spacing:.06em;line-height:1.25;text-align:center;text-shadow:0 2px 3px rgba(0,0,0,.75),0 0 10px rgba(255,190,80,.35);background:linear-gradient(180deg,#8a5a1d 0%,#6b3f12 34%,#4e2c0a 55%,#7a4d16 82%,#3d2208 100%);border:3px solid #c9973f;border-radius:16px;box-shadow:inset 0 2px 0 rgba(255,225,160,.75),inset 0 -3px 0 rgba(0,0,0,.55),inset 0 0 0 2px rgba(62,36,8,.9),0 6px 20px rgba(0,0,0,.55),0 0 18px rgba(201,151,63,.35);clip-path:polygon(22px 0,calc(100% - 22px) 0,100% 50%,calc(100% - 22px) 100%,22px 100%,0 50%)}
+.copper-btn:active{filter:brightness(1.14)}
+.copper-cap{color:#ffd98a;font-size:.72em;text-shadow:0 2px 3px rgba(0,0,0,.8)}
+#joinRow .room-field{flex-direction:column;align-items:stretch}
+#joinRow .room-field span{flex:none}
+#joinRow input{min-height:46px}
+body.keyboard-open #joinPanel{top:auto!important;bottom:calc(var(--kb-covered,0px) + 92px)!important;left:12px!important;right:12px;width:auto!important;height:auto!important;max-height:54dvh;z-index:90}
+body.keyboard-open #roomMainBtn{top:auto!important;bottom:calc(var(--kb-covered,0px) + 10px)!important;left:12px!important;right:12px;width:auto!important;height:72px!important;z-index:95}
+body.in-game #roomTabs,body.in-game #joinPanel,body.in-game #roomMainBtn,body.in-tutorial #roomTabs,body.in-tutorial #joinPanel,body.in-tutorial #roomMainBtn{display:none!important}
+#joinRow .create-block h3{display:none}
