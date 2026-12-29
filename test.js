@@ -1982,7 +1982,7 @@ async function main(){
       assert.strictEqual((i18nJs.match(new RegExp('"'+k+'":','g'))||[]).length,13,'tutorial key '+k+' in 13 languages');
     assert.ok(appJs.includes('const legal=!tutorial&&selCard'),'tutorial: only target cell gold, no legal glow on all empties');
     assert.ok(appJs.includes('dominant-baseline="central"'),'tutorial cell label inside cell centre');
-    assert.ok(indexHtml2.includes('id="tutBanner"')&&indexHtml2.includes('20261229v90')&&indexHtml2.includes('id="tutProgFill"'),'tutorial banner + progress + v55 cache');
+    assert.ok(indexHtml2.includes('id="tutBanner"')&&indexHtml2.includes('20261228v88')&&indexHtml2.includes('id="tutProgFill"'),'tutorial banner + progress + v55 cache');
     assert.ok(appJs.includes("if($('rTutorialBtn'))$('rTutorialBtn').onclick=()=>startTutorial();"),'tutorial button starts tutorial');
     const tutCode=appJs.slice(appJs.indexOf('// ---- Interactive tutorial'),appJs.indexOf('function copyNeighbours'));
     assert.ok(!tutCode.includes('api('),'tutorial never calls server (no energy/record/XP/tokens)');
@@ -2023,7 +2023,7 @@ async function main(){
     assert.ok(indexHtml2.includes('id="tutWelcome"'),'welcome overlay present');
     assert.strictEqual((i18nJs.match(/"tutWelcomeText": "[^"]*\\n/g)||[]).length,13,'welcome text balanced lines');
     const hexVer=(indexHtml2.match(/<meta name="hex-version" content="([^"]+)">/)||[])[1];
-    assert.strictEqual(hexVer,'20261229v90','version meta single source');
+    assert.strictEqual(hexVer,'20261228v88','version meta single source');
     // v88 room setup: separate create/join blocks, no iOS autofill, keyboard, gold join, no icon overlap
     assert.ok(indexHtml2.includes('create-block')&&indexHtml2.includes('join-block')&&indexHtml2.includes('data-flow="createRoomTitle"')&&indexHtml2.includes('data-flow="joinRoomTitle"'),'v88 separate create/join blocks');
     assert.ok(!indexHtml2.includes('autocomplete="new-password"')&&!indexHtml2.includes('autocomplete="current-password"')&&indexHtml2.includes('room-secret')&&indexHtml2.includes('autocomplete="off"'),'v88 password no autofill');
@@ -2037,8 +2037,8 @@ async function main(){
       assert.ok(indexHtml2.includes('/'+f+'?v='+hexVer),f+' cache ref syncs with version meta');
     assert.strictEqual((indexHtml2.match(/data-version/g)||[]).length,2,'welcome + home version footers');
     assert.ok(indexHtml2.includes('id="dealPanel"')&&!indexHtml2.includes('top:1748px'),'deal order own panel, no squeezed row over special/GO');
-    assert.strictEqual((indexHtml2.match(/setup-part/g)||[]).length,4,'setup art sliced title/board/special/GO');
-    assert.ok(flowJs.includes("q('.part:not(.setup-part)')")&&flowJs.includes('DEAL_H=340'),'setup segments + deal panel laid out sequentially one screen');
+    assert.strictEqual((indexHtml2.match(/setup-part/g)||[]).length,3,'setup art sliced board/special/GO');
+    assert.ok(flowJs.includes("q('.part:not(.setup-part)')")&&flowJs.includes('DEAL_H=372'),'setup segments + deal panel laid out sequentially one screen');
     assert.ok(skin2b.includes('#dealPanel{position:absolute')&&skin2b.includes('#dealPanel .deal-btn.on'),'deal panel matches setup card style');
     for(const k of ['dealOrder','dealHint','dealSame','dealRandom','dealSameHint','dealRandomHint']){
       const row=(flowJs.match(new RegExp(k+":\\[([^\\]]+)\\]"))||[])[1]||'';
@@ -2124,7 +2124,7 @@ async function main(){
     assert.ok(appJs.includes('roomPassword')&&
       appJs.includes("t('errRoomPasswordWrong')"),'app sends + explains password');
     assert.ok(flowJs.includes('roomPwCreate')&&flowJs.includes('roomPwJoin')&&
-      flowJs.includes('?540:0'),'flow placeholders + create-only setup section');
+      flowJs.includes('?920:0'),'flow placeholders + two-row join section');
     for(const k of ['roomPasswordLabel','roomPasswordCreatePlaceholder',
       'roomPasswordJoinPlaceholder','roomPasswordHint','roomPasswordPrompt',
       'errRoomPasswordRequired','errRoomPasswordWrong','errRoomPasswordInvalid','privateRoom'])
@@ -2154,7 +2154,7 @@ main().catch(e=>{console.error(e);process.exit(1);});
 {const fs=require('fs'),a=require('assert');const css=fs.readFileSync('public/skin2.css','utf8'),app=fs.readFileSync('public/app.js','utf8'),fl=fs.readFileSync('public/flow.js','utf8');
 a.ok(app.includes("classList.add('in-game','in-tutorial')")&&app.includes("classList.remove('in-game','in-tutorial')"),'tutorial body class on/off');
 a.ok(css.includes('body.in-tutorial #joinRow')&&css.includes('body.in-tutorial #bottomNav')&&css.includes('body.in-tutorial .chatbox'),'non-tutorial elements hidden in tutorial');
-  a.ok(fs.readFileSync(__dirname+'/public/flow.js','utf8').includes("roomSetup=setup&&mode==='room'")&&css.includes('body:not([data-view="home"]) #joinRow'),'join row only on room setup, hidden on profile/other pages');
+  a.ok(fs.readFileSync(__dirname+'/public/flow.js','utf8').includes("!setup||mode!=='room'")&&css.includes('body:not([data-view="home"]) #joinRow'),'join row only on room setup, hidden on profile/other pages');
 a.ok(fl.includes("classList.contains('in-tutorial')"),'join row hidden during tutorial in flow');
 a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e8f9'),'done secondary buttons bright tappable');}
 
@@ -2191,7 +2191,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   const sfx=fs.readFileSync('public/sfx.js','utf8'),app=fs.readFileSync('public/app.js','utf8'),
     idx=fs.readFileSync('public/index.html','utf8');
   assert.ok(sfx.includes("localStorage.getItem('hexSfxMuted')")&&sfx.includes('AudioContext'),'mute persisted + WebAudio');
-  assert.ok(idx.includes('id="sfxBtn"')&&idx.includes('/sfx.js?v=20261229v90'),'mute button + sfx script');
+  assert.ok(idx.includes('id="sfxBtn"')&&idx.includes('/sfx.js?v=20261228v88'),'mute button + sfx script');
   for(const hook of ["sfx('select')","sfx('flip',140)","sfx('tutorial-next')",
     "card.special:'place'","state.lastMove.card","'win':'lose'"])
     assert.ok(app.includes(hook),'sfx hook '+hook);
@@ -2257,7 +2257,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
 {
   const fs=require('fs'),app=fs.readFileSync('public/app.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8');
   assert.ok(css.includes('body.in-game{position:fixed;inset:0;width:100%;max-width:100dvw;overflow:clip}'),'battle body fixed, cannot pan sideways');
-  assert.ok(css.includes('score-frame.webp?v=20261229v90'),'rebuilt score-frame cache-busted');
+  assert.ok(css.includes('score-frame.webp?v=20261228v88'),'rebuilt score-frame cache-busted');
   assert.ok(app.includes('document.activeElement.blur')&&app.includes('window.scrollTo(0,0)'),'enterGame resets focus scroll');
   // black rectangle baked into score-frame bottom centre (x462-722,y264-311)
   // must be gone: centre-bottom pixel is backdrop navy, not near-black fill
@@ -2268,14 +2268,14 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
 // v85 room setup must show room-code input + Join (was under setup screen)
 {
   const fs=require('fs'),fl=fs.readFileSync('public/flow.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8'),idx=fs.readFileSync('public/index.html','utf8');
-  assert.ok(fl.includes("const JOIN_H=room&&!joinTab?540:0"),'create tab reserves password section height');
+  assert.ok(fl.includes("const JOIN_H=(setup&&currentMode()==='room')?920:0"),'room setup reserves join section height');
   assert.ok(fl.includes("$('joinRow').style.cssText=")&&fl.includes('JOIN_H*ss+gapPx'),'join row laid out between deal panel and GO');
   assert.ok(fl.includes('key!==layoutKey')&&fl.includes('layoutKey=key'),'relayout on setup/mode change, not only resize');
   assert.ok(css.includes('#joinRow{position:fixed;z-index:60')&&css.includes('#joinRow[hidden]{display:none!important}'),'join row above setup screen, hidden attr still wins');
-  assert.ok(idx.includes('id="joinRow"')&&idx.includes('id="fCode"')&&idx.includes('data-act="room-main"'),'join input + button present');
+  assert.ok(idx.includes('id="joinRow"')&&idx.includes('id="fCode"')&&idx.includes('data-act="join"'),'join input + button present');
   for(const [w,h] of [[390,844],[360,740],[430,932],[375,667]]){
-    const TOTAL=3370, ss=Math.min(h/TOTAL,(Math.min(w,480)/1449)*1.1), extra=Math.max(0,h-TOTAL*ss);
-    assert.ok(TOTAL*ss+extra*0.94<=h+0.01&&540*ss>=100,'room setup one screen + tappable join '+w+'x'+h);
+    const TOTAL=3620, ss=Math.min(h/TOTAL,(Math.min(w,480)/1449)*1.1), extra=Math.max(0,h-TOTAL*ss);
+    assert.ok(TOTAL*ss+extra*0.94<=h+0.01&&920*ss-24>=140,'room setup one screen + tappable join '+w+'x'+h);
   }
 }
 
@@ -2295,32 +2295,5 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
     const navs=Math.min(h/2576,Math.min(w,480)*1.1/1449),navh=266*navs;
     const panelH=h-12-navh-10, panelW=Math.min(w-24,480);
     assert.ok(panelH>400&&panelW<=480&&12+panelH+navh+10===h,'frame geometry identical '+w+'x'+h);
-  }
-}
-
-// v90 room dual tab (姜文加 v4): create tab settings+password, join tab
-// code/password + game-friend rooms, deep copper main button
-{
-  const fs=require('fs'),idx=fs.readFileSync('public/index.html','utf8'),fl=fs.readFileSync('public/flow.js','utf8'),app=fs.readFileSync('public/app.js','utf8'),i18n=fs.readFileSync('public/i18n.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8');
-  assert.ok(idx.includes('id="roomTabs"')&&idx.includes('data-flow="tabCreate"')&&idx.includes('data-flow="tabJoin"'),'dual tabs present');
-  assert.ok(idx.includes('開新房間')&&idx.includes('進入現有房間'),'tab labels');
-  assert.ok(!idx.includes('id="joinDialog"'),'join dialog replaced by tab panel');
-  const joinPanel=idx.slice(idx.indexOf('id="joinPanel"'),idx.indexOf('id="roomMainBtn"'));
-  assert.ok(joinPanel.includes('id="fCode"')&&joinPanel.includes('joinRoomPassword')&&joinPanel.includes('id="friendRooms"')&&joinPanel.includes('遊戲朋友房間'),'join tab code/password/friend rooms');
-  const createPart=idx.slice(idx.indexOf('id="joinRow"'),idx.indexOf('id="roomTabs"'));
-  assert.ok(createPart.includes('createRoomPassword')&&!createPart.includes('joinRoomPassword'),'create tab password card only');
-  assert.ok(idx.includes('id="roomMainBtn"')&&idx.includes('copper-btn')&&idx.includes('GO／確認開局'),'copper main button');
-  assert.ok(css.includes('.copper-btn')&&css.includes('#6b3f12')&&css.includes('.copper-cap'),'deep copper gold + arrow caps');
-  assert.ok(fl.includes("roomTab='join'")&&fl.includes('renderFriendRooms')&&fl.includes('waitingRoom')&&fl.includes('spectateRoom'),'tab logic + friend rooms from game friends');
-  assert.ok(fl.includes('join-request')&&fl.includes('/spectate'),'friend empty-room enter + spectate');
-  assert.ok(idx.includes('id="roomEntries"')&&idx.includes('data-act="go-create"')&&idx.includes('data-act="go-join"'),'home two room entries open tabs');
-  for(const s of ['私人房密碼（可選）','輸入私人房密碼','留空＝公開房；填咗密碼，朋友入房時要入同一密碼。','輸入 6 位房號','房間密碼','私人房先要填，公開房留空','唔扣對局次數'])
-    assert.ok(idx.includes(s)||fl.includes(s),'specified copy '+s);
-  assert.ok(app.includes("t('waitingRoomMsg'")&&app.includes("'privateRoom':'publicRoom'"),'waiting page public/private + code');
-  assert.strictEqual((i18n.match(/"publicRoom":/g)||[]).length,13,'publicRoom 13 languages');
-  assert.strictEqual((i18n.match(/"waitingRoomMsg":/g)||[]).length,13,'waitingRoomMsg 13 languages');
-  for(const k of ['tabCreate','tabJoin','mainCreate','mainJoin','friendRoomsTitle','friendRoomsEmpty','createPwHint','joinHint']){
-    const row=fl.match(new RegExp(k+":\\[(.*)\\]"))[1];
-    assert.strictEqual((row.match(/','/g)||[]).length,12,k+' 13 languages');
   }
 }
