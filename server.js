@@ -175,7 +175,47 @@ function normalizeAccount(a){
   a.friends = [...new Set(Array.isArray(a.friends)?a.friends:[])];
   a.friendReqIn = [...new Set(Array.isArray(a.friendReqIn)?a.friendReqIn:[])];
   a.passUntil = a.passUntil || null;
+  a.setupPrefs = sanitizeSetupPrefs(a.setupPrefs);
+  a.aiProfile = sanitizeAiProfile(a.aiProfile);
   return a;
+}
+const SETUP_PREF_VALUES={size:['short','medium','long'],special:['random','all','none'],dealOrder:['same','random'],aiDifficulty:['easy','medium','hard']};
+function sanitizeSetupPrefs(v){
+  if(!v||typeof v!=='object')return null;
+  const out={};
+  for(const [k,vals] of Object.entries(SETUP_PREF_VALUES)){
+    const val=v[k]===undefined&&k==='aiDifficulty'?'medium':v[k];
+    if(!vals.includes(val))return null;
+    out[k]=val;
+  }
+  return out;
+}
+// v106 adaptive computer: per-player tendencies learned from completed
+// vs-computer play. Rates are exponential moving averages in [0,1], so
+// recent games matter more and one game cannot swing the computer wildly.
+const AI_DIFFICULTIES=['easy','medium','hard'];
+const sanitizeAiDifficulty=v=>AI_DIFFICULTIES.includes(v)?v:'medium';
+function sanitizeAiProfile(v){
+  const n=(x,d=0)=>Number.isFinite(+x)?+x:d;
+  const rate=(x,d)=>Math.max(0,Math.min(1,n(x,d)));
+  v=v&&typeof v==='object'?v:{};
+  return { games:Math.max(0,Math.floor(n(v.games))), wins:Math.max(0,Math.floor(n(v.wins))),
+    losses:Math.max(0,Math.floor(n(v.losses))), draws:Math.max(0,Math.floor(n(v.draws))),
+    moves:Math.max(0,Math.floor(n(v.moves))), aggression:rate(v.aggression,.35),
+    specialRate:rate(v.specialRate,.15), highCardRate:rate(v.highCardRate,.25),
+    centerRate:rate(v.centerRate,.3), avgMargin:Math.max(-100,Math.min(100,n(v.avgMargin))) };
+}
+function learnFromPlayerMove(acct,g,card,q,r,scoreSwing){
+  if(!acct)return;
+  const prof=sanitizeAiProfile(acct.aiProfile), alpha=.08;
+  const ema=(old,val)=>old+(val-old)*alpha;
+  prof.moves++;
+  prof.aggression=ema(prof.aggression,Math.max(0,Math.min(1,scoreSwing/24)));
+  prof.specialRate=ema(prof.specialRate,card.type==='special'?1:0);
+  const highAt=g.size<=20?8:g.size<=36?14:19;
+  prof.highCardRate=ema(prof.highCardRate,card.type==='num'&&card.value>=highAt?1:0);
+  prof.centerRate=ema(prof.centerRate,Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r))<=1?1:0);
+  acct.aiProfile=prof;
 }
 function isGuestOnly(a){
   return !a.providers.google && !a.providers.apple && !a.providers.email;
@@ -231,6 +271,7 @@ function publicAccount(a, full){
     bindingRewardClaimed:!!a.bindingRewardClaimed,
     bindingRewardTokens:BINDING_REWARD_TOKENS,
     passUntil:a.passUntil||null, passActive:!!(a.passUntil&&a.passUntil>Date.now()),
+    setupPrefs:sanitizeSetupPrefs(a.setupPrefs), aiLearningGames:sanitizeAiProfile(a.aiProfile).games,
     createdAt:a.createdAt, lastLoginAt:a.lastLoginAt };
   if (full) out.history = a.history.slice(0,200);
   return out;
@@ -482,6 +523,10 @@ function mergeAccounts(from, to){
   to.unlockedSpecials = [...new Set([...(to.unlockedSpecials||[]),
     ...(from.unlockedSpecials||[])])];
   if ((from.passUntil||0) > (to.passUntil||0)) to.passUntil = from.passUntil;
+  if ((sanitizeAiProfile(from.aiProfile).moves||0)>(sanitizeAiProfile(to.aiProfile).moves||0))
+    to.aiProfile=sanitizeAiProfile(from.aiProfile);
+  if (!sanitizeSetupPrefs(to.setupPrefs) && sanitizeSetupPrefs(from.setupPrefs))
+    to.setupPrefs = sanitizeSetupPrefs(from.setupPrefs);
   for (const c of store.offerClaims||[])
     if (c.accountId === from.id) c.accountId = to.id;
   refreshEnergy(from); refreshEnergy(to);
@@ -1425,13 +1470,14 @@ function buildDecks(size, specialMode, level, rng, unlockedSpecials, dealOrder){
              red: mk('red', shuffle(template, rng)) };
   return { blue: mk('blue', template), red: mk('red', template) };
 }
-function newGame({ sizeKey='short', specialMode='random', level=1, firstPlayer='blue', unlockedSpecials, dealOrder='same' }){
+function newGame({ sizeKey='short', specialMode='random', level=1, firstPlayer='blue', unlockedSpecials, dealOrder='same', aiDifficulty='medium', aiProfile=null }){
   dealOrder = dealOrder==='random' ? 'random' : 'same';
   const size = BOARD_SIZES[sizeKey] || 20;
   const rng = mulberry(crypto.randomInt(2**31));
   const decks = buildDecks(size, specialMode, level, rng, unlockedSpecials, dealOrder);
   const game = {
     size, sizeKey, specialMode, dealOrder, level, firstPlayer, turn:firstPlayer,
+    aiDifficulty:sanitizeAiDifficulty(aiDifficulty), aiProfile:sanitizeAiProfile(aiProfile),
     cells: genBoard(size, rng),
     hands: { blue:[], red:[] }, decks,
     status:'playing', winner:null, moveNo:0, lastMove:null, awarded:false,
@@ -1534,28 +1580,144 @@ function applyMove(g, color, card, q, r, copyChoice){
   }
   return null;
 }
-function aiMove(g){
-  const color='red'; let best=null;
-  for (const card of g.hands[color]){
+function cloneGame(g){ return JSON.parse(JSON.stringify(g)); }
+function legalMoves(g,color){
+  const out=[];
+  for (const card of g.hands[color]||[]){
     for (const cell of g.cells.filter(c=>c.owner===null)){
-      // Copy with no adjacent own number: AI tries every neighbouring
-      // special effect and keeps the best-scoring choice.
       let choices=[null];
-      if (card.special==='copy' &&
-          !neighbours(g,cell).some(n=>n.owner===color))
+      if (card.special==='copy' && !neighbours(g,cell).some(n=>n.owner===color))
         choices=copyEffectOptions(g,cell);
-      for (const copyChoice of choices){
-        const clone = JSON.parse(JSON.stringify(g));
-        const cCard = clone.hands[color].find(c=>c.id===card.id);
-        clone.hands[color]=clone.hands[color].filter(c=>c.id!==card.id);
-        if (applyMove(clone,color,cCard,cell.q,cell.r,copyChoice)) continue;
-        const s=scores(clone), diff=s.red-s.blue + Math.random()*0.5;
-        if (!best||diff>best.diff) best={diff,cardId:card.id,q:cell.q,r:cell.r,copyChoice};
+      for (const copyChoice of choices)
+        out.push({cardId:card.id,card,q:cell.q,r:cell.r,copyChoice});
+    }
+  }
+  return out;
+}
+function applyCandidate(g,color,mv){
+  const clone=cloneGame(g);
+  const card=clone.hands[color].find(c=>c.id===mv.cardId);
+  if(!card)return null;
+  clone.hands[color]=clone.hands[color].filter(c=>c.id!==mv.cardId);
+  if(applyMove(clone,color,card,mv.q,mv.r,mv.copyChoice))return null;
+  return clone;
+}
+// Positional evaluation from `color`'s perspective. Immediate score is
+// dominant; adjacency potential, locked tiles, centre control, remaining
+// hand strength and learned player tendencies break the greedy ties that
+// made the old computer predictable.
+function evaluateBoard(g,color,profile){
+  const opp=color==='blue'?'red':'blue', s=scores(g), prof=sanitizeAiProfile(profile);
+  let v=(s[color]-s[opp])*10;
+  if(g.status==='finished')return v+(g.winner===color?10000:g.winner==='draw'?0:-10000);
+  const centerW=1.2+prof.centerRate*2.2;
+  for(const c of g.cells){
+    const dist=Math.max(Math.abs(c.q),Math.abs(c.r),Math.abs(c.q+c.r));
+    const centre=Math.max(0,3-dist);
+    if(c.owner===color||c.owner===opp){
+      const sign=c.owner===color?1:-1;
+      v+=sign*centre*centerW;
+      if(c.locked)v+=sign*(5+prof.aggression*7);
+      // A high tile surrounded by empties is vulnerable to flips.
+      const emptyAdj=neighbours(g,c).filter(n=>n.owner===null).length;
+      v-=sign*Math.max(0,(c.value||0)-8)*emptyAdj*.08*(1+prof.aggression);
+    }else if(c.owner==='special'&&c.specialOwner){
+      v+=(c.specialOwner===color?1:-1)*(2.2+prof.specialRate*2.5);
+    }else if(c.owner===null){
+      const adj=neighbours(g,c);
+      const own=adj.filter(n=>n.owner===color).length;
+      const foe=adj.filter(n=>n.owner===opp).length;
+      v+=(own-foe)*.55+centre*.35;
+      // Deny the player's favourite central / high-value flip lanes.
+      if(foe&&prof.aggression>.45)v-=foe*prof.aggression*.8;
+    }
+  }
+  const handValue=hand=>(hand||[]).reduce((sum,c)=>sum+(c.type==='special'?7+prof.specialRate*3:(c.value||0)*.28),0);
+  v+=handValue(g.hands[color])*.7;
+  // Preserve a high card longer against players who save theirs.
+  const ownHigh=Math.max(0,...(g.hands[color]||[]).filter(c=>c.type==='num').map(c=>c.value||0));
+  v+=ownHigh*prof.highCardRate*.18;
+  return v;
+}
+// Fair opponent model for hard search: never reads the player's hidden
+// hand. It samples representative cards from the unseen pool (player hand
+// + deck combined, order unknown) — a high, median and special threat.
+function modelledOpponentCards(g,color){
+  const opp=color==='blue'?'red':'blue';
+  const unseen=[...(g.hands[opp]||[]),...(g.decks[opp]||[])];
+  const nums=unseen.filter(c=>c.type==='num').sort((a,b)=>a.value-b.value);
+  const specials=unseen.filter(c=>c.type==='special');
+  const picks=[];
+  if(nums.length){picks.push(nums[nums.length-1]);picks.push(nums[Math.floor(nums.length/2)]);}
+  if(specials.length)picks.push(specials[0]);
+  return picks.map((c,i)=>({...c,id:'model-'+i}));
+}
+function opponentBestReply(g,color,profile){
+  const opp=color==='blue'?'red':'blue';
+  if(g.status!=='playing')return evaluateBoard(g,color,profile);
+  if(g.turn===color){
+    // Combo / extra turn: value the best follow-up we can actually play.
+    let best=-Infinity;
+    for(const mv of legalMoves(g,color)){
+      const next=applyCandidate(g,color,mv);
+      if(next)best=Math.max(best,evaluateBoard(next,color,profile));
+    }
+    return best===-Infinity?evaluateBoard(g,color,profile):best;
+  }
+  let worst=Infinity;
+  const modelCards=modelledOpponentCards(g,color);
+  for(const card of modelCards){
+    for(const cell of g.cells.filter(c=>c.owner===null)){
+      let choices=[null];
+      if(card.special==='copy'&&!neighbours(g,cell).some(n=>n.owner===color))
+        choices=copyEffectOptions(g,cell);
+      for(const copyChoice of choices){
+        const clone=cloneGame(g);
+        clone.hands[opp]=[{...card}];
+        const cCard=clone.hands[opp][0];
+        clone.hands[opp]=[];
+        if(applyMove(clone,opp,cCard,cell.q,cell.r,copyChoice))continue;
+        worst=Math.min(worst,evaluateBoard(clone,color,profile));
       }
     }
   }
-  return best;
+  return worst===Infinity?evaluateBoard(g,color,profile):worst;
 }
+function chooseAiMove(g,color='red',difficulty,profile){
+  difficulty=sanitizeAiDifficulty(difficulty||g.aiDifficulty);
+  profile=sanitizeAiProfile(profile||g.aiProfile);
+  const ranked=[];
+  for(const mv of legalMoves(g,color)){
+    const next=applyCandidate(g,color,mv);
+    if(!next)continue;
+    ranked.push({...mv,next,value:evaluateBoard(next,color,profile)});
+  }
+  if(!ranked.length)return null;
+  ranked.sort((a,b)=>b.value-a.value);
+  let chosen;
+  if(difficulty==='easy'){
+    // Mostly relaxed/random, sometimes a reasonable move; rarely optimal.
+    if(Math.random()<.68)chosen=ranked[Math.floor(Math.random()*ranked.length)];
+    else{
+      const lo=Math.floor(ranked.length*.35), hi=Math.max(lo+1,Math.floor(ranked.length*.85));
+      chosen=ranked[lo+Math.floor(Math.random()*(hi-lo))];
+    }
+  }else if(difficulty==='medium'){
+    // One-ply positional play with small noise.
+    chosen=ranked.map(m=>({m,v:m.value+Math.random()*7})).sort((a,b)=>b.v-a.v)[0].m;
+  }else{
+    // Hard: prune to the best candidates, then minimax against the fair
+    // modelled opponent reply. Learned tendencies enter evaluateBoard.
+    let best=-Infinity;
+    for(const cand of ranked.slice(0,16)){
+      const reply=opponentBestReply(cand.next,color,profile);
+      const total=cand.value*.35+reply*.65+Math.random()*.15;
+      if(total>best){best=total;chosen=cand;}
+    }
+  }
+  return {diff:chosen.value,cardId:chosen.cardId,q:chosen.q,r:chosen.r,copyChoice:chosen.copyChoice};
+}
+function aiMove(g){ return chooseAiMove(g,'red',g.aiDifficulty,g.aiProfile); }
 function runAiTurns(g){
   // Loop so Combo (or Copy copying Combo) does not strand the game on red.
   let guard=0;
@@ -1566,7 +1728,6 @@ function runAiTurns(g){
     if (applyMove(g,'red',ai,mv.q,mv.r,mv.copyChoice)) break;
   }
 }
-
 // ---------------------------------------------------------------- friends / presence
 const presence = new Map();      // accountId -> lastSeen ms (in-memory only)
 const joinOutcomes = new Map();  // accountId -> {status,code,color,token,hostName,at}
@@ -1763,6 +1924,16 @@ function awardIfFinished(room){
   if (g.status!=='finished'||g.awarded) return;
   g.awarded=true;
   const s=scores(g);
+  if(room.mode==='ai'&&room.players.blue&&room.players.blue.accountId){
+    const learner=store.getAccount(room.players.blue.accountId);
+    if(learner){
+      const prof=sanitizeAiProfile(learner.aiProfile);
+      prof.games++;
+      if(g.winner==='blue')prof.wins++;else if(g.winner==='draw')prof.draws++;else prof.losses++;
+      prof.avgMargin+=(s.blue-s.red-prof.avgMargin)*.15;
+      learner.aiProfile=prof;
+    }
+  }
   for (const color of ['blue','red']){
     const p=room.players[color]; if(!p||!p.accountId) continue;
     const acct=store.getAccount(p.accountId); if(!acct) continue;
@@ -2427,6 +2598,15 @@ const server = http.createServer(async (req,res)=>{
       store.save();
       return send(res,200,{ok:true,user:publicAccount(me,true)});
     }
+    if (p==='/api/auth/setup-prefs' && req.method==='POST'){
+      if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
+      if (!me || isGuestOnly(me)) return send(res,401,{error:'login_required'});
+      const b=await readBody(req);
+      const prefs=sanitizeSetupPrefs(b);
+      if (!prefs) return send(res,400,{error:'bad_setup_prefs'});
+      me.setupPrefs=prefs; store.save();
+      return send(res,200,{ok:true,setupPrefs:prefs,user:publicAccount(me,true)});
+    }
     if (p==='/api/auth/guest' && req.method==='POST'){
       if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
       const b=await readBody(req);
@@ -2702,7 +2882,7 @@ const server = http.createServer(async (req,res)=>{
       if (!me) createSession(res, req, acct);
       return acct;
     };
-    const makeRoom=(acct,mode,sizeKey,specialMode,dealOrder,roomPassword='')=>{
+    const makeRoom=(acct,mode,sizeKey,specialMode,dealOrder,roomPassword='',aiDifficulty='medium')=>{
       const level=levelFromXp(acct.xp); // server-authoritative; never trust client level
       const code=roomCode();
       const room={ code, mode, status: mode==='room'?'waiting':'playing',
@@ -2710,7 +2890,7 @@ const server = http.createServer(async (req,res)=>{
         players:{ blue:{name:acct.name,accountId:acct.id,token:uid()},
                   red: mode==='ai'?{name:'電腦',accountId:null,token:uid()}
                      : mode==='local'?{name:'紅方（同機）',accountId:null,token:uid()}:null },
-        game:newGame({sizeKey,specialMode,level,unlockedSpecials:acct.unlockedSpecials,dealOrder}),
+        game:newGame({sizeKey,specialMode,level,unlockedSpecials:acct.unlockedSpecials,dealOrder,aiDifficulty,aiProfile:acct.aiProfile}),
         poolLevel:level,poolUnlocked:(acct.unlockedSpecials||[]).slice(),
         creatorLevel:level,creatorUnlocked:(acct.unlockedSpecials||[]).slice(),
         reveal:{status:'none',requestedBy:null}, joinRequests:[], messages:[], spectators:[],
@@ -2724,7 +2904,7 @@ const server = http.createServer(async (req,res)=>{
       localRedToken: room.mode==='local'?room.players.red.token:null,
       resumeToken: room.mode==='room'?null:makeResumeToken({
         accountId:acct.id, deviceId:deviceId||null, mode:room.mode,
-        sizeKey:room.game.sizeKey, specialMode:room.game.specialMode, dealOrder:room.game.dealOrder }),
+        sizeKey:room.game.sizeKey, specialMode:room.game.specialMode, dealOrder:room.game.dealOrder, aiDifficulty:room.game.aiDifficulty }),
       account:publicAccount(acct,true), state:publicState(room,'blue') });
     if (p==='/api/rooms' && req.method==='POST'){
       const b=await readBody(req);
@@ -2734,7 +2914,7 @@ const server = http.createServer(async (req,res)=>{
         return send(res,400,{error:'room_password_invalid'});
       const acct=playerAccount(b);
       if (!spendEnergy(acct)) return send(res,402,{error:'out_of_energy',account:publicAccount(acct)});
-      return roomSession(makeRoom(acct,mode,b.sizeKey,b.specialMode,b.dealOrder,roomPassword),acct,b.deviceId);
+      return roomSession(makeRoom(acct,mode,b.sizeKey,b.specialMode,b.dealOrder,roomPassword,b.aiDifficulty),acct,b.deviceId);
     }
     if (p==='/api/rooms/resume' && req.method==='POST'){
       const b=await readBody(req);
@@ -2749,7 +2929,7 @@ const server = http.createServer(async (req,res)=>{
         return send(res,403,{error:'bad_token'});
       store.usedResume.set(payload.jti,payload.exp);
       const acct=playerAccount(b);
-      const room=makeRoom(acct,payload.mode,payload.sizeKey,payload.specialMode,payload.dealOrder);
+      const room=makeRoom(acct,payload.mode,payload.sizeKey,payload.specialMode,payload.dealOrder,'',payload.aiDifficulty);
       return roomSession(room,acct,b.deviceId,200);
     }
     const m = p.match(/^\/api\/rooms\/([A-Z0-9]{6})(\/(join|move|rematch|reveal|join-request|join-decision|chat|spectate|spectate-leave))?$/);
@@ -2917,8 +3097,15 @@ const server = http.createServer(async (req,res)=>{
         const idx=g.hands[color].findIndex(c=>c.id===b.cardId);
         if (idx<0) return send(res,400,{error:'card_not_in_hand'});
         const [card]=g.hands[color].splice(idx,1);
+        const beforeScores=scores(g);
         const err=applyMove(g,color,card,parseInt(b.q),parseInt(b.r),b.copyChoice);
         if (err){ g.hands[color].splice(idx,0,card); return send(res,400,{error:err}); }
+        if(room.mode==='ai'&&color==='blue'){
+          const afterScores=scores(g);
+          const swing=(afterScores.blue-afterScores.red)-(beforeScores.blue-beforeScores.red);
+          const learner=room.players.blue.accountId?store.getAccount(room.players.blue.accountId):null;
+          learnFromPlayerMove(learner,g,card,parseInt(b.q),parseInt(b.r),swing);
+        }
         if (room.mode==='ai') runAiTurns(g);
         awardIfFinished(room); store.setRoom(room.code,room);
         return send(res,200,{ state:publicState(room,color) });
@@ -2952,8 +3139,10 @@ const server = http.createServer(async (req,res)=>{
         }
         for (const {acct} of payers) spendEnergy(acct);
         const nextFirst = room.game.firstPlayer==='blue'?'red':'blue';
+        const hostAcct=room.players.blue&&room.players.blue.accountId?store.getAccount(room.players.blue.accountId):null;
         room.game=newGame({sizeKey:room.game.sizeKey,specialMode:room.game.specialMode,
-          dealOrder:room.game.dealOrder,
+          dealOrder:room.game.dealOrder,aiDifficulty:room.game.aiDifficulty,
+          aiProfile:hostAcct?hostAcct.aiProfile:room.game.aiProfile,
           level:room.poolLevel||room.game.level,firstPlayer:nextFirst,
           unlockedSpecials:room.poolUnlocked||[]});
         room.reveal={status:'none',requestedBy:null}; room.status='playing';
@@ -3006,7 +3195,7 @@ if (require.main===module){
     console.log('hex-number-battle listening on '+PORT+' persistence='+store.mode)))
     .catch(e => { console.error('store init failed:', e); process.exit(1); });
 }
-module.exports={ server, store, PersistentStore, newGame, applyMove, scores, copyEffectOptions, aiMove,
+module.exports={ server, store, PersistentStore, newGame, applyMove, scores, copyEffectOptions, aiMove, chooseAiMove, evaluateBoard, sanitizeAiProfile, sanitizeAiDifficulty, learnFromPlayerMove,
   _test:{ resolveProviderLogin, mergeAccounts, awardIfFinished, createAccount,
     grantBindingReward, BINDING_REWARD_TOKENS,
     getOrCreateGuestAccount, publicAccount, levelFromXp, accountHasProgress, appleClientSecret,

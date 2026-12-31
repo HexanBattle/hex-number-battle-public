@@ -728,7 +728,10 @@ async function main(){
     assert.strictEqual(I18N.detect(['zh-Hans-CN']),'zh-CN');
     assert.strictEqual(I18N.detect(['ja-JP']),'ja');
     assert.strictEqual(I18N.detect(['in-ID']),'id');
-    assert.strictEqual(I18N.detect(['xx-YY']),'zh-HK','unknown falls back to Cantonese');
+    assert.strictEqual(I18N.detect(['xx-YY']),'en','unknown device language falls back to English');
+    assert.strictEqual(I18N.detect(['it-IT']),'en','unsupported device language falls back to English');
+    assert.strictEqual(I18N.detect(['en-US']),'en');
+    assert.strictEqual(I18N.detect(['zh-HK']),'zh-HK');
     const coreKeys=Object.keys(I18N.dict['zh-HK']);
     assert.ok(coreKeys.length>=150,'core dictionary size '+coreKeys.length);
     for(const code of codes){
@@ -1982,7 +1985,7 @@ async function main(){
       assert.strictEqual((i18nJs.match(new RegExp('"'+k+'":','g'))||[]).length,13,'tutorial key '+k+' in 13 languages');
     assert.ok(appJs.includes('const legal=!tutorial&&selCard'),'tutorial: only target cell gold, no legal glow on all empties');
     assert.ok(appJs.includes('dominant-baseline="central"'),'tutorial cell label inside cell centre');
-    assert.ok(indexHtml2.includes('id="tutBanner"')&&indexHtml2.includes('20261231v103')&&indexHtml2.includes('id="tutProgFill"'),'tutorial banner + progress + v55 cache');
+    assert.ok(indexHtml2.includes('id="tutBanner"')&&indexHtml2.includes('20270101v114')&&indexHtml2.includes('id="tutProgFill"'),'tutorial banner + progress + v55 cache');
     assert.ok(appJs.includes("if($('rTutorialBtn'))$('rTutorialBtn').onclick=()=>startTutorial();"),'tutorial button starts tutorial');
     const tutCode=appJs.slice(appJs.indexOf('// ---- Interactive tutorial'),appJs.indexOf('function copyNeighbours'));
     assert.ok(!tutCode.includes('api('),'tutorial never calls server (no energy/record/XP/tokens)');
@@ -2023,7 +2026,7 @@ async function main(){
     assert.ok(indexHtml2.includes('id="tutWelcome"'),'welcome overlay present');
     assert.strictEqual((i18nJs.match(/"tutWelcomeText": "[^"]*\\n/g)||[]).length,13,'welcome text balanced lines');
     const hexVer=(indexHtml2.match(/<meta name="hex-version" content="([^"]+)">/)||[])[1];
-    assert.strictEqual(hexVer,'20261231v103','version meta single source');
+    assert.strictEqual(hexVer,'20270101v114','version meta single source');
     // v88 room setup: separate create/join blocks, no iOS autofill, keyboard, gold join, no icon overlap
     assert.ok(indexHtml2.includes('create-block')&&indexHtml2.includes('join-block')&&indexHtml2.includes('data-flow="createRoomTitle"')&&indexHtml2.includes('data-flow="joinRoomTitle"'),'v88 separate create/join blocks');
     assert.ok(!indexHtml2.includes('autocomplete="new-password"')&&!indexHtml2.includes('autocomplete="current-password"')&&indexHtml2.includes('room-secret')&&indexHtml2.includes('autocomplete="off"'),'v88 password no autofill');
@@ -2191,7 +2194,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   const sfx=fs.readFileSync('public/sfx.js','utf8'),app=fs.readFileSync('public/app.js','utf8'),
     idx=fs.readFileSync('public/index.html','utf8');
   assert.ok(sfx.includes("localStorage.getItem('hexSfxMuted')")&&sfx.includes('AudioContext'),'mute persisted + WebAudio');
-  assert.ok(idx.includes('id="sfxBtn"')&&idx.includes('/sfx.js?v=20261231v103'),'mute button + sfx script');
+  assert.ok(idx.includes('id="sfxBtn"')&&idx.includes('/sfx.js?v=20270101v114'),'mute button + sfx script');
   for(const hook of ["sfx('select')","sfx('flip',140)","sfx('tutorial-next')",
     "card.special:'place'","state.lastMove.card","'win':'lose'"])
     assert.ok(app.includes(hook),'sfx hook '+hook);
@@ -2260,7 +2263,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
 {
   const fs=require('fs'),app=fs.readFileSync('public/app.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8');
   assert.ok(css.includes('body.in-game{position:fixed;inset:0;width:100%;max-width:100dvw;overflow:clip}'),'battle body fixed, cannot pan sideways');
-  assert.ok(css.includes('score-frame.webp?v=20261231v103'),'rebuilt score-frame cache-busted');
+  assert.ok(css.includes('score-frame.webp?v=20270101v114'),'rebuilt score-frame cache-busted');
   assert.ok(app.includes('document.activeElement.blur')&&app.includes('window.scrollTo(0,0)'),'enterGame resets focus scroll');
   // black rectangle baked into score-frame bottom centre (x462-722,y264-311)
   // must be gone: centre-bottom pixel is backdrop navy, not near-black fill
@@ -2363,7 +2366,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(css.includes('inset:0;z-index:0;pointer-events:none'),'honeycomb full-panel, decorative, behind content');
   assert.ok(css.includes("data:image/svg+xml")&&css.includes('rgba(125,211,252,0.07)'),'semi-transparent honeycomb pattern');
   assert.ok(css.includes('body.in-game #game .scores,body.in-game #game #board'),'score + board lifted above honeycomb (continuous backdrop)');
-  assert.ok(idx.includes('20261231v103'),'v93 cache');
+  assert.ok(idx.includes('20270101v114'),'v93 cache');
 }
 
 // v94 long-press special hand card info: name + skill, 13 languages, no accidental select/play
@@ -2380,7 +2383,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(app.includes("b.addEventListener('contextmenu'"),'context menu suppressed on special card');
   assert.ok(app.includes("t('special'+cap+'Desc')"),'popup shows localized skill description');
   assert.ok(css.includes('.special-info-overlay')&&css.includes('-webkit-touch-callout:none'),'popup style + no iOS callout');
-  assert.ok(idx.includes('20261231v103'),'v95 cache');
+  assert.ok(idx.includes('20270101v114'),'v95 cache');
   // v96 board contrast: empty slots distinct from honeycomb backdrop,
   // legal cells gold + centre dot, backdrop receded.
   assert.ok(app.includes('class="empty-ring"')&&app.includes('class="legal-dot"'),'empty ring + legal dot rendered');
@@ -2393,8 +2396,8 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
 // backdrop seam behind the score area; honeycomb shows through.
 {
   const fs=require('fs'),css=fs.readFileSync('public/skin2.css','utf8'),idx=fs.readFileSync('public/index.html','utf8');
-  assert.ok(css.includes('score-frame.webp?v=20261231v103'),'v97 transparent score-frame cache-busted');
-  assert.ok(idx.includes('20261231v103'),'v97 cache');
+  assert.ok(css.includes('score-frame.webp?v=20270101v114'),'v97 transparent score-frame cache-busted');
+  assert.ok(idx.includes('20270101v114'),'v97 cache');
   const buf=fs.readFileSync('public/img/score-frame.webp');
   assert.ok(buf.includes(Buffer.from('VP8L'))||buf.includes(Buffer.from('VP8X')),'score-frame webp carries alpha-capable chunk');
 }
@@ -2409,7 +2412,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(flow.includes("a==='pw'")&&flow.includes('openPwDialog'),'popup wired in flow');
   assert.ok(css.includes('.copper-btn{clip-path:none'),'main button border no longer clipped');
   assert.ok(css.includes('[data-flow="random"]')&&css.includes('font-size:66px!important'),'special option text enlarged');
-  assert.ok(idx.includes('20261231v103'),'v98 cache');
+  assert.ok(idx.includes('20270101v114'),'v98 cache');
 }
 
 
@@ -2420,7 +2423,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(css.includes('width:min(256px,70%)'),'start button centred home-GO width');
   assert.ok(flow.includes("$('roomMainBtn').hidden=!(setup&&"),'start button shown for every setup mode');
   assert.ok(css.includes('v99 unified start button')&&css.includes('#ffd84d')&&css.includes('border-radius:22px'),'bright gold tall start plate');
-  assert.ok(idx.includes('20261231v103'),'v99 cache');
+  assert.ok(idx.includes('20270101v114'),'v99 cache');
 }
 
 // v101 setup DOM rebuild: continuous backdrop, aligned panels, no art slices
@@ -2430,7 +2433,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(css.includes('#fSetup .setup-part{display:none!important}'),'sliced setup art hidden');
   assert.ok(css.includes('justify-content:space-between')&&css.includes('.opt-card'),'even gaps + option cards');
   assert.ok(css.includes('width:min(256px,70%)'),'GO narrower than full width, centred');
-  assert.ok(idx.includes('20261231v103'),'v101 cache');
+  assert.ok(idx.includes('20270101v114'),'v101 cache');
 }
 
 // v102 private-room password popup (layout never expands)
@@ -2443,7 +2446,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(flow.includes('showModal')&&flow.includes('pwSet')&&flow.includes('pwNotSet')&&flow.includes('pwError'),'popup open/status/validation strings');
   assert.ok(css.includes('#pwDialog::backdrop')&&css.includes('.pw-actions .pw-confirm'),'popup backdrop + gold confirm');
   assert.ok(app.includes('hexOpenPwDialog'),'invalid password reopens popup');
-  assert.ok(idx.includes('20261231v103'),'v102 cache');
+  assert.ok(idx.includes('20270101v114'),'v102 cache');
 }
 
 // v103 special-card hint: first encounter only; afterwards long-press
@@ -2455,5 +2458,88 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(app.includes('showSpecialInfo(current,mineNow,true)'),'auto hint marked first');
   assert.ok(app.includes('showSpecialInfo(card,faction);},450)'),'long-press still shows info afterwards');
   assert.strictEqual((i18n.match(/"specialFirstHint":/g)||[]).length,13,'specialFirstHint 13 languages');
-  assert.ok(idx.includes('20261231v103'),'v103 cache');
+  assert.ok(idx.includes('20270101v114'),'v103 cache');
+}
+
+// v104 room invite link auto-join
+{
+  const flow104=fs.readFileSync(path.join(__dirname,'public/flow.js'),'utf8');
+  const idx104=fs.readFileSync(path.join(__dirname,'public/index.html'),'utf8');
+  assert.ok(flow104.includes('window.hexGoJoin')&&flow104.includes("$('splash')?.remove()"),'invite link removes splash and opens join tab');
+  assert.ok(flow104.includes("new URLSearchParams(location.search).get('room')")&&flow104.includes("$('joinBtn').click()"),'invite link auto-runs join once');
+  assert.ok(idx104.includes('20270101v114'),'v104 cache');
+}
+
+// v105 logged-in player setup prefs remembered as defaults
+{
+  const flow105=fs.readFileSync(path.join(__dirname,'public/flow.js'),'utf8');
+  const srv105=fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
+  const idx105=fs.readFileSync(path.join(__dirname,'public/index.html'),'utf8');
+  assert.ok(srv105.includes("p==='/api/auth/setup-prefs'")&&srv105.includes('isGuestOnly(me)'),'setup prefs endpoint formal-login only');
+  assert.ok(srv105.includes('sanitizeSetupPrefs')&&srv105.includes('setupPrefs:sanitizeSetupPrefs(a.setupPrefs)'),'prefs validated + returned on account');
+  assert.ok(flow105.includes('syncSetupPrefs')&&flow105.includes('applySetupPrefs(formal?u.setupPrefs:null)'),'saved setup applied on login/account change');
+  assert.ok(flow105.includes("else if(a==='size'||a==='special'){$(a).value=v;saveSetupPrefs();}"),'manual board/special change saves');
+  assert.ok(flow105.includes("else if(a==='deal'){$('dealOrder').value=v;saveSetupPrefs();}"),'manual deal-order change saves');
+  assert.ok(flow105.includes("const SETUP_DEFAULTS={size:'medium',special:'random',dealOrder:'same',aiDifficulty:'medium'}"),'defaults when no saved prefs');
+  assert.ok(idx105.includes('20270101v114'),'v105 cache');
+}
+
+// v106 computer difficulty + adaptive learning
+{
+  const flow106=fs.readFileSync(path.join(__dirname,'public/flow.js'),'utf8');
+  const srv106=fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
+  const idx106=fs.readFileSync(path.join(__dirname,'public/index.html'),'utf8');
+  assert.ok(flow106.includes("data-act=\"difficulty:${v}\"")&&flow106.includes('aiDifficultyPanel'),'difficulty selector in setup');
+  assert.ok(flow106.includes('aiHardHint')&&idx106.includes('id="aiDifficulty"'),'difficulty labels + hidden select');
+  assert.ok(srv106.includes('chooseAiMove')&&srv106.includes('opponentBestReply')&&srv106.includes('modelledOpponentCards'),'hard search with fair opponent model');
+  assert.ok(srv106.includes('learnFromPlayerMove')&&srv106.includes('aiProfile'),'per-player learning profile');
+  assert.ok(idx106.includes('20270101v114'),'v106 cache');
+  const {chooseAiMove,sanitizeAiProfile,learnFromPlayerMove,newGame}=require('./server.js');
+  for(const d of ['easy','medium','hard']){
+    const g=newGame({sizeKey:'medium',specialMode:'all',level:10,aiDifficulty:d});
+    const mv=chooseAiMove(g,'red',d,g.aiProfile);
+    assert.ok(mv&&g.hands.red.some(c=>c.id===mv.cardId),'valid '+d+' move');
+  }
+  const acct={aiProfile:sanitizeAiProfile(null)};
+  const g2=newGame({sizeKey:'medium',specialMode:'all',level:10,aiDifficulty:'hard'});
+  learnFromPlayerMove(acct,g2,{type:'special',special:'bomb'},0,0,18);
+  assert.strictEqual(acct.aiProfile.moves,1,'learning counts player move');
+  assert.ok(acct.aiProfile.specialRate>.15&&acct.aiProfile.aggression>.35&&acct.aiProfile.centerRate>.3,'tendencies move toward observed style');
+}
+
+// v107 setup responsive heights: proportional panels + dvh type, no clipping
+{
+  const css107=fs.readFileSync(path.join(__dirname,'public/skin2.css'),'utf8');
+  const idx107=fs.readFileSync(path.join(__dirname,'public/index.html'),'utf8');
+  assert.ok(css107.includes('v107 setup responsive heights'),'v107 responsive setup block');
+  assert.ok(css107.includes('.setup-board-panel,#fSetup[data-mode="ai"] .setup-board-panel'),'board panel proportional flex');
+  assert.ok(css107.includes('font-size:clamp(23px,4.3dvh,38px)'),'card number scales with visible height');
+  assert.ok(css107.includes('@media (max-height:620px)'),'very short viewport compact rules');
+  assert.ok(idx107.includes('20270101v114'),'v107 cache');
+}
+
+// v108 battle-count pips sync with numeric energy (4/5 = four lit)
+{
+  const flow108=fs.readFileSync(path.join(__dirname,'public/flow.js'),'utf8');
+  const css108=fs.readFileSync(path.join(__dirname,'public/skin2.css'),'utf8');
+  const idx108=fs.readFileSync(path.join(__dirname,'public/index.html'),'utf8');
+  assert.ok(flow108.includes('energy-pips')&&flow108.includes('i<energyLit'),'live pips follow energy value');
+  assert.ok(flow108.includes('Math.max(0,Math.min(5'),'lit count clamped 0-5');
+  assert.ok(css108.includes('#fLobby .energy-pips i.on'),'lit pip style');
+  assert.ok(idx108.includes('20270101v114'),'v108 cache');
+  // v111: level badge segments are original-shape polygons (lower bent
+  // piece includes its vertical run); gold fills the same polygon masked
+  // along its centreline, leaving no unfilled fragment.
+  assert.ok(flow108.includes('level-frame-silver.webp')&&flow108.includes('level-frame-gold.webp')&&flow108.includes('level-progress-mask-seg')&&flow108.includes('lvlClip'),'v112 level XP exact original frame fill wired');
+  assert.ok(css108.includes('#fLobby .level-frame-gold'),'v112 level XP gold frame style');
+}
+
+// v113 home default mode is middle Vs computer
+{
+ const idx113=fs.readFileSync(path.join(__dirname,'public/index.html'),'utf8');
+ const app113=fs.readFileSync(path.join(__dirname,'public/app.js'),'utf8');
+ assert.ok(idx113.includes('<button data-mode="ai" class="tab active" aria-pressed="true"'),'AI tab active by default');
+ assert.ok(idx113.includes('<button data-mode="room" class="tab" aria-pressed="false"'),'room tab inactive by default');
+ assert.ok(app113.includes("let mode='ai'"),'app mode defaults AI');
+ assert.ok(idx113.includes('20270101v114'),'v113 cache');
 }
