@@ -1982,7 +1982,7 @@ async function main(){
       assert.strictEqual((i18nJs.match(new RegExp('"'+k+'":','g'))||[]).length,13,'tutorial key '+k+' in 13 languages');
     assert.ok(appJs.includes('const legal=!tutorial&&selCard'),'tutorial: only target cell gold, no legal glow on all empties');
     assert.ok(appJs.includes('dominant-baseline="central"'),'tutorial cell label inside cell centre');
-    assert.ok(indexHtml2.includes('id="tutBanner"')&&indexHtml2.includes('20261230v97')&&indexHtml2.includes('id="tutProgFill"'),'tutorial banner + progress + v55 cache');
+    assert.ok(indexHtml2.includes('id="tutBanner"')&&indexHtml2.includes('20261231v103')&&indexHtml2.includes('id="tutProgFill"'),'tutorial banner + progress + v55 cache');
     assert.ok(appJs.includes("if($('rTutorialBtn'))$('rTutorialBtn').onclick=()=>startTutorial();"),'tutorial button starts tutorial');
     const tutCode=appJs.slice(appJs.indexOf('// ---- Interactive tutorial'),appJs.indexOf('function copyNeighbours'));
     assert.ok(!tutCode.includes('api('),'tutorial never calls server (no energy/record/XP/tokens)');
@@ -2023,7 +2023,7 @@ async function main(){
     assert.ok(indexHtml2.includes('id="tutWelcome"'),'welcome overlay present');
     assert.strictEqual((i18nJs.match(/"tutWelcomeText": "[^"]*\\n/g)||[]).length,13,'welcome text balanced lines');
     const hexVer=(indexHtml2.match(/<meta name="hex-version" content="([^"]+)">/)||[])[1];
-    assert.strictEqual(hexVer,'20261230v97','version meta single source');
+    assert.strictEqual(hexVer,'20261231v103','version meta single source');
     // v88 room setup: separate create/join blocks, no iOS autofill, keyboard, gold join, no icon overlap
     assert.ok(indexHtml2.includes('create-block')&&indexHtml2.includes('join-block')&&indexHtml2.includes('data-flow="createRoomTitle"')&&indexHtml2.includes('data-flow="joinRoomTitle"'),'v88 separate create/join blocks');
     assert.ok(!indexHtml2.includes('autocomplete="new-password"')&&!indexHtml2.includes('autocomplete="current-password"')&&indexHtml2.includes('room-secret')&&indexHtml2.includes('autocomplete="off"'),'v88 password no autofill');
@@ -2124,7 +2124,7 @@ async function main(){
     assert.ok(appJs.includes('roomPassword')&&
       appJs.includes("t('errRoomPasswordWrong')"),'app sends + explains password');
     assert.ok(flowJs.includes('roomPwCreate')&&flowJs.includes('roomPwJoin')&&
-      flowJs.includes("placePx($('joinRow'),joinH)"),'flow placeholders + create-only setup section');
+      flowJs.includes("fs.appendChild(el)"),'flow placeholders + create-only setup section');
     for(const k of ['roomPasswordLabel','roomPasswordCreatePlaceholder',
       'roomPasswordJoinPlaceholder','roomPasswordHint','roomPasswordPrompt',
       'errRoomPasswordRequired','errRoomPasswordWrong','errRoomPasswordInvalid','privateRoom'])
@@ -2165,7 +2165,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   const flow=fs.readFileSync('public/flow.js','utf8');
   assert.ok(idx.includes('translate="no"')&&idx.includes('name="google" content="notranslate"'),'notranslate stops Chrome auto-translate crash');
   assert.ok(idx.includes('top:970px;width:220px'),'recommended badge below each18 text, no overlap');
-  assert.ok(flow.includes('extra=Math.max(0,avail-TOTAL*ss)')&&flow.includes('dealPx'),'setup fills full screen height');
+  assert.ok(flow.includes('buildSetup101')&&flow.includes('setup-panel'),'setup one screen DOM panels (v101, no sliced art)');
   assert.ok(flow.includes('document.documentElement.clientHeight'),'viewport never taller than fixed screen');
   // fill math: 390x844 and 360x740 end within screen, top>=0
   for(const [w,h] of [[390,844],[360,740],[430,932],[375,667]]){
@@ -2191,7 +2191,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   const sfx=fs.readFileSync('public/sfx.js','utf8'),app=fs.readFileSync('public/app.js','utf8'),
     idx=fs.readFileSync('public/index.html','utf8');
   assert.ok(sfx.includes("localStorage.getItem('hexSfxMuted')")&&sfx.includes('AudioContext'),'mute persisted + WebAudio');
-  assert.ok(idx.includes('id="sfxBtn"')&&idx.includes('/sfx.js?v=20261230v97'),'mute button + sfx script');
+  assert.ok(idx.includes('id="sfxBtn"')&&idx.includes('/sfx.js?v=20261231v103'),'mute button + sfx script');
   for(const hook of ["sfx('select')","sfx('flip',140)","sfx('tutorial-next')",
     "card.special:'place'","state.lastMove.card","'win':'lose'"])
     assert.ok(app.includes(hook),'sfx hook '+hook);
@@ -2260,7 +2260,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
 {
   const fs=require('fs'),app=fs.readFileSync('public/app.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8');
   assert.ok(css.includes('body.in-game{position:fixed;inset:0;width:100%;max-width:100dvw;overflow:clip}'),'battle body fixed, cannot pan sideways');
-  assert.ok(css.includes('score-frame.webp?v=20261230v97'),'rebuilt score-frame cache-busted');
+  assert.ok(css.includes('score-frame.webp?v=20261231v103'),'rebuilt score-frame cache-busted');
   assert.ok(app.includes('document.activeElement.blur')&&app.includes('window.scrollTo(0,0)'),'enterGame resets focus scroll');
   // black rectangle baked into score-frame bottom centre (x462-722,y264-311)
   // must be gone: centre-bottom pixel is backdrop navy, not near-black fill
@@ -2271,8 +2271,8 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
 // v85 room setup must show room-code input + Join (was under setup screen)
 {
   const fs=require('fs'),fl=fs.readFileSync('public/flow.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8'),idx=fs.readFileSync('public/index.html','utf8');
-  assert.ok(fl.includes('placePx($('+"'joinRow'"+'),joinH)'),'create tab reserves password section height');
-  assert.ok(fl.indexOf("placePx($('joinRow'),joinH)")<fl.indexOf("placePx($('roomMainBtn'),mainH)"),'password card between deal panel and GO');
+  assert.ok(fl.includes("$('joinRow')")&&fl.includes('buildSetup101'),'create tab password section in setup flow');
+  assert.ok(fl.indexOf("$('dealPanel'),$('joinRow')")>=0,'password card between deal panel and GO');
   assert.ok(fl.includes('key!==layoutKey')&&fl.includes('layoutKey=key'),'relayout on setup/mode change, not only resize');
   assert.ok(css.includes('#joinRow{position:fixed;z-index:60')&&css.includes('#joinRow[hidden]{display:none!important}'),'join row above setup screen, hidden attr still wins');
   assert.ok(idx.includes('id="joinRow"')&&idx.includes('id="fCode"')&&idx.includes('data-act="room-main"'),'join input + button present');
@@ -2335,8 +2335,8 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(!fl.includes('lang-globe'),'no duplicate decorative globe overlapping DOM globe');
   assert.ok(!css.match(/#roomTabs \.room-tab\{[^}]*clip-path/),'tab rounded corners not clipped');
   assert.ok(css.includes('inset 0 3px 0 #ffd666'),'active tab gold top line');
-  assert.ok(fl.includes('const cw=Math.min(w-28,452)'),'dual-tab full-width frame with margins');
-  assert.ok(idx.includes('id="friendPanel"')&&fl.indexOf("placePx($('joinPanel'),joinH)")<fl.indexOf("placePx($('friendPanel'),fh)"),'mockup order: join card, main button, friend rooms');
+  assert.ok(css.includes('width:min(480px,100%)'),'dual-tab full-width frame with margins');
+  assert.ok(idx.includes('id="friendPanel"')&&fl.indexOf("$('joinPanel'),$('roomMainBtn'),$('friendPanel')")>=0,'mockup order: join card, main button, friend rooms');
   assert.ok(idx.includes('房號入房')&&idx.includes('只顯示而家喺房間嘅遊戲朋友')&&idx.includes('空房可進入'),'v4 join/friend copy');
   assert.ok(css.includes('#joinRow .room-hint{order:2'),'password hint above input inside card');
   assert.ok(css.includes('.copper-btn .copper-cap.left{left:20px}')&&css.includes('#roomMainLabel .main-big'),'GO chevron caps + two-line label');
@@ -2363,7 +2363,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(css.includes('inset:0;z-index:0;pointer-events:none'),'honeycomb full-panel, decorative, behind content');
   assert.ok(css.includes("data:image/svg+xml")&&css.includes('rgba(125,211,252,0.07)'),'semi-transparent honeycomb pattern');
   assert.ok(css.includes('body.in-game #game .scores,body.in-game #game #board'),'score + board lifted above honeycomb (continuous backdrop)');
-  assert.ok(idx.includes('20261230v97'),'v93 cache');
+  assert.ok(idx.includes('20261231v103'),'v93 cache');
 }
 
 // v94 long-press special hand card info: name + skill, 13 languages, no accidental select/play
@@ -2380,7 +2380,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(app.includes("b.addEventListener('contextmenu'"),'context menu suppressed on special card');
   assert.ok(app.includes("t('special'+cap+'Desc')"),'popup shows localized skill description');
   assert.ok(css.includes('.special-info-overlay')&&css.includes('-webkit-touch-callout:none'),'popup style + no iOS callout');
-  assert.ok(idx.includes('20261230v97'),'v95 cache');
+  assert.ok(idx.includes('20261231v103'),'v95 cache');
   // v96 board contrast: empty slots distinct from honeycomb backdrop,
   // legal cells gold + centre dot, backdrop receded.
   assert.ok(app.includes('class="empty-ring"')&&app.includes('class="legal-dot"'),'empty ring + legal dot rendered');
@@ -2393,8 +2393,67 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
 // backdrop seam behind the score area; honeycomb shows through.
 {
   const fs=require('fs'),css=fs.readFileSync('public/skin2.css','utf8'),idx=fs.readFileSync('public/index.html','utf8');
-  assert.ok(css.includes('score-frame.webp?v=20261230v97'),'v97 transparent score-frame cache-busted');
-  assert.ok(idx.includes('20261230v97'),'v97 cache');
+  assert.ok(css.includes('score-frame.webp?v=20261231v103'),'v97 transparent score-frame cache-busted');
+  assert.ok(idx.includes('20261231v103'),'v97 cache');
   const buf=fs.readFileSync('public/img/score-frame.webp');
   assert.ok(buf.includes(Buffer.from('VP8L'))||buf.includes(Buffer.from('VP8X')),'score-frame webp carries alpha-capable chunk');
+}
+
+// v98/v99 create-room readability: collapsible private password, bigger
+// option text, whole (unclipped) copper main button.
+{
+  const fs=require('fs'),css=fs.readFileSync('public/skin2.css','utf8'),
+    idx=fs.readFileSync('public/index.html','utf8'),flow=fs.readFileSync('public/flow.js','utf8');
+  assert.ok(idx.includes('id="pwToggle"')&&idx.includes('data-act="pw:open"'),'password popup opener row');
+  assert.ok(!flow.includes('pwOpen'),'no layout-expanding password state');
+  assert.ok(flow.includes("a==='pw'")&&flow.includes('openPwDialog'),'popup wired in flow');
+  assert.ok(css.includes('.copper-btn{clip-path:none'),'main button border no longer clipped');
+  assert.ok(css.includes('[data-flow="random"]')&&css.includes('font-size:66px!important'),'special option text enlarged');
+  assert.ok(idx.includes('20261231v103'),'v98 cache');
+}
+
+
+// v99 AI/local setup proportions + unified home-GO gold start button
+{
+  const fs=require('fs'),css=fs.readFileSync('public/skin2.css','utf8'),flow=fs.readFileSync('public/flow.js','utf8'),idx=fs.readFileSync('public/index.html','utf8');
+  assert.ok(flow.includes('buildSetup101')&&flow.includes("fs.dataset.mode=currentMode()"),'AI/local share full-width setup layout');
+  assert.ok(css.includes('width:min(256px,70%)'),'start button centred home-GO width');
+  assert.ok(flow.includes("$('roomMainBtn').hidden=!(setup&&"),'start button shown for every setup mode');
+  assert.ok(css.includes('v99 unified start button')&&css.includes('#ffd84d')&&css.includes('border-radius:22px'),'bright gold tall start plate');
+  assert.ok(idx.includes('20261231v103'),'v99 cache');
+}
+
+// v101 setup DOM rebuild: continuous backdrop, aligned panels, no art slices
+{
+  const fs=require('fs'),flow=fs.readFileSync('public/flow.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8'),idx=fs.readFileSync('public/index.html','utf8');
+  assert.ok(flow.includes('buildSetup101')&&flow.includes('setup-board-panel'),'DOM setup panels built in flow');
+  assert.ok(css.includes('#fSetup .setup-part{display:none!important}'),'sliced setup art hidden');
+  assert.ok(css.includes('justify-content:space-between')&&css.includes('.opt-card'),'even gaps + option cards');
+  assert.ok(css.includes('width:min(256px,70%)'),'GO narrower than full width, centred');
+  assert.ok(idx.includes('20261231v103'),'v101 cache');
+}
+
+// v102 private-room password popup (layout never expands)
+{
+  const fs=require('fs'),flow=fs.readFileSync('public/flow.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8'),idx=fs.readFileSync('public/index.html','utf8'),app=fs.readFileSync('public/app.js','utf8');
+  const dlg=idx.slice(idx.indexOf('id="pwDialog"'),idx.indexOf('id="roomTabs"'));
+  assert.ok(dlg.includes('id="createRoomPassword"')&&dlg.includes('id="pwConfirm"')&&dlg.includes('id="pwCancel"')&&dlg.includes('id="pwClear"'),'password input + actions inside popup');
+  const row=idx.slice(idx.indexOf('id="joinRow"'),idx.indexOf('id="pwDialog"'));
+  assert.ok(!row.includes('<input'),'no password input expanding the setup layout');
+  assert.ok(flow.includes('showModal')&&flow.includes('pwSet')&&flow.includes('pwNotSet')&&flow.includes('pwError'),'popup open/status/validation strings');
+  assert.ok(css.includes('#pwDialog::backdrop')&&css.includes('.pw-actions .pw-confirm'),'popup backdrop + gold confirm');
+  assert.ok(app.includes('hexOpenPwDialog'),'invalid password reopens popup');
+  assert.ok(idx.includes('20261231v103'),'v102 cache');
+}
+
+// v103 special-card hint: first encounter only; afterwards long-press
+{
+  const fs=require('fs'),app=fs.readFileSync('public/app.js','utf8'),i18n=fs.readFileSync('public/i18n.js','utf8'),idx=fs.readFileSync('public/index.html','utf8');
+  assert.ok(app.includes("localStorage.getItem('hexSpecialSeen')")&&app.includes("localStorage.setItem('hexSpecialSeen'"),'seen special types persisted');
+  assert.ok(app.includes('hand.find(c=>c.type===\'special\'&&!seen.includes(c.special))'),'only unseen special auto-shows');
+  assert.ok(app.includes('if(!tutorial)maybeShowFirstSpecial(hand,mine)'),'first-encounter check from own hand, not tutorial');
+  assert.ok(app.includes('showSpecialInfo(current,mineNow,true)'),'auto hint marked first');
+  assert.ok(app.includes('showSpecialInfo(card,faction);},450)'),'long-press still shows info afterwards');
+  assert.strictEqual((i18n.match(/"specialFirstHint":/g)||[]).length,13,'specialFirstHint 13 languages');
+  assert.ok(idx.includes('20261231v103'),'v103 cache');
 }
