@@ -27,7 +27,7 @@ function i18nDetect(candidates){
     if(base==='in')return 'id';
     if(I18N_DICT[base])return base;
   }
-  return 'zh-HK';
+  return 'en';
 }
 function translate(key,vars){
   let s=(I18N_DICT[currentLang]&&I18N_DICT[currentLang][key])||

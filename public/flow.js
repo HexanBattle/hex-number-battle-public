@@ -82,6 +82,14 @@ const FLOW_ROWS={
  cancel:['取消','取消','Cancel','キャンセル','취소','取消','Cancelar','Cancelar','Annuler','Abbrechen','ยกเลิก','Hủy','Batal'],
  delete:['刪除','刪除','Delete','削除','삭제','删除','Eliminar','Excluir','Supprimer','Löschen','ลบ','Xóa','Hapus'],
  max:['最多 {n} 張','最多 {n} 張','Up to {n}','最大{n}枚','최대 {n}장','最多 {n} 张','Hasta {n}','Até {n}','Jusqu’à {n}','Bis zu {n}','สูงสุด {n} ใบ','Tối đa {n} lá','Maks {n} kartu'],
+ aiDifficulty:['電腦難度','電腦難度','Computer difficulty','コンピューターの強さ','컴퓨터 난이도','电脑难度','Dificultad','Dificuldade','Difficulté','Schwierigkeit','ระดับคอมพิวเตอร์','Độ khó máy','Kesulitan komputer'],
+ aiDiffHint:['難會預測你下一步，並按你打法調整','難會預測你下一步，並按你的打法調整','Hard predicts your next move and adapts to your style','難しいは次の一手を予測し、打ち方に適応します','어려움은 다음 수를 예측하고 스타일에 적응합니다','困难会预测你的下一步，并按打法调整','Difícil predice tu jugada y se adapta a tu estilo','Difícil prevê a jogada e adapta-se ao estilo','Difficile prévoit votre coup et s’adapte à votre style','Schwer sagt deinen Zug voraus und passt sich an','ยากจะคาดเดาตาเดินและปรับตามสไตล์','Khó dự đoán nước đi và thích ứng lối chơi','Sulit memprediksi langkah dan menyesuaikan gaya'],
+ aiEasy:['易','易','Easy','簡単','쉬움','易','Fácil','Fácil','Facile','Leicht','ง่าย','Dễ','Mudah'],
+ aiEasyHint:['輕鬆練習','輕鬆練習','Relaxed practice','気軽に練習','가볍게 연습','轻松练习','Práctica tranquila','Treino leve','Entraînement doux','Locker üben','ฝึกสบาย ๆ','Luyện nhẹ','Latihan santai'],
+ aiMedium:['中','中','Medium','普通','보통','中','Media','Média','Moyen','Mittel','ปานกลาง','Trung bình','Sedang'],
+ aiMediumHint:['會搶分同守位','會搶分與守位','Scores and defends','得点と守備','득점과 수비','会抢分与守位','Puntúa y defiende','Pontua e defende','Marque et défend','Punktet und verteidigt','ทำคะแนนและป้องกัน','Ghi điểm và phòng thủ','Menyerang dan bertahan'],
+ aiHard:['難','難','Hard','難しい','어려움','难','Difícil','Difícil','Difficile','Schwer','ยาก','Khó','Sulit'],
+ aiHardHint:['搜尋＋學習打法','搜尋＋學習打法','Search + learns your style','探索＋打ち方を学習','탐색 + 스타일 학습','搜索＋学习你的打法','Búsqueda + aprende tu estilo','Busca + aprende o estilo','Recherche + apprend votre style','Suche + lernt deinen Stil','ค้นหา + เรียนรู้สไตล์','Tìm kiếm + học lối chơi','Pencarian + belajar gaya'],
  deleteAsk:['確定要刪除好友「{name}」？刪除後要重新發送邀請先可以加返。','確定要刪除好友「{name}」？刪除後要重新發送邀請才能加回。','Remove friend “{name}”? You will need a new invitation to add them again.','友達「{name}」を削除しますか？再度追加するには招待が必要です。','친구 “{name}”을(를) 삭제할까요? 다시 추가하려면 새 초대가 필요합니다.','确定要删除好友“{name}”？删除后要重新发送邀请才能加回。','¿Eliminar a “{name}”? Necesitarás una nueva invitación para añadirle.','Remover “{name}”? Será preciso um novo convite para adicionar de novo.','Supprimer « {name} » ? Une nouvelle invitation sera nécessaire.','Freund „{name}“ entfernen? Zum erneuten Hinzufügen ist eine Einladung nötig.','ลบเพื่อน “{name}” หรือไม่? ต้องเชิญใหม่จึงจะเพิ่มกลับได้','Xóa bạn “{name}”? Cần lời mời mới để thêm lại.','Hapus teman “{name}”? Perlu undangan baru untuk menambah lagi.']
 };
 function flowText(key,vars){
@@ -119,7 +127,7 @@ function applyFlowLang(){
   });
 }
 
-let setup=false, lastMsg='', flowLang='', layoutKey='', roomTab='create', friendRoomsSig='';
+let setup=false, lastMsg='', flowLang='', layoutKey='', roomTab='create', friendRoomsSig='', prefsAccountKey='__boot';
 const currentMode=()=>document.querySelector('.mode-tabs .tab.active')?.dataset.mode||'ai';
 // Home/lobby only: cover the gear baked into the lobby art with a line
 // globe (language), matching the header globe on the home view.
@@ -152,10 +160,90 @@ q('#fLobby .part.mid .st').forEach(st=>st.insertAdjacentHTML('beforeend',
     +`<button type="button" class="opt-card" data-act="special:all" aria-pressed="false"><b class="opt-name" data-flow="all">全部</b><small data-flow="allHint">盡量放滿</small></button>`
     +`<button type="button" class="opt-card" data-act="special:none" aria-pressed="false"><b class="opt-name" data-flow="none">唔用</b><small data-flow="noneHint">只用數字牌</small></button>`
     +'</div>';
-  [head,$('roomTabs'),board,special,$('dealPanel'),$('joinRow'),$('joinPanel'),$('roomMainBtn'),$('friendPanel')]
+  const difficulty=document.createElement('section');difficulty.id='aiDifficultyPanel';difficulty.className='setup-panel setup-difficulty-panel';
+  difficulty.innerHTML='<div class="setup-phead"><h3 data-flow="aiDifficulty">電腦難度</h3><p data-flow="aiDiffHint">難會預測你下一步，並按你打法調整</p></div>'
+    +'<div class="opt-row">'
+    +[['easy','aiEasy','aiEasyHint'],['medium','aiMedium','aiMediumHint'],['hard','aiHard','aiHardHint']].map(([v,a,b])=>
+      `<button type="button" class="opt-card${v==='hard'?' red':''}" data-act="difficulty:${v}" aria-pressed="false"><b class="opt-name" data-flow="${a}"></b><small data-flow="${b}"></small></button>`).join('')
+    +'</div>';
+  [head,$('roomTabs'),board,special,difficulty,$('dealPanel'),$('joinRow'),$('joinPanel'),$('roomMainBtn'),$('friendPanel')]
     .forEach(el=>{if(el)fs.appendChild(el);});
 })();
 
+// v105: a formally logged-in player's last setup (board size, special
+// mode, deal order) is stored on the account and becomes the default
+// next time. Only a manual change updates it; guests keep defaults.
+// The private-room password is deliberately never remembered.
+const SETUP_DEFAULTS={size:'medium',special:'random',dealOrder:'same',aiDifficulty:'medium'};
+const SETUP_VALUES={size:['short','medium','long'],special:['random','all','none'],dealOrder:['same','random'],aiDifficulty:['easy','medium','hard']};
+function validSetupPrefs(v){
+  if(!v)return null;
+  const out={...SETUP_DEFAULTS,...v}; // older saved prefs gain medium difficulty
+  return Object.keys(SETUP_VALUES).every(k=>SETUP_VALUES[k].includes(out[k]))?out:null;
+}
+function applySetupPrefs(v){
+  const prefs=validSetupPrefs(v)||SETUP_DEFAULTS;
+  $('size').value=prefs.size; $('special').value=prefs.special; $('dealOrder').value=prefs.dealOrder; if($('aiDifficulty'))$('aiDifficulty').value=prefs.aiDifficulty;
+}
+function syncSetupPrefs(){
+  const u=(typeof currentUser!=='undefined'&&currentUser)||null;
+  const formal=!!(u&&!u.guestOnly&&u.id);
+  const key=formal?String(u.id):'';
+  if(key===prefsAccountKey)return;
+  prefsAccountKey=key;
+  // Account changed (login/logout/switch): apply that account's saved
+  // setup, or the defaults — never leak the previous player's choices.
+  applySetupPrefs(formal?u.setupPrefs:null);
+}
+let prefsSaveTimer=null;
+function saveSetupPrefs(){
+  const u=(typeof currentUser!=='undefined'&&currentUser)||null;
+  if(!u||u.guestOnly||!u.id)return;
+  const prefs={size:$('size').value,special:$('special').value,dealOrder:$('dealOrder').value,aiDifficulty:$('aiDifficulty')?.value||'medium'};
+  if(!validSetupPrefs(prefs))return;
+  u.setupPrefs=prefs; // optimistic: re-entering setup keeps the choice
+  clearTimeout(prefsSaveTimer);
+  prefsSaveTimer=setTimeout(()=>{
+    if(typeof api!=='function')return;
+    api('/api/auth/setup-prefs',prefs).then(d=>{if(d&&d.user)currentUser=d.user;}).catch(()=>{});
+  },250);
+}
+
+// v107: long translations (de/fr) wrap taller than their card; shrink
+// card text until it fits the card box instead of clipping top/bottom.
+let fitKey='';
+function fitSetupText(){
+  const fs=$('fSetup'); if(!fs||fs.hidden||!setup)return;
+  const key=[innerWidth,innerHeight,window.I18N?.lang||'',currentMode(),roomTab].join('|');
+  if(key===fitKey)return; fitKey=key;
+  const els=q('#fSetup .opt-card b,#fSetup .opt-card small,#fSetup .deal-btn span,#fSetup .deal-btn small,.setup-title,#roomMainLabel .main-small');
+  els.forEach(e=>{e.style.removeProperty('font-size');});
+  const title=document.querySelector('#setupHead .setup-title');
+  if(title){let size=parseFloat(getComputedStyle(title).fontSize)||26,g=0;
+    const cv=document.createElement('canvas').getContext('2d');
+    const tw=()=>{const cs=getComputedStyle(title);cv.font=`${cs.fontWeight} ${size}px ${cs.fontFamily}`;return cv.measureText(title.textContent.trim()).width*1.14+size*0.2;};
+    while(tw()>title.clientWidth&&size>14&&g++<40){size-=0.5;title.style.fontSize=size+'px';}}
+  q('#fSetup .opt-card,#fSetup .deal-btn').forEach(card=>{
+    if(!card.clientHeight)return;
+    let g=0;
+    const over=()=>{const r=card.getBoundingClientRect();
+      return card.scrollHeight>card.clientHeight+1||card.scrollWidth>card.clientWidth+1||
+        [...card.children].some(k=>!k.classList.contains('rec-badge')&&(()=>{const kr=k.getBoundingClientRect();return kr.top<r.top-1||kr.bottom>r.bottom+1||kr.left<r.left-1||kr.right>r.right+1;})());};
+    while(over()&&g++<40){
+      let shrunk=false;
+      card.querySelectorAll('b,small,span:not(.rec-badge)').forEach(e=>{
+        const size=parseFloat(getComputedStyle(e).fontSize)||12;
+        if(size>9){e.style.setProperty('font-size',(size-0.5)+'px','important');shrunk=true;}
+      });
+      if(!shrunk)break;
+    }
+  });
+  const go=$('roomMainBtn'),gl=$('roomMainLabel');
+  if(go&&gl){let g=0;while(gl.scrollWidth>go.clientWidth-70&&g++<20){
+    const sm=gl.querySelector('.main-small');if(!sm)break;
+    const size=parseFloat(getComputedStyle(sm).fontSize)||14;
+    if(size<=9.5)break;sm.style.fontSize=(size-0.5)+'px';}}
+}
 function layout(){
   // 設計圖係 1449x2576 (9:16)，手機通常更高：唔好上下留黑邊。
   // 闊度最多裁 10% 兩邊，中段再輕微拉高填滿剩餘高度，熱區同圖一齊變形所以仍然對位。
@@ -181,6 +269,7 @@ function layout(){
     // bands. Just record mode/tab/password state for CSS sizing.
     const fs=$('fSetup');fs.dataset.mode=currentMode();fs.dataset.tab=roomTab;fs.dataset.pw='closed';
     ['roomTabs','dealPanel','joinRow','joinPanel','friendPanel','roomMainBtn'].forEach(id=>{const el=$(id);if(el)el.removeAttribute('style');});
+    fitKey='';requestAnimationFrame(fitSetupText);
     return;
   }
   return;
@@ -188,8 +277,8 @@ function layout(){
 function mark(){
   const mode=currentMode();
   q('#fLobby [data-act^="mode:"]').forEach(b=>b.classList.toggle('on',b.dataset.act==='mode:'+mode));
-  q('#fSetup [data-act^="size:"],#fSetup [data-act^="special:"],#fSetup [data-act^="deal:"]').forEach(b=>{
-    const [k,v]=b.dataset.act.split(':'), on=$(k==='deal'?'dealOrder':k).value===v;
+  q('#fSetup [data-act^="size:"],#fSetup [data-act^="special:"],#fSetup [data-act^="deal:"],#fSetup [data-act^="difficulty:"]').forEach(b=>{
+    const [k,v]=b.dataset.act.split(':'), on=$(k==='deal'?'dealOrder':k==='difficulty'?'aiDifficulty':k).value===v;
     b.classList.toggle('on',on);
     b.classList.toggle('dim',!on&&(v==='medium'||v==='random'));
     b.setAttribute('aria-pressed',String(on));
@@ -206,7 +295,7 @@ function mark(){
   $('roomTabs').hidden=!roomSetup; $('joinPanel').hidden=!roomSetup||roomTab!=='join'; $('friendPanel').hidden=!roomSetup||roomTab!=='join';
   $('roomMainBtn').hidden=!(setup&&document.body.dataset.view==='home'&&!document.body.classList.contains('in-game')&&!document.body.classList.contains('in-tutorial'));
   $('dealPanel').style.display=(roomSetup&&roomTab==='join')?'none':'';
-  q('#fSetup .setup-panel').forEach(el=>{el.hidden=!!(roomSetup&&roomTab==='join');});
+  q('#fSetup .setup-panel').forEach(el=>{el.hidden=!!(roomSetup&&roomTab==='join')||(el.id==='aiDifficultyPanel'&&mode!=='ai');});
   q('#roomTabs .room-tab').forEach(b=>{const on=b.dataset.act==='tab:'+roomTab;b.classList.toggle('on',on);b.setAttribute('aria-selected',String(on));});
   const ml=$('roomMainLabel'), mk=roomTab==='join'?'mainJoin':'mainCreate';
   const mtxt=flowText(mk);
@@ -218,6 +307,56 @@ function mark(){
   if(roomSetup&&roomTab==='join')renderFriendRooms();
   q('#fLobby .st i').forEach(e=>{ const n=String((typeof friendsData!=='undefined'&&friendsData.onlineCount)||0); if(e.textContent!==n) e.textContent=n; });
   q('[data-flow="full"]').forEach(e=>{e.style.visibility=(u.energy??5)<5?'hidden':'';});
+  // v108: lobby art has five lit pips baked in; overlay live pips so the
+  // lights always match the numeric battle count (4/5 = four lit).
+  const energyLit=Math.max(0,Math.min(5,Math.round(u.energy??5)));
+  q('#fLobby .st').forEach(st=>{
+    let pips=st.querySelector('.energy-pips');
+    if(!pips){pips=document.createElement('span');pips.className='energy-pips';pips.setAttribute('aria-hidden','true');
+      pips.innerHTML='<i></i>'.repeat(5);st.appendChild(pips);}
+    [...pips.children].forEach((pip,i)=>pip.classList.toggle('on',i<energyLit));
+    pips.dataset.lit=String(energyLit);
+  });
+  // v112: level frame is extracted from the original lobby art itself.
+  // Silver/gold assets share the exact six segment silhouettes and facet
+  // shading; gold is clipped to one original segment at a time and masked
+  // along that segment's centreline, so fill follows the frame shape with
+  // a boundary perpendicular to the border (no approximate polygon overlay).
+  const xpPct=u.xpForNextLevel?Math.max(0,Math.min(1,(u.xpIntoLevel||0)/u.xpForNextLevel))
+    :(u.level>=10?1:Math.max(0,Math.min(1,((u.xp||0)%500)/500)));
+  // [segment polygon, centreline, cumulative start incl. small gaps]
+  const levelSegs=[
+    ['155,275 200,250 200,230 155,256','M155 270 L205 235',0],
+    ['208,244 257,216 257,165 239,178 239,209 208,228','M205 235 L248 208 L248 158',48.8],
+    ['239,169 257,155 257,93 219,70 199,82 205,88 239,108','M248 176 L248 108 L196 80',119],
+    ['155,45 197,72 188,84 155,62','M190 78 L155 44',220.2],
+    ['155,275 110,250 110,230 155,256','M155 270 L105 235',0],
+    ['102,244 53,216 53,165 71,178 71,209 102,228','M105 235 L62 208 L62 158',48.8],
+    ['71,169 53,155 53,93 91,70 111,82 105,88 71,108','M62 176 L62 108 L114 80',119],
+    ['155,45 113,72 122,84 155,62','M120 78 L155 44',220.2]];
+  const levelHalfLen=252.6;
+  q('#fLobby .st').forEach((st,bi)=>{
+    let badge=st.querySelector('.level-progress');
+    if(!badge||!badge.querySelector('.level-frame-gold')){
+      if(badge)badge.remove();
+      badge=document.createElement('span');badge.className='level-progress';badge.setAttribute('aria-hidden','true');
+      badge.innerHTML='<svg viewBox="38 30 234 252"><defs>'+levelSegs.map(([pts,d,start],i)=>
+        `<clipPath id="lvlClip${bi}-${i}"><polygon points="${pts}"></polygon></clipPath>`+
+        `<mask id="lvlMask${bi}-${i}" maskUnits="userSpaceOnUse" x="38" y="30" width="234" height="252">`+
+        `<path class="level-progress-mask-seg" data-start="${start}" d="${d}"></path></mask>`).join('')+'</defs>'+
+        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270101v114" x="38" y="30" width="234" height="252"></image>'+
+        levelSegs.map((_,i)=>
+        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270101v114" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
+      st.appendChild(badge);}
+    const target=xpPct*levelHalfLen;
+    badge.querySelectorAll('.level-progress-mask-seg').forEach(segEl=>{
+      const len=segEl.getTotalLength(), start=parseFloat(segEl.dataset.start);
+      const visible=Math.max(0,Math.min(len,target-start));
+      segEl.setAttribute('stroke-dasharray',visible.toFixed(2)+' '+(len+1).toFixed(2));
+      segEl.dataset.visible=visible.toFixed(2);segEl.dataset.len=len.toFixed(2);
+    });
+    badge.dataset.xpPct=String(Math.round(xpPct*100));
+  });
 }
 function escHtml(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function renderFriendRooms(){
@@ -238,7 +377,7 @@ function sync(){
   $('fLobby').hidden=!lobby||setup; $('fSetup').hidden=!setup; document.body.classList.toggle('setup-open',!!setup);
   const m=$('lobbyMsg')?.textContent.trim()||'';
   if(m&&m!==lastMsg&&lobby) toast(m);
-  lastMsg=m; mark();
+  lastMsg=m; syncSetupPrefs(); mark();
   // Setup height depends on mode (room adds the join section), so
   // relayout whenever setup/mode/viewport changes — not only on resize.
   const key=setup+'|'+currentMode()+'|'+roomTab+'|'+innerWidth+'x'+innerHeight;
@@ -247,14 +386,20 @@ function sync(){
 // Tutorial done buttons land here: select the mode and open its setup page
 // (not just the home tab), so Start creates the AI game / room.
 window.hexGoSetup=m=>{document.querySelector(`.mode-tabs [data-mode="${m}"]`)?.click();roomTab='create';setup=true;sync();};
+// v104 room invite link: ?room=CODE goes straight into the room.
+// Splash is removed, join tab is shown behind the attempt, and the
+// existing join button runs once — success lands in game, failure
+// (private/full/gone) stays on join tab with the error + password focus.
+window.hexGoJoin=code=>{document.querySelector('.mode-tabs [data-mode="room"]')?.click();roomTab='join';setup=true;$('fCode').value=code;$('joinCode').value=code;$('splash')?.remove();sync();};
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]'); if(!b) return;
   const [a,v]=b.dataset.act.split(':');
   const nav=n=>document.querySelector(`#bottomNav [data-view="${n}"]`).click();
   if(a==='splash') b.remove();
   else if(a==='mode') document.querySelector(`.mode-tabs [data-mode="${v}"]`).click();
-  else if(a==='size'||a==='special') $(a).value=v;
-  else if(a==='deal') $('dealOrder').value=v;
+  else if(a==='size'||a==='special'){$(a).value=v;saveSetupPrefs();}
+  else if(a==='deal'){$('dealOrder').value=v;saveSetupPrefs();}
+  else if(a==='difficulty'){$('aiDifficulty').value=v;saveSetupPrefs();}
   else if(a==='go'){roomTab='create';setup=true;}
   else if(a==='go-create'){roomTab='create';setup=true;}
   else if(a==='go-join'){roomTab='join';setup=true;}
@@ -326,7 +471,7 @@ window.confirmFriendRemove=id=>new Promise(done=>{
   d.oncancel=()=>done(false);
   d.showModal();
 });
-$('size').value='medium';
+['size','special','dealOrder','aiDifficulty'].forEach(id=>$(id)?.addEventListener('change',saveSetupPrefs));
 addEventListener('hex-view-change',()=>{try{sync();}catch(e){}}); // immediate, not 250ms poll (page flash)
 addEventListener('resize',()=>{try{layout();}catch(e){}}); addEventListener('hex-lang-change',()=>{try{applyFlowLang();}catch(e){}});
 try{applyFlowLang();}catch(e){try{localStorage.removeItem('hexLang');window.I18N&&window.I18N.setLanguage('zh-HK');applyFlowLang();}catch(_){}}
@@ -336,6 +481,7 @@ try{layout();sync();}catch(e){}
 document.body.classList.remove('booting');
 const bootSplash=$('splash'); if(bootSplash&&bootSplash.dataset.tapped)bootSplash.remove();
 window.__hexFlowReady=true;
+(function(){const code=(new URLSearchParams(location.search).get('room')||'').trim().toUpperCase();if(!code)return;window.hexGoJoin(code);if(/^[A-Z0-9]{6}$/.test(code))$('joinBtn').click();else $('joinMsg').textContent=flowText('joinHint');})();
 setInterval(()=>{try{if(flowLang!==(window.I18N?.lang||'')){flowLang=window.I18N?.lang||'';applyFlowLang();}sync();}catch(e){}},250);
 
 // v88 keyboard: keep room blocks readable above the iOS keyboard.

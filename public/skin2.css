@@ -185,7 +185,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 
 /* Reference score frame (2026-12-28): cleaned designer frame asset,
    dynamic name/score overlaid; no 攻/守 badges. */
-.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261231v103) center/100% 100% no-repeat;margin:4px -4px 40px}
+.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v114) center/100% 100% no-repeat;margin:4px -4px 40px}
 /* Symmetric score boxes around the VS centre (frame 1179 wide, centre
    589.5): blue box 250-510, red box 669-929, both 260 wide, centres
    380/799 = centre -/+209.5. Name + score centred in each box, same
@@ -296,7 +296,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 .rules .rflip-badge,.rkeep-badge{transition:opacity .3s}
 .rules .rkeep-tile.keep-pulse{animation:rkp .45s ease-in-out}
 @keyframes rkp{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
-.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261231v103) center/100% 100% no-repeat;margin-bottom:4px}
+.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v114) center/100% 100% no-repeat;margin-bottom:4px}
 .rules .rscore-side{position:absolute;top:19%;width:22.05%;height:62%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;min-width:0;overflow:visible;text-align:center}
 .rules .blue-side{left:21.2%}.rules .red-side{left:56.75%}
 .rules .rscore-name{width:100%;text-align:center;font-weight:700;font-size:clamp(8px,2.8cqi,11px);line-height:1.3;color:#e8f6ff;white-space:nowrap;overflow:visible;max-width:none}
@@ -1065,3 +1065,120 @@ body.setup-open #fLobby{display:none!important}
   box-shadow:inset 0 2px 0 rgba(255,255,255,.85),0 6px 18px rgba(0,0,0,.45)}
 
 .special-info-first{margin:12px 0 0;padding-top:10px;border-top:1px solid rgba(125,211,252,.35);color:#bae6fd;font-size:13px;line-height:1.5}
+
+/* v106 computer difficulty: compact AI setup, one screen, no stretch */
+#fSetup[data-mode="ai"] .setup-board-panel{flex-basis:196px}
+#fSetup[data-mode="ai"] .setup-special-panel{flex-basis:154px}
+#fSetup[data-mode="ai"] .setup-difficulty-panel{flex:0 1 132px}
+#fSetup[data-mode="ai"] #dealPanel{flex-basis:118px}
+#fSetup[data-mode="ai"] .opt-num{font-size:36px}
+#fSetup[data-mode="ai"] .opt-name{font-size:21px}
+.setup-difficulty-panel .opt-card small{white-space:normal;text-align:center;line-height:1.25}
+@media (max-height:700px){
+  #fSetup[data-mode="ai"] .setup-board-panel{flex-basis:132px;min-height:132px}
+  #fSetup[data-mode="ai"] .setup-special-panel{flex-basis:92px;min-height:92px}
+  #fSetup[data-mode="ai"] .setup-difficulty-panel{flex-basis:92px;min-height:92px}
+  #fSetup[data-mode="ai"] #dealPanel{flex-basis:88px;min-height:88px}
+  #fSetup[data-mode="ai"] .opt-num{font-size:24px}
+  #fSetup[data-mode="ai"] .opt-name{font-size:16px}
+}
+
+/* v107 setup responsive heights: panels share the actual visible height
+   proportionally and type scales with dvh, so card text is never clipped
+   top/bottom on shorter browser viewports (e.g. with browser chrome). */
+#fSetup{gap:clamp(5px,1.1dvh,9px);padding-top:clamp(6px,1.4dvh,12px);padding-bottom:calc(clamp(6px,1.4dvh,12px) + env(safe-area-inset-bottom))}
+#setupHead{flex:0 0 clamp(42px,6.4dvh,54px)}
+#fSetup #roomTabs{flex:0 0 clamp(38px,5.7dvh,48px)}
+.setup-panel{display:flex;flex-direction:column;padding:clamp(8px,1.5dvh,12px) 14px}
+.setup-board-panel,#fSetup[data-mode="ai"] .setup-board-panel,#fSetup[data-mode="local"] .setup-board-panel{flex:1.28 1 0;min-height:0}
+.setup-special-panel,#fSetup[data-mode="ai"] .setup-special-panel,#fSetup[data-mode="local"] .setup-special-panel{flex:1 1 0;min-height:0}
+#fSetup[data-mode="ai"] .setup-difficulty-panel{flex:.92 1 0;min-height:0}
+#fSetup #dealPanel,#fSetup[data-mode="ai"] #dealPanel,#fSetup[data-mode="local"] #dealPanel{flex:.78 1 0;min-height:0;padding:clamp(8px,1.5dvh,12px) 14px!important}
+.setup-phead h3{font-size:clamp(16px,2.3dvh,19px)}
+.setup-phead p{font-size:clamp(11px,1.55dvh,12.5px)}
+.opt-row{flex:1 1 auto;min-height:0;height:auto;margin-top:clamp(5px,1dvh,8px)}
+.opt-card{min-height:0;overflow:hidden;padding:clamp(4px,1dvh,8px) 4px;gap:1px}
+.opt-num{font-size:clamp(23px,4.3dvh,38px);line-height:1.02}
+.opt-cells{font-size:clamp(12px,1.9dvh,15px);line-height:1.12}
+.opt-name{font-size:clamp(15px,2.55dvh,21px);line-height:1.18;text-align:center;overflow-wrap:anywhere}
+.opt-card small{font-size:clamp(10.5px,1.6dvh,12.5px);line-height:1.25;white-space:normal;text-align:center;overflow-wrap:anywhere}
+.opt-card.rec{padding-top:clamp(10px,1.8dvh,14px)}
+#dealPanel .deal-head{font-size:clamp(16px,2.3dvh,19px)!important}
+#dealPanel .deal-hint{font-size:clamp(11px,1.55dvh,12.5px)!important}
+#dealPanel .deal-row{margin-top:clamp(5px,1.1dvh,9px)!important}
+#dealPanel .deal-btn{min-height:0;overflow:hidden}
+#dealPanel .deal-btn span{font-size:clamp(15px,2.2dvh,18px)!important;text-align:center;overflow-wrap:anywhere}
+#dealPanel .deal-btn small{font-size:clamp(10.5px,1.55dvh,12px)!important;text-align:center;overflow-wrap:anywhere}
+#fSetup #joinRow{padding:clamp(7px,1.3dvh,10px) 14px}
+#fSetup #roomMainBtn{flex:0 0 clamp(60px,9.2dvh,78px);height:clamp(60px,9.2dvh,78px)}
+#roomMainLabel .main-big{font-size:clamp(26px,4.1dvh,34px)}
+#roomMainLabel .main-small{font-size:clamp(12px,1.8dvh,14.5px)}
+@media (max-height:700px){
+  .setup-board-panel,#fSetup[data-mode="ai"] .setup-board-panel,#fSetup[data-mode="local"] .setup-board-panel,
+  .setup-special-panel,#fSetup[data-mode="ai"] .setup-special-panel,#fSetup[data-mode="local"] .setup-special-panel,
+  #fSetup[data-mode="ai"] .setup-difficulty-panel,
+  #fSetup #dealPanel,#fSetup[data-mode="ai"] #dealPanel,#fSetup[data-mode="local"] #dealPanel{min-height:0}
+  .setup-phead{display:flex;align-items:baseline;gap:8px}
+  .setup-phead p{white-space:normal;overflow:visible;text-overflow:clip}
+  .opt-row{height:auto}
+}
+@media (max-height:620px){
+  .setup-phead p,#dealPanel .deal-hint{display:none}
+  .opt-card small{font-size:10px}
+  #fSetup #roomMainBtn{flex-basis:56px;height:56px}
+}
+
+/* v107b: badge sits on card top border (no overflow clip); AI mode gives
+   board/difficulty more share; setup title never wraps to two lines. */
+.opt-card,#dealPanel .deal-btn{overflow:visible}
+.setup-title{white-space:nowrap}
+#fSetup[data-mode="ai"] .setup-board-panel{flex:1.5 1 0}
+#fSetup[data-mode="ai"] .setup-special-panel{flex:.88 1 0}
+#fSetup[data-mode="ai"] .setup-difficulty-panel{flex:1.02 1 0}
+#fSetup[data-mode="ai"] #dealPanel{flex:.72 1 0}
+
+#fSetup[data-mode="ai"] .setup-board-panel .opt-row{margin-top:12px;height:calc(100% - 60px)}
+@media (max-height:700px){
+  #fSetup[data-mode="ai"] .setup-board-panel{flex-basis:126px;min-height:126px}
+  #fSetup[data-mode="ai"] .setup-special-panel{flex-basis:88px;min-height:88px}
+  #fSetup[data-mode="ai"] .setup-difficulty-panel{flex-basis:88px;min-height:88px}
+  #fSetup[data-mode="ai"] #dealPanel{flex-basis:96px;min-height:96px}
+  #fSetup[data-mode="ai"] #dealPanel .deal-btn{height:48px}
+  #fSetup[data-mode="ai"] .setup-board-panel .opt-row{margin-top:8px;height:calc(100% - 40px)}
+}
+#fSetup[data-mode="ai"] .setup-special-panel{flex:.8 1 0}
+#fSetup[data-mode="ai"] #dealPanel{flex:.84 1 0}
+@media (max-height:700px){
+  #fSetup[data-mode="ai"] .setup-difficulty-panel .opt-name{font-size:15px;line-height:1.15}
+  #fSetup[data-mode="ai"] .setup-difficulty-panel .opt-card small{font-size:10.5px}
+  #fSetup[data-mode="ai"] .setup-difficulty-panel .opt-card{padding:3px 2px;gap:1px}
+}
+.setup-title{min-width:0;overflow:hidden}
+.setup-wallet{flex:0 0 auto}
+#fSetup[data-mode="ai"] .setup-board-panel{flex:1.42 1 0}
+#fSetup[data-mode="ai"] .setup-special-panel{flex:.96 1 0}
+@media (max-height:700px){#fSetup{gap:4px}}
+.opt-row>*{min-height:0}
+#dealPanel .deal-row>*{min-height:0}
+.setup-panel{min-height:0}
+@media (max-height:720px){#fSetup[data-mode="ai"] .setup-phead p,#fSetup[data-mode="ai"] #dealPanel .deal-hint{display:none}}
+
+
+/* v108 battle-count pips: live overlay covering the five always-lit pips
+   baked into lobby.webp; lit count follows the numeric energy value. */
+#fLobby .energy-pips{position:absolute;left:842px;top:124px;width:172px;height:48px;
+  display:flex;align-items:center;gap:9px;padding:4px 8px;box-sizing:border-box;
+  background:linear-gradient(180deg,#0c1e38,#081426);pointer-events:none}
+#fLobby .energy-pips i{font-size:0;color:transparent;flex:0 0 24px;width:24px;height:38px;box-sizing:border-box;border-radius:7px;
+  border:3px solid rgba(90,130,165,.55);background:linear-gradient(180deg,#16283f,#0d1a2c);
+  box-shadow:inset 0 0 8px rgba(0,0,0,.55)}
+#fLobby .energy-pips i.on{border-color:#9be7ff;background:linear-gradient(180deg,#b8f3ff,#35c8f5 55%,#1599d8);
+  box-shadow:0 0 12px rgba(56,200,255,.85),inset 0 0 8px rgba(255,255,255,.75)}
+
+
+/* v112 level XP frame: exact original segment silhouettes/facets extracted
+   from lobby art; gold version of the same pixels fills each segment. */
+#fLobby .level-progress{position:absolute;left:38px;top:30px;width:234px;height:252px;display:block;pointer-events:none}
+#fLobby .level-progress svg{width:100%;height:100%;overflow:visible;display:block}
+#fLobby .level-frame-gold{filter:drop-shadow(0 0 6px rgba(255,190,40,.75))}
+#fLobby .level-progress-mask-seg{fill:none;stroke:#fff;stroke-width:46;stroke-linejoin:miter;stroke-linecap:butt}
