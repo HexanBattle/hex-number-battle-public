@@ -37,7 +37,7 @@ function rulesDemo(){
   atk.classList.remove('hex-drop-in');pulse.classList.remove('pulse-ring');
   atk.setAttribute('opacity','0');pulse.setAttribute('opacity','0');
   flips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270101v114');});
+    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270101v133');});
   keeps.forEach(g=>g.classList.remove('keep-pulse'));
   fb.concat(kb).forEach(g=>g.setAttribute('opacity','0'));
   if(stage){stage.textContent=t('rStagePlace');stage.setAttribute('fill','#bae6fd');}
@@ -45,7 +45,7 @@ function rulesDemo(){
   const cells=[...document.querySelectorAll('.rscore-cell')];
   const scoreFlips=[...document.querySelectorAll('.rscore-flip')];
   scoreFlips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270101v114');});
+    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270101v133');});
   const moves=[...document.querySelectorAll('.rmove-cell')].sort((a,b)=>a.dataset.move-b.dataset.move);
   const empties=[...document.querySelectorAll('.rscore-empty')];
   const rings=[...document.querySelectorAll('.rcount-ring')];
@@ -72,7 +72,7 @@ function rulesDemo(){
         void g.getBBox;g.classList.add('flip-anim');
         const ring=rings[cells.indexOf(g)];if(ring)ring.classList.add('on');
         rulesTimers.push(setTimeout(()=>{g.querySelector('.rscore-flip-img')
-          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270101v114');},325));
+          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270101v133');},325));
       });
       if(scap)scap.textContent=t('rScoreFlipCap',{name:cell.dataset.owner==='blue'?'Blu':'Rex',
         val:cell.dataset.val,flip:cell.dataset.flip,gain:cell.dataset.gain,
@@ -95,7 +95,7 @@ function rulesDemo(){
     if(stage){stage.textContent=t('rStageFlip');stage.setAttribute('fill','#7eeeff');}
     flips.forEach((g,i)=>rulesTimers.push(setTimeout(()=>{
       void g.getBBox;g.classList.add('flip-anim');
-      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270101v114');
+      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270101v133');
         if(fb[i])fb[i].setAttribute('opacity','1');},325);
     },i*220)));
   },1900));
@@ -815,7 +815,7 @@ function render(){
     const tileKey=c.owner==='blue'||c.owner==='red'?c.owner
       :c.owner==='neutral'?'bombed-'+(c.prevOwner||'blue'):'empty';
     const tw=Math.sqrt(3)*size*0.98, th=size*2*0.98;
-    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270101v114" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
+    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270101v133" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
     const icon=c.owner==='special'
       ?ICONS.svg(c.copiedSpecial||c.special,{x:(x-tw/2).toFixed(1),y:(y-th/2).toFixed(1),
         width:tw.toFixed(1),height:th.toFixed(1),className:'board-special-icon',faction:c.specialOwner}):'';
@@ -980,6 +980,7 @@ function tutScores(){
 function startTutorial(){
   clearInterval(poll);
   if(tutorial&&tutorial.timer)clearTimeout(tutorial.timer);
+  if(tutorial&&tutorial.doneTimer)clearTimeout(tutorial.doneTimer);
   session={code:'TUTORIAL',color:'blue',token:null};
   state={mode:'tutorial',code:'TUTORIAL',size:12,status:'playing',gameStatus:'playing',
     turn:'blue',winner:null,lastMove:null,spectators:[],joinRequests:[],messages:[],
@@ -1005,6 +1006,7 @@ function startTutorial(){
 }
 function exitTutorial(view){
   if(tutorial&&tutorial.timer)clearTimeout(tutorial.timer);
+  if(tutorial&&tutorial.doneTimer)clearTimeout(tutorial.doneTimer);
   tutorial=null;session=null;state=null;selected=null;
   $('tutBanner').classList.add('hidden');
   $('game').classList.add('hidden');$('lobby').classList.remove('hidden');
@@ -1026,7 +1028,8 @@ function renderTutorial(){
   const prog=$('tutProgFill');
   if(prog)prog.style.width=Math.round(tutorial.stage/(TUT_STAGES.length-1)*100)+'%';
   const skip=$('tutSkip');
-  skip.textContent=st.done?t('tutBackHelp'):t('tutSkip');
+  skip.classList.toggle('hidden',!!st.done);
+  skip.textContent=t('tutSkip');
   skip.onclick=()=>{localStorage.setItem('hexTutorialDone','1');exitTutorial('help');};
   $('tutText').textContent=tutorial.hint||(st.done?t(st.key,{blue:state.scores.blue,red:state.scores.red}):t(st.key));
   const act=$('tutActions');act.innerHTML='';
@@ -1034,15 +1037,11 @@ function renderTutorial(){
   const mk=(label,fn,cls)=>{const btn=document.createElement('button');btn.type='button';
     btn.className='tut-btn '+(cls||'');btn.textContent=label;btn.onclick=fn;act.appendChild(btn);};
   if(st.next)mk(t('tutNext'),()=>{sfx('tutorial-next');tutAdvance();},'primary tut-ok');
-  if(st.done){
-    // Done destinations: AI/room open that mode's setup page (map size +
-    // specials; room also shows the join row) where Start creates the
-    // game/room; replay restarts; top-right button returns to How to play.
-    mk(t('tutPlayAI'),()=>{exitTutorial('home');
-      if(window.hexGoSetup)window.hexGoSetup('ai');},'primary tut-third');
-    mk(t('tutPlayRoom'),()=>{exitTutorial('home');
-      if(window.hexGoSetup)window.hexGoSetup('room');},'tut-third');
-    mk(t('tutAgain'),()=>startTutorial(),'tut-third');
+  if(st.done&&!tutorial.doneTimer){
+    // v117 (Man): no choice page after the final step. Show the result
+    // briefly, then go straight home so new players are not left stuck
+    // wondering what to tap next.
+    tutorial.doneTimer=setTimeout(()=>{if(tutorial)exitTutorial('home');},1600);
   }
   if(state)render(); // glow targets just set above
 }

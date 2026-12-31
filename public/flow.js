@@ -6,9 +6,9 @@ const set=(c,v)=>q('.screen .'+c).forEach(e=>{ if(e.textContent!==String(v)) e.t
 // 13 languages keep the same look. Short forms fit the art's label slots.
 const FLOW_LANGS=['zh-HK','zh-TW','en','ja','ko','zh-CN','es','pt','fr','de','th','vi','id'];
 const FLOW_ROWS={
- battles:['對戰次數','對戰次數','Battles','対戦回数','대전 횟수','对战次数','Partidas','Partidas','Parties','Kämpfe','จำนวนครั้ง','Lượt đấu','Pertandingan'],
+ battles:['可玩局數','可玩局數','Games left','残り対戦数','남은 대전','可玩局数','Partidas restantes','Jogos restantes','Parties restantes','Spiele übrig','เกมที่เหลือ','Lượt còn lại','Sisa permainan'],
  full:['已滿','已滿','Full','満タン','가득 참','已满','Lleno','Cheio','Plein','Voll','เต็ม','Đầy','Penuh'],
- online:['在線','在線','Online','オンライン','온라인','在线','En línea','Online','En ligne','Online','ออนไลน์','Trực tuyến','Online'],
+ online:['在線好友','在線好友','Online friends','オンラインの友達','온라인 친구','在线好友','Amigos en línea','Amigos online','Amis en ligne','Freunde online','เพื่อนออนไลน์','Bạn bè trực tuyến','Teman online'],
  room:['房號對戰','房號對戰','Room match','ルーム対戦','방 대전','房号对战','Sala','Sala','Salon','Raumspiel','ห้อง','Phòng','Ruang'],
  ai:['對電腦','對電腦','Vs computer','コンピューター','컴퓨터 대전','对战电脑','Vs ordenador','Vs computador','Vs ordinateur','Gegen Computer','สู้คอม','Đấu máy','Vs komputer'],
  local:['同機雙人','同機雙人','Same device','同じ端末で2人','같은 기기 2인','同机双人','2P local','2P local','2P local','2P lokal','2 คนเครื่องเดียว','2P cùng máy','2P lokal'],
@@ -54,7 +54,7 @@ const FLOW_ROWS={
  roomPwCreate:['輸入私人房密碼','輸入私人房密碼','Set a 4–20 character password (or leave blank)','4〜20文字のパスワード（空欄可）','4–20자 비밀번호(비워도 됨)','设置 4–20 字密码（可留空）','Contraseña de 4–20 caracteres (o vacío)','Senha de 4–20 caracteres (ou vazio)','Mot de passe 4–20 caractères (ou vide)','Passwort 4–20 Zeichen (oder leer)','รหัส 4–20 ตัวอักษร (เว้นว่างได้)','Mật khẩu 4–20 ký tự (hoặc để trống)','Kata sandi 4–20 karakter (atau kosong)'],
  roomPwJoin:['私人房先要填，公開房留空','私人房先要填，公開房留空','Private rooms only — leave blank for public','プライベートルームのみ','비공개 방만 입력','私人房才需填写','Solo salas privadas','Só salas privadas','Salons privés uniquement','Nur private Räume','เฉพาะห้องส่วนตัว','Chỉ phòng riêng','Hanya ruang privat'],
  createPwHint:['留空＝公開房；填咗密碼，朋友入房時要入同一密碼。','留空＝公開房；填了密碼，朋友入房時要入同一密碼。','Leave blank for a public room. If set, friends must enter the correct password to join.','空欄なら公開ルーム。設定すると、正しいパスワードを入力した友達だけ参加できます。','비우면 공개 방입니다. 설정하면 올바른 비밀번호를 입력한 친구만 참가할 수 있습니다.','留空即公开房；设置后，朋友要输入正确密码才能加入。','Vacío = sala pública. Si la defines, tus amigos deberán introducir la contraseña correcta.','Vazio = sala pública. Se definir, os amigos terão de introduzir a senha correta.','Vide = salon public. Si défini, vos amis devront saisir le bon mot de passe.','Leer = öffentlicher Raum. Mit Passwort müssen Freunde das richtige Passwort eingeben.','เว้นว่างคือห้องสาธารณะ หากตั้งรหัส เพื่อนต้องใส่รหัสที่ถูกต้องจึงเข้าร่วมได้','Để trống là phòng công khai. Nếu đặt mật khẩu, bạn bè phải nhập đúng mới vào được.','Kosong = ruang publik. Jika diatur, teman harus memasukkan kata sandi yang benar.'],
- joinHint:['公開房唔使填密碼；私人房請填房主俾你嘅密碼。密碼唔啱會即時提示，唔扣對局次數。','公開房不用填密碼；私人房請填房主給你的密碼。密碼不對會即時提示，不扣對局次數。','Public rooms need no password. For a private room, enter the password from the host.','公開ルームはパスワード不要です。プライベートルームはホストから聞いたパスワードを入力してください。','공개 방은 비밀번호가 필요 없습니다. 비공개 방은 방장이 알려준 비밀번호를 입력하세요.','公开房不用填密码；私人房请填房主给你的密码。','Las salas públicas no necesitan contraseña. En una privada, introduce la que te dio el anfitrión.','Salas públicas não precisam de senha. Numa privada, introduza a senha do anfitrião.','Les salons publics ne demandent pas de mot de passe. Pour un salon privé, saisissez celui de l’hôte.','Öffentliche Räume brauchen kein Passwort. Für private Räume das Passwort des Gastgebers eingeben.','ห้องสาธารณะไม่ต้องใส่รหัส ห้องส่วนตัวให้ใส่รหัสจากเจ้าของห้อง','Phòng công khai không cần mật khẩu. Phòng riêng hãy nhập mật khẩu chủ phòng đưa.','Ruang publik tidak perlu kata sandi. Untuk ruang privat, masukkan kata sandi dari host.'],
+ joinHint:['公開房唔使填密碼；私人房請填房主俾你嘅密碼。密碼唔啱會即時提示，唔扣可玩局數。','公開房不用填密碼；私人房請填房主給你的密碼。密碼不對會即時提示，不扣可玩局數。','Public rooms need no password. For a private room, enter the password from the host. A wrong password is flagged at once and uses no games.','公開ルームはパスワード不要です。プライベートルームはホストから聞いたパスワードを入力してください。間違えても残り対戦数は減りません。','공개 방은 비밀번호가 필요 없습니다. 비공개 방은 방장이 알려준 비밀번호를 입력하세요. 틀려도 남은 대전은 줄지 않습니다.','公开房不用填密码；私人房请填房主给你的密码。','Las salas públicas no necesitan contraseña. En una privada, introduce la que te dio el anfitrión. Una contraseña incorrecta no gasta partidas.','Salas públicas não precisam de senha. Numa privada, introduza a senha do anfitrião. Uma senha errada não gasta jogos.','Les salons publics ne demandent pas de mot de passe. Pour un salon privé, saisissez celui de l’hôte. Un mot de passe incorrect ne dépense aucune partie.','Öffentliche Räume brauchen kein Passwort. Für private Räume das Passwort des Gastgebers eingeben. Ein falsches Passwort verbraucht keine Spiele.','ห้องสาธารณะไม่ต้องใส่รหัส ห้องส่วนตัวให้ใส่รหัสจากเจ้าของห้อง ใส่ผิดจะไม่หักเกมที่เหลือ','Phòng công khai không cần mật khẩu. Phòng riêng hãy nhập mật khẩu chủ phòng đưa. Nhập sai không tốn lượt còn lại.','Ruang publik tidak perlu kata sandi. Untuk ruang privat, masukkan kata sandi dari host. Kata sandi salah tidak mengurangi sisa permainan.'],
  createEntry:['開新房','開新房','Create room','ルーム作成','방 만들기','开新房','Crear sala','Criar sala','Créer un salon','Raum erstellen','สร้างห้อง','Tạo phòng','Buat ruang'],
  joinEntry:['加入房間','加入房間','Join room','ルームに参加','방 참가','加入房间','Unirse a sala','Entrar na sala','Rejoindre un salon','Raum beitreten','เข้าร่วมห้อง','Vào phòng','Gabung ruang'],
  tabCreate:['開新房間','開新房間','Create new room','新しいルーム作成','새 방 만들기','开新房间','Crear sala nueva','Criar nova sala','Créer un salon','Neuen Raum erstellen','สร้างห้องใหม่','Tạo phòng mới','Buat ruang baru'],
@@ -90,6 +90,13 @@ const FLOW_ROWS={
  aiMediumHint:['會搶分同守位','會搶分與守位','Scores and defends','得点と守備','득점과 수비','会抢分与守位','Puntúa y defiende','Pontua e defende','Marque et défend','Punktet und verteidigt','ทำคะแนนและป้องกัน','Ghi điểm và phòng thủ','Menyerang dan bertahan'],
  aiHard:['難','難','Hard','難しい','어려움','难','Difícil','Difícil','Difficile','Schwer','ยาก','Khó','Sulit'],
  aiHardHint:['搜尋＋學習打法','搜尋＋學習打法','Search + learns your style','探索＋打ち方を学習','탐색 + 스타일 학습','搜索＋学习你的打法','Búsqueda + aprende tu estilo','Busca + aprende o estilo','Recherche + apprend votre style','Suche + lernt deinen Stil','ค้นหา + เรียนรู้สไตล์','Tìm kiếm + học lối chơi','Pencarian + belajar gaya'],
+ onlineEmpty:['暫時冇好友在線。','暫時沒有好友在線。','No friends are online right now.','オンラインの友達はいません。','온라인 친구가 없습니다.','暂时没有好友在线。','Ningún amigo en línea ahora.','Nenhum amigo online agora.','Aucun ami en ligne pour le moment.','Gerade ist kein Freund online.','ไม่มีเพื่อนออนไลน์ตอนนี้','Chưa có bạn bè trực tuyến.','Belum ada teman online.'],
+ onlineNow:['在線','在線','Online','オンライン','온라인','在线','En línea','Online','En ligne','Online','ออนไลน์','Trực tuyến','Online'],
+ onlineWaiting:['空房 · 等待加入','空房 · 等待加入','Open room · waiting','空きルーム · 待機中','빈 방 · 대기 중','空房 · 等待加入','Sala abierta · esperando','Sala aberta · à espera','Salon ouvert · en attente','Offener Raum · wartet','ห้องว่าง · รอเข้าร่วม','Phòng trống · đang chờ','Ruang terbuka · menunggu'],
+ onlinePlaying:['正在遊戲','正在遊戲','In a match','対戦中','대전 중','正在游戏','En partida','Em partida','En partie','Im Spiel','กำลังเล่น','Đang chơi','Sedang bermain'],
+ onlineJoin:['申請入房','申請入房','Request to join','参加を申請','참가 신청','申请入房','Solicitar unirse','Pedir para entrar','Demander à rejoindre','Beitritt anfragen','ขอเข้าร่วม','Xin vào phòng','Minta gabung'],
+ onlineJoinSent:['已申請…','已申請…','Requested…','申請済み…','신청 완료…','已申请…','Solicitado…','Pedido enviado…','Demande envoyée…','Angefragt…','ส่งคำขอแล้ว…','Đã xin…','Terkirim…'],
+ onlinePwPrompt:['呢間係私人房，請輸入房間密碼：','這是私人房，請輸入房間密碼：','This is a private room. Enter the room password:','プライベートルームです。パスワードを入力してください：','비공개 방입니다. 방 비밀번호를 입력하세요:','这是私人房，请输入房间密码：','Es una sala privada. Introduce la contraseña:','É uma sala privada. Introduza a senha:','Salon privé. Saisissez le mot de passe :','Privater Raum. Bitte Passwort eingeben:','ห้องส่วนตัว กรุณาใส่รหัสห้อง:','Phòng riêng. Nhập mật khẩu phòng:','Ruang privat. Masukkan kata sandi ruang:'],
  deleteAsk:['確定要刪除好友「{name}」？刪除後要重新發送邀請先可以加返。','確定要刪除好友「{name}」？刪除後要重新發送邀請才能加回。','Remove friend “{name}”? You will need a new invitation to add them again.','友達「{name}」を削除しますか？再度追加するには招待が必要です。','친구 “{name}”을(를) 삭제할까요? 다시 추가하려면 새 초대가 필요합니다.','确定要删除好友“{name}”？删除后要重新发送邀请才能加回。','¿Eliminar a “{name}”? Necesitarás una nueva invitación para añadirle.','Remover “{name}”? Será preciso um novo convite para adicionar de novo.','Supprimer « {name} » ? Une nouvelle invitation sera nécessaire.','Freund „{name}“ entfernen? Zum erneuten Hinzufügen ist eine Einladung nötig.','ลบเพื่อน “{name}” หรือไม่? ต้องเชิญใหม่จึงจะเพิ่มกลับได้','Xóa bạn “{name}”? Cần lời mời mới để thêm lại.','Hapus teman “{name}”? Perlu undangan baru untuk menambah lagi.']
 };
 function flowText(key,vars){
@@ -223,18 +230,24 @@ function fitSetupText(){
     const cv=document.createElement('canvas').getContext('2d');
     const tw=()=>{const cs=getComputedStyle(title);cv.font=`${cs.fontWeight} ${size}px ${cs.fontFamily}`;return cv.measureText(title.textContent.trim()).width*1.14+size*0.2;};
     while(tw()>title.clientWidth&&size>14&&g++<40){size-=0.5;title.style.fontSize=size+'px';}}
-  q('#fSetup .opt-card,#fSetup .deal-btn').forEach(card=>{
-    if(!card.clientHeight)return;
-    let g=0;
-    const over=()=>{const r=card.getBoundingClientRect();
+  // v120: shrink a whole option row together, never one card alone, so
+  // sibling cards (e.g. 20/36/50) always keep identical type sizes.
+  q('#fSetup .opt-row,#fSetup .deal-row').forEach(row=>{
+    const cards=[...row.querySelectorAll('.opt-card,.deal-btn')].filter(c=>c.clientHeight);
+    if(!cards.length)return;
+    const over=card=>{const r=card.getBoundingClientRect();
+      // v132: nowrap text can overflow its own shrunk flex box while the
+      // box rect stays inside the card (de deal button) — check the
+      // child's scroll size too, not just its rect.
       return card.scrollHeight>card.clientHeight+1||card.scrollWidth>card.clientWidth+1||
-        [...card.children].some(k=>!k.classList.contains('rec-badge')&&(()=>{const kr=k.getBoundingClientRect();return kr.top<r.top-1||kr.bottom>r.bottom+1||kr.left<r.left-1||kr.right>r.right+1;})());};
-    while(over()&&g++<40){
+        [...card.children].some(k=>!k.classList.contains('rec-badge')&&(()=>{const kr=k.getBoundingClientRect();return k.scrollWidth>k.clientWidth+1||k.scrollHeight>k.clientHeight+1||kr.top<r.top+2||kr.bottom>r.bottom-3||kr.left<r.left-1||kr.right>r.right+1;})());};
+    let g=0;
+    while(cards.some(over)&&g++<40){
       let shrunk=false;
-      card.querySelectorAll('b,small,span:not(.rec-badge)').forEach(e=>{
+      cards.forEach(card=>card.querySelectorAll('b,small,span:not(.rec-badge)').forEach(e=>{
         const size=parseFloat(getComputedStyle(e).fontSize)||12;
         if(size>9){e.style.setProperty('font-size',(size-0.5)+'px','important');shrunk=true;}
-      });
+      }));
       if(!shrunk)break;
     }
   });
@@ -305,7 +318,11 @@ function mark(){
     ml.querySelector('.main-big').textContent=seg[0]||mtxt;
     ml.querySelector('.main-small').textContent=seg.slice(1).join(' / ');}
   if(roomSetup&&roomTab==='join')renderFriendRooms();
-  q('#fLobby .st i').forEach(e=>{ const n=String((typeof friendsData!=='undefined'&&friendsData.onlineCount)||0); if(e.textContent!==n) e.textContent=n; });
+  const onlineN=(typeof friendsData!=='undefined'&&friendsData.onlineCount)||0;
+  q('#fLobby .st i').forEach(e=>{ const n=String(onlineN); if(e.textContent!==n) e.textContent=n; });
+  // v130: no online friends -> pill (and its hot zone) fully hidden.
+  q('#fLobby .online-slot').forEach(e=>{e.style.visibility=onlineN>0?'':'hidden';});
+  q('#fLobby [data-act="friends"]').forEach(e=>{e.style.display=onlineN>0?'':'none';});
   q('[data-flow="full"]').forEach(e=>{e.style.visibility=(u.energy??5)<5?'hidden':'';});
   // v108: lobby art has five lit pips baked in; overlay live pips so the
   // lights always match the numeric battle count (4/5 = four lit).
@@ -344,9 +361,9 @@ function mark(){
         `<clipPath id="lvlClip${bi}-${i}"><polygon points="${pts}"></polygon></clipPath>`+
         `<mask id="lvlMask${bi}-${i}" maskUnits="userSpaceOnUse" x="38" y="30" width="234" height="252">`+
         `<path class="level-progress-mask-seg" data-start="${start}" d="${d}"></path></mask>`).join('')+'</defs>'+
-        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270101v114" x="38" y="30" width="234" height="252"></image>'+
+        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270101v133" x="38" y="30" width="234" height="252"></image>'+
         levelSegs.map((_,i)=>
-        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270101v114" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
+        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270101v133" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
       st.appendChild(badge);}
     const target=xpPct*levelHalfLen;
     badge.querySelectorAll('.level-progress-mask-seg').forEach(segEl=>{
@@ -413,7 +430,7 @@ document.addEventListener('click',e=>{
   else if(a==='back') setup=false;
   else if(a==='start'){ setup=false; $('createBtn').click(); }
   else if(a==='lang') document.querySelector('[data-lang-open]').click();
-  else if(a==='friends'){ nav('profile'); setTimeout(()=>$('friendsList')?.scrollIntoView(),100); }
+  else if(a==='friends'){ openOnlineDialog(); return; }
   else nav(a);
   sync();
   // Mode hotspots proxy-click hidden tabs; browser focus-scroll would
@@ -462,6 +479,53 @@ window.hexOpenPwDialog=openPwDialog;
   d.addEventListener('cancel',()=>{restore();setTimeout(sync,0);});
   d.addEventListener('click',e=>{if(e.target===d){restore();d.close();sync();}});
   $('createRoomPassword').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('pwConfirm').click();}});
+})();
+const onlineJoinPending=new Set();
+function renderOnlineList(){
+  const list=((typeof friendsData!=='undefined'&&friendsData.friends)||[]).filter(f=>f.online);
+  $('onlineList').innerHTML=list.length?list.map(f=>{
+    const wait=!!f.waitingRoom, watch=!wait&&!!f.spectateRoom;
+    const code=wait?f.waitingRoom:watch?f.spectateRoom:'';
+    const priv=wait?f.waitingRoomPrivate:watch?f.spectateRoomPrivate:false;
+    const pending=wait&&onlineJoinPending.has(code);
+    // Status decides the action: open room -> request to join, match in
+    // progress -> spectate, merely online -> no button at all.
+    const btn=(wait||watch)?`<button type="button" class="online-act${watch?' watch':''}" data-online-act="${wait?'join':'spectate'}" data-code="${escHtml(code)}" data-private="${priv?'1':''}"${pending?' disabled':''}>${flowText(pending?'onlineJoinSent':wait?'onlineJoin':'watchRoom')}</button>`:'';
+    return `<div class="online-row"><span class="online-dot on" aria-hidden="true"></span><span class="online-main"><span class="online-name">${escHtml(f.name)}</span><span class="online-sub">Lv ${f.level??1} · ${flowText(wait?'onlineWaiting':watch?'onlinePlaying':'onlineNow')}${priv?' · '+flowText('privateTag'):''}</span></span>${btn}</div>`;
+  }).join('')
+    :`<p class="online-empty">${flowText('onlineEmpty')}</p>`;
+  $('onlineTitle').textContent=flowText('online')+'：'+list.length;
+}
+async function onlineListAction(b){
+  const code=b.dataset.code, priv=!!b.dataset.private;
+  const pw=priv?window.prompt(flowText('onlinePwPrompt')):null;
+  if(priv&&pw===null)return;
+  b.disabled=true; $('onlineMsg').textContent='';
+  try{
+    if(b.dataset.onlineAct==='join'){
+      await api(`/api/rooms/${code}/join-request`,{roomPassword:pw||''});
+      onlineJoinPending.add(code);
+      $('onlineMsg').textContent=flowText('joinPending');
+      renderOnlineList();
+      if(typeof loadFriends==='function')loadFriends(true);
+    }else{
+      const d=await api(`/api/rooms/${code}/spectate`,{roomPassword:pw||''});
+      $('onlineDialog').close(); setup=false; enterGame(d);
+    }
+  }catch(e){
+    $('onlineMsg').textContent=(typeof friendlyError==='function')?friendlyError(e.message):e.message;
+    b.disabled=false;
+  }
+}
+function openOnlineDialog(){
+  const d=$('onlineDialog'); if(!d||d.open)return;
+  renderOnlineList(); d.showModal();
+  if(typeof loadFriends==='function')Promise.resolve(loadFriends(true)).then(()=>{if(d.open)renderOnlineList();}).catch(()=>{});
+}
+(function(){const d=$('onlineDialog');if(!d)return;
+  $('onlineClose').onclick=()=>d.close();
+  $('onlineList').addEventListener('click',e=>{const b=e.target.closest('[data-online-act]');if(b&&!b.disabled)onlineListAction(b);});
+  d.addEventListener('click',e=>{if(e.target===d)d.close();});
 })();
 window.confirmFriendRemove=id=>new Promise(done=>{
   const d=$('fDel'), f=((typeof friendsData!=='undefined'&&friendsData.friends)||[]).find(x=>String(x.id)===id);

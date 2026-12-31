@@ -185,7 +185,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 
 /* Reference score frame (2026-12-28): cleaned designer frame asset,
    dynamic name/score overlaid; no 攻/守 badges. */
-.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v114) center/100% 100% no-repeat;margin:4px -4px 40px}
+.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v133) center/100% 100% no-repeat;margin:4px -4px 40px}
 /* Symmetric score boxes around the VS centre (frame 1179 wide, centre
    589.5): blue box 250-510, red box 669-929, both 260 wide, centres
    380/799 = centre -/+209.5. Name + score centred in each box, same
@@ -296,7 +296,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 .rules .rflip-badge,.rkeep-badge{transition:opacity .3s}
 .rules .rkeep-tile.keep-pulse{animation:rkp .45s ease-in-out}
 @keyframes rkp{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
-.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v114) center/100% 100% no-repeat;margin-bottom:4px}
+.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v133) center/100% 100% no-repeat;margin-bottom:4px}
 .rules .rscore-side{position:absolute;top:19%;width:22.05%;height:62%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;min-width:0;overflow:visible;text-align:center}
 .rules .blue-side{left:21.2%}.rules .red-side{left:56.75%}
 .rules .rscore-name{width:100%;text-align:center;font-weight:700;font-size:clamp(8px,2.8cqi,11px);line-height:1.3;color:#e8f6ff;white-space:nowrap;overflow:visible;max-width:none}
@@ -433,6 +433,7 @@ html[lang="vi"] .tut-banner p{line-height:1.5}
 .tut-btn:focus-visible,.tut-head button:focus-visible{outline:3px solid #ffd24d;outline-offset:2px}
 .tut-btn.tut-ok{flex:0 0 76px;width:76px;min-width:76px;height:36px;min-height:36px;
   padding:0;font-size:14px;border-radius:10px;margin-left:auto}
+.tut-banner.tut-done{height:auto}
 .tut-banner.tut-done .tut-row{align-content:center}
 .tut-banner.tut-done p{flex-basis:100%}
 .tut-btn.tut-third{flex:1 1 0;min-width:0;padding:6px 4px;font-size:13px;
@@ -782,7 +783,7 @@ body:not(.in-game) .sign{top:6px;width:78px;height:40px;min-height:40px;
 body:not(.in-game) .sign .sfx-btn{right:42px;width:34px;height:34px;font-size:15px}
 body:not(.in-game) .sign .globe-btn{right:4px;width:34px;height:34px}
 body:not(.in-game) .sign .globe-btn svg{width:20px;height:20px}
-#fLobby .online-slot{left:1108px!important;width:320px!important;top:196px!important;text-align:center}
+#fLobby .online-slot{left:844px!important;width:480px!important;top:190px!important;text-align:right!important;padding-right:64px;box-sizing:border-box;white-space:nowrap}
 #joinPanel .join-block{gap:6px;padding:12px 16px}
 #joinPanel .room-hint{font-size:12.5px}
 #friendPanel .friend-rooms{justify-content:flex-start}
@@ -1182,3 +1183,182 @@ body.setup-open #fLobby{display:none!important}
 #fLobby .level-progress svg{width:100%;height:100%;overflow:visible;display:block}
 #fLobby .level-frame-gold{filter:drop-shadow(0 0 6px rgba(255,190,40,.75))}
 #fLobby .level-progress-mask-seg{fill:none;stroke:#fff;stroke-width:46;stroke-linejoin:miter;stroke-linecap:butt}
+
+/* v116 localized story labels: small translucent frosted pills like the
+   original artwork's soft label treatment, not opaque black bars. The
+   backdrop blur keeps terrain visible while hiding baked-English text. */
+.story-map-wrap{position:relative;margin:10px 0}
+.story-map-wrap .story-banner{margin:0}
+.story-map-label{position:absolute;transform:translate(-50%,-50%);width:max-content;min-width:25%;max-width:31%;
+ padding:2px 8px;border:1px solid rgba(210,235,255,.16);border-radius:999px;
+ background:linear-gradient(180deg,rgba(10,28,52,.42),rgba(4,16,34,.48));
+ -webkit-backdrop-filter:blur(5px) saturate(1.15);backdrop-filter:blur(5px) saturate(1.15);
+ box-shadow:0 1px 8px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.10);
+ color:#f2f8ff;font-weight:800;font-size:clamp(10px,3.2vw,14px);line-height:1.25;
+ text-align:center;letter-spacing:.04em;overflow-wrap:anywhere;
+ text-shadow:0 1px 3px rgba(0,8,20,.9),0 0 7px rgba(0,20,45,.65)}
+.story-map-title{left:50%;top:7%;min-width:31%;max-width:86%;font-size:clamp(12px,4vw,17px);color:#d8edff}
+.story-map-frost{left:21.5%;top:52%}
+.story-map-rifts{left:49%;top:52%}
+.story-map-magma{left:74.5%;top:52%}
+.story-chapter-title{text-align:center}
+.story-chapter-crop{position:relative;overflow:hidden;aspect-ratio:900/242;border-radius:12px;margin:8px 0}
+.story-chapter-crop img{position:absolute;left:0;top:-14.5%;width:100%;display:block}
+.story-chapter-text{font-size:15px}
+
+.story-article .story-tagline{text-align:center}
+
+/* v118 AI setup: board/special/difficulty share height equally;
+   difficulty cards no longer tower over the other groups. */
+#fSetup[data-mode="ai"] .setup-board-panel,
+#fSetup[data-mode="ai"] .setup-special-panel,
+#fSetup[data-mode="ai"] .setup-difficulty-panel{flex:1 1 0;min-height:0}
+#fSetup[data-mode="ai"] .setup-board-panel .opt-row{height:auto;margin-top:clamp(5px,1dvh,8px)}
+@media (max-height:700px){
+  #fSetup[data-mode="ai"] .setup-board-panel,
+  #fSetup[data-mode="ai"] .setup-special-panel,
+  #fSetup[data-mode="ai"] .setup-difficulty-panel{flex:1 1 0;min-height:0}
+  #fSetup[data-mode="ai"] .setup-board-panel .opt-row{height:auto;margin-top:6px}
+}
+
+/* v119 recommended badge clearance: badge stays centred on the card's
+   top border, while the 36 starts below the badge's inner half. */
+.rec-badge{max-width:calc(100% - 8px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-size:clamp(9px,1.5dvh,11px);padding:2px 7px;line-height:1.35}
+.setup-board-panel .opt-card{padding-top:clamp(15px,2.4dvh,18px);padding-bottom:clamp(4px,1dvh,8px);border-width:2px}
+
+/* v121 board cards share badge clearance padding so 20/36/50 content aligns */
+
+/* v122 recommended badge sits on top border, mostly above card,
+   leaving clear breathing room above the 36. */
+.rec-badge{top:1px;transform:translate(-50%,-82%)}
+.setup-board-panel .opt-row{margin-top:clamp(12px,1.8dvh,16px)}
+.setup-board-panel .opt-card{padding-top:clamp(18px,2.8dvh,21px)}
+
+/* v124 online friends popup */
+#onlineDialog{width:min(340px,88vw);max-height:70dvh;overflow-y:auto;padding:20px 18px 16px;border:2px solid rgba(56,214,255,.55);border-radius:18px;background:linear-gradient(180deg,#102a4e,#0a1a34);color:#eaf4ff;box-shadow:0 0 28px rgba(56,189,248,.35)}
+#onlineDialog::backdrop{background:rgba(2,8,20,.72)}
+#onlineDialog h3{margin:0 36px 14px 0;font-size:21px;color:#ffd15c}
+#onlineClose{position:absolute;top:8px;right:10px;width:36px;height:36px;border:0;background:transparent;color:#bae6fd;font-size:24px;line-height:1;cursor:pointer}
+.online-row{display:flex;align-items:center;gap:12px;padding:11px 12px;margin-bottom:8px;border:1px solid rgba(125,211,252,.35);border-radius:12px;background:rgba(18,42,78,.75)}
+.online-row .online-dot{flex:none;width:11px;height:11px;border-radius:50%;background:#4ade80;box-shadow:0 0 8px #4ade80}
+.online-main{display:flex;flex-direction:column;min-width:0}
+.online-name{font-size:17px;font-weight:800;overflow-wrap:anywhere}
+.online-sub{font-size:13px;color:#9fb2cc}
+.online-empty{margin:6px 0 10px;color:#9fb2cc;font-size:15px}
+
+/* v124 globe aligned to lobby art slot (340-378px at 390w), clear of edge */
+body:not(.in-game) .sign{top:8px}
+body:not(.in-game) .sign .globe-btn{right:12px;width:34px;height:34px}
+
+/* v125 online friends: join/spectate action by status */
+.online-main{flex:1}
+.online-act{flex:none;max-width:44%;padding:9px 13px;border:1.5px solid rgba(255,209,92,.75);border-radius:999px;background:linear-gradient(180deg,#8a6414,#6b4c0d);color:#ffe9b0;font-size:14px;font-weight:800;line-height:1.25;cursor:pointer}
+.online-act.watch{border-color:rgba(125,211,252,.8);background:linear-gradient(180deg,#155e86,#0d4266);color:#d8f3ff}
+.online-act:disabled{opacity:.55;cursor:default}
+.online-msg{margin:4px 2px 2px;color:#ffd15c;font-size:14px}
+.online-msg:empty{display:none}
+
+/* v126 online friends + globe moved inward, clear of the right edge */
+#fLobby .online-slot{padding-right:116px}
+body:not(.in-game) .sign .globe-btn{right:26px}
+
+/* v127 globe + online friends share one centre line in the top-right
+   panel (Man's red circle/box): globe centre = online text centre,
+   balanced left/right instead of hugging either edge. */
+body:not(.in-game) .sign .globe-btn{right:31px}
+#fLobby .online-slot{left:979px!important;width:456px!important;text-align:center!important;padding-right:0}
+
+/* v128 top-right panel centre: Man's red circle/box are inside the blue
+   trapezoid, not below it. Design centre x=1256; globe centre y=96,
+   online text top y=158 (gold inset starts ~y=240), so both sit fully
+   in the panel on one centre line at every art scale. */
+body:not(.in-game) .sign .globe-btn{position:fixed;z-index:61;
+  left:min(90.37vw,calc(50vw + 20.63dvh),calc(50vw + 193.5px));right:auto;
+  top:calc(min(7.29vw,3.73dvh,35px) - 16px)!important;
+  width:32px;height:32px;transform:translateX(-50%)!important}
+body:not(.in-game) .sign .globe-btn:active{transform:translateX(-50%) scale(.96)!important}
+body:not(.in-game) .sign .globe-btn svg{width:19px;height:19px}
+#fLobby .online-slot{left:1132px!important;width:248px!important;top:158px!important;text-align:center!important;padding-right:0}
+
+/* v129 Man's latest annotation mapped by landmarks (globe diameter
+   304 annotation px = 34 CSS px, scale 8.94): red circle centre is
+   +32 CSS px right of the v127 globe -> design cx 1309, cy 105;
+   red box right edge maps to ~386 CSS px, so online text is
+   right-aligned to that edge (design centre 1269, slot top 168),
+   clear of the gold trapezoid and the screen edge. Globe and text
+   right edges align; hot areas moved with the visuals. */
+body:not(.in-game) .sign .globe-btn{left:min(94.39vw,calc(50vw + 22.69dvh),calc(50vw + 213px));
+  top:calc(min(7.97vw,4.08dvh,38.3px) - 16px)!important}
+#fLobby .online-slot{left:1159px!important;width:220px!important;top:168px!important}
+
+/* v130 D option (Man): online friends pill centred high under the top
+   bar (design top 318, just below the 300 top slice), globe stays at
+   the v129 top-right spot. Pill width adapts to language; long labels
+   shrink via applyFlowLang instead of overflowing. */
+#fLobby .online-slot{left:724px!important;top:318px!important;width:max-content!important;max-width:1100px;
+  transform:translateX(-50%);height:96px;line-height:92px!important;font-size:46px!important;
+  padding:0 46px;box-sizing:border-box;text-align:center!important;color:#eaf4ff!important;
+  background:rgba(6,18,38,.62);border:2px solid rgba(125,211,252,.45);border-radius:999px;
+  box-shadow:0 4px 18px rgba(0,0,0,.35);backdrop-filter:blur(3px)}
+#fLobby .online-slot::before{content:"";display:inline-block;width:22px;height:22px;border-radius:50%;
+  background:#4ade80;box-shadow:0 0 12px #4ade80;margin-right:20px;vertical-align:middle}
+/* v130 globe down: online text left the top-right panel, so the globe
+   drops to the panel's vertical centre (design cy 105 -> 132), clear
+   of the gold inset below; lang hot zone moved with it. */
+body:not(.in-game) .sign .globe-btn{top:calc(min(10.02vw,5.13dvh,48.1px) - 16px)!important}
+
+/* v131 button unification (profile + help, candidate): one shape family
+   (parallelogram slant like home GO / setup), three tiers only.
+   Primary = gold fill/dark text (guest play, tutorial, merge confirm,
+   add friend, friend primary). Secondary = deep blue/blue rim (login,
+   email, story, show-more, friend default). Danger = deep red/red rim
+   (logout, decline, remove). Heights 54/48/44, fonts 16/900, 15/800,
+   14/800. Accordion heads aligned to 48. */
+#view-profile .authbtn,#view-help .authbtn,#view-help .rcta,#view-profile .histmore{
+  min-height:48px;padding:10px 22px;font-size:15px;font-weight:800;line-height:1.3;
+  display:flex;align-items:center;justify-content:center;text-align:center;
+  --bc:rgba(125,211,252,.75);--fill:linear-gradient(180deg,#16406e,#0e2c50);
+  color:#eaf4ff!important;border:0!important;border-radius:0!important;
+  position:relative;isolation:isolate;background:var(--bc)!important;
+  clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);cursor:pointer}
+#view-profile .authbtn::after,#view-help .authbtn::after,#view-help .rcta::after,#view-profile .histmore::after{
+  content:"";position:absolute;inset:1.5px;z-index:-1;pointer-events:none;background:var(--fill);
+  clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%)}
+#view-profile .authbtn.guestbtn,#view-help .rcta,#view-profile #mergeConfirmBtn{
+  min-height:54px;font-size:16px;font-weight:900;letter-spacing:.04em;
+  --bc:#c9973f;--fill:linear-gradient(180deg,#ffe08a,#e8b93e);color:#201503!important;
+  box-shadow:0 6px 18px rgba(0,0,0,.45),0 0 14px rgba(232,185,62,.35)}
+#view-profile #logoutBtn{
+  --bc:rgba(251,113,133,.8);--fill:linear-gradient(180deg,#5b1622,#3d0f18);color:#ffe4e6!important}
+#view-profile .joinbtn,#view-profile .friend-btn,#view-profile .histbtn{
+  min-height:44px;padding:8px 18px;font-size:14px;font-weight:800;line-height:1.3;
+  display:inline-flex;align-items:center;justify-content:center;text-align:center;
+  --bc:rgba(125,211,252,.75);--fill:linear-gradient(180deg,#16406e,#0e2c50);
+  color:#eaf4ff!important;border:0!important;border-radius:0!important;
+  position:relative;isolation:isolate;background:var(--bc)!important;
+  clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);cursor:pointer}
+#view-profile .joinbtn::after,#view-profile .friend-btn::after,#view-profile .histbtn::after{
+  content:"";position:absolute;inset:1.5px;z-index:-1;pointer-events:none;background:var(--fill);
+  clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)}
+#view-profile .joinbtn,#view-profile .friend-btn.primary{
+  --bc:#c9973f;--fill:linear-gradient(180deg,#ffe08a,#e8b93e);color:#201503!important}
+#view-profile .friend-btn.danger,#view-profile .friend-btn[data-friend-remove]{
+  --bc:rgba(251,113,133,.8);--fill:linear-gradient(180deg,#5b1622,#3d0f18);color:#ffe4e6!important}
+#view-profile .histbtn{min-width:52px;padding:8px 14px}
+#view-profile .friend-btn:disabled{opacity:.55}
+#view-profile input{min-height:48px;border-radius:10px;border:1.5px solid rgba(125,211,252,.75);background:#0d2a52;color:#fff}
+#view-help .rules .rphead{min-height:48px;padding:12px 16px;font-size:16px;font-weight:900}
+#view-help .rules .racc .rchev{display:inline-flex;align-items:center;justify-content:center;
+  width:28px;height:28px;border-radius:50%;border:1.5px solid rgba(125,211,252,.6);
+  background:rgba(14,44,80,.8);color:#bae6fd;font-size:15px;line-height:1}
+/* v131 online pill a touch higher (Man): design top 318 -> 308,
+   still clear of the 300 top slice/gold edge; hot zone synced in index. */
+#fLobby .online-slot{top:308px!important}
+#view-profile .friend-row{flex-wrap:wrap}
+#view-profile .friend-main{flex:1 1 120px;min-width:120px}
+
+/* v132: deal buttons keep long labels inside the button (de overflow);
+   row-wide shrink in fitSetupText keeps sibling sizes identical. */
+#dealPanel .deal-btn{min-width:0;padding-left:6px;padding-right:6px}
+#dealPanel .deal-btn span,#dealPanel .deal-btn small{max-width:100%;text-align:center}
