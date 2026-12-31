@@ -600,33 +600,20 @@ async function main(){
   assert.ok(i18nJs.includes('已領取'));
   assert.ok(appJs.includes('binding_reward'));
   console.log('guest banner + leave prompt UI ok');
-  // story 《Hexa Clash：紅藍之境》: script chapters, adjusted to game settings
-  for(const txt of ['Hexa Clash：紅藍之境','Rex（赤克斯）','Blu（布魯）','數域大陸','Numeria',
-      '第一章：紅藍之戰','第二章：失去與奪回','第三章：友情的約定','第四章：共同升級',
-      '最終章：永遠的對手，永遠的朋友','大過先翻，同分唔翻','9 大過藍色 7','7 對 7',
-      '贏 +100 XP','和局 +50 XP','輸都有 +30 XP','最高 Lv 10','較高等級',
-      'Compete. Grow. Level Up Together.','互相較量，共同成長，一起升級'])
+  // story 《Hexa Clash：紅藍之境》 v115: localized banner text, old long
+  // duplicate article removed from the help page.
+  for(const txt of ['Hexa Clash：紅藍之境','數域大陸','數域覺醒',
+      'data-i18n="storyChapter1Text"','story-map-label','story-chapter-crop'])
     assert.ok(indexHtml.includes(txt),'story missing: '+txt);
-  for(let i=1;i<=5;i++)
-    assert.ok(indexHtml.includes('data-story-diagram="'+i+'"'),'story diagram '+i+' missing');
-  assert.ok(!indexHtml.includes('/story/image'),'unrealistic story PNGs removed from player UI');
-  assert.ok(!indexHtml.includes('師兄')&&!indexHtml.includes('夜街')&&
-    !indexHtml.includes('藍紅霓虹'),'old story removed');
+  assert.ok(!indexHtml.includes('最終章')&&!indexHtml.includes('data-story-diagram'),
+    'old duplicate story article removed');
   assert.ok(appJs.includes('openStory')&&appJs.includes('storyArticle'));
   {
-    const I18N=require('./public/i18n.js');
-    for(let i=1;i<=5;i++){
-      const svg=I18N.storyDiagram(i);
-      assert.ok(svg.includes('<svg'),'story diagram '+i+' inline svg');
-      assert.ok(!/>1[1-9]</.test(svg)&&!/>2\d</.test(svg),
-        'story diagram '+i+' numbers only 1-10');
-    }
-    const board=I18N.storyDiagram(2);
-    for(const cls of ['red','blue','empty','special','neutral','sealed'])
-      assert.ok(board.includes('story-cell '+cls),'diagram board has '+cls);
-    assert.ok(I18N.storyDiagram(3).includes('9 &gt; 7')&&
-      I18N.storyDiagram(3).includes('7 = 7'),'flip/equal diagram');
-    assert.ok(I18N.storyDiagram(5).includes('Lv 10'),'level diagram');
+    const skin2=fs.readFileSync(__dirname+'/public/skin2.css','utf8');
+    assert.ok(skin2.includes('rgba(10,28,52,.42)')&&
+      skin2.includes('backdrop-filter:blur(5px)')&&
+      !skin2.includes('background:rgb(4,14,30)'),
+      'v116 story map labels translucent, no opaque black bar');
   }
   console.log('story 紅藍之境 ok');
   // special-card icons: detailed SVG, own colour/glow, no emoji in collection;
@@ -1713,7 +1700,7 @@ async function main(){
   }
 
 
-  // ---- rematch charges battle counts (對戰次數) + 500-token refill ----
+  // ---- rematch charges battle counts (可玩局數) + 500-token refill ----
   {
     const finishRoom=code=>{const rm=store.getRoom(code);
       rm.game.status='finished'; rm.game.winner='blue'; return rm;};
@@ -1985,7 +1972,7 @@ async function main(){
       assert.strictEqual((i18nJs.match(new RegExp('"'+k+'":','g'))||[]).length,13,'tutorial key '+k+' in 13 languages');
     assert.ok(appJs.includes('const legal=!tutorial&&selCard'),'tutorial: only target cell gold, no legal glow on all empties');
     assert.ok(appJs.includes('dominant-baseline="central"'),'tutorial cell label inside cell centre');
-    assert.ok(indexHtml2.includes('id="tutBanner"')&&indexHtml2.includes('20270101v114')&&indexHtml2.includes('id="tutProgFill"'),'tutorial banner + progress + v55 cache');
+    assert.ok(indexHtml2.includes('id="tutBanner"')&&indexHtml2.includes('20270101v133')&&indexHtml2.includes('id="tutProgFill"'),'tutorial banner + progress + v55 cache');
     assert.ok(appJs.includes("if($('rTutorialBtn'))$('rTutorialBtn').onclick=()=>startTutorial();"),'tutorial button starts tutorial');
     const tutCode=appJs.slice(appJs.indexOf('// ---- Interactive tutorial'),appJs.indexOf('function copyNeighbours'));
     assert.ok(!tutCode.includes('api('),'tutorial never calls server (no energy/record/XP/tokens)');
@@ -2017,7 +2004,8 @@ async function main(){
     assert.ok(skin2b.includes('.tut-head{display:flex;align-items:center;gap:8px}'),'tutorial banner head flex no overlap');
     assert.strictEqual((indexHtml2.match(/class="online-slot"/g)||[]).length,3,'online slot inside top-right box x3');
     assert.ok(indexHtml2.includes('left:1188px;top:162px;width:248px'),'online slot position/width');
-    assert.ok(tutCode.includes("window.hexGoSetup('ai')")&&tutCode.includes("window.hexGoSetup('room')")&&tutCode.includes("mk(t('tutAgain'),()=>startTutorial(),'tut-third')"),'tutorial done buttons go to AI/room setup, replay restarts');
+    assert.ok(!tutCode.includes("mk(t('tutPlayAI')")&&!tutCode.includes("mk(t('tutPlayRoom')")&&!tutCode.includes("mk(t('tutAgain')"),'v117 tutorial done: no choice buttons');
+    assert.ok(tutCode.includes("tutorial.doneTimer=setTimeout(()=>{if(tutorial)exitTutorial('home');},1600)")&&tutCode.includes("skip.classList.toggle('hidden',!!st.done)"),'v117 tutorial done auto-goes home, skip hidden');
     const flowJs=fs.readFileSync(path.join(__dirname,'public/flow.js'),'utf8');
     assert.ok(flowJs.includes('window.hexGoSetup=')&&flowJs.includes('setup=true;sync()'),'hexGoSetup opens setup page');
     assert.ok(skin2b.includes('.hand .card.tut-glow-card,.hand .card.tut-selected{clip-path:none!important'),'tutorial target card clip removed so gold frame+label show on number 5');
@@ -2026,7 +2014,7 @@ async function main(){
     assert.ok(indexHtml2.includes('id="tutWelcome"'),'welcome overlay present');
     assert.strictEqual((i18nJs.match(/"tutWelcomeText": "[^"]*\\n/g)||[]).length,13,'welcome text balanced lines');
     const hexVer=(indexHtml2.match(/<meta name="hex-version" content="([^"]+)">/)||[])[1];
-    assert.strictEqual(hexVer,'20270101v114','version meta single source');
+    assert.strictEqual(hexVer,'20270101v133','version meta single source');
     // v88 room setup: separate create/join blocks, no iOS autofill, keyboard, gold join, no icon overlap
     assert.ok(indexHtml2.includes('create-block')&&indexHtml2.includes('join-block')&&indexHtml2.includes('data-flow="createRoomTitle"')&&indexHtml2.includes('data-flow="joinRoomTitle"'),'v88 separate create/join blocks');
     assert.ok(!indexHtml2.includes('autocomplete="new-password"')&&!indexHtml2.includes('autocomplete="current-password"')&&indexHtml2.includes('room-secret')&&indexHtml2.includes('autocomplete="off"'),'v88 password no autofill');
@@ -2194,7 +2182,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   const sfx=fs.readFileSync('public/sfx.js','utf8'),app=fs.readFileSync('public/app.js','utf8'),
     idx=fs.readFileSync('public/index.html','utf8');
   assert.ok(sfx.includes("localStorage.getItem('hexSfxMuted')")&&sfx.includes('AudioContext'),'mute persisted + WebAudio');
-  assert.ok(idx.includes('id="sfxBtn"')&&idx.includes('/sfx.js?v=20270101v114'),'mute button + sfx script');
+  assert.ok(idx.includes('id="sfxBtn"')&&idx.includes('/sfx.js?v=20270101v133'),'mute button + sfx script');
   for(const hook of ["sfx('select')","sfx('flip',140)","sfx('tutorial-next')",
     "card.special:'place'","state.lastMove.card","'win':'lose'"])
     assert.ok(app.includes(hook),'sfx hook '+hook);
@@ -2263,7 +2251,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
 {
   const fs=require('fs'),app=fs.readFileSync('public/app.js','utf8'),css=fs.readFileSync('public/skin2.css','utf8');
   assert.ok(css.includes('body.in-game{position:fixed;inset:0;width:100%;max-width:100dvw;overflow:clip}'),'battle body fixed, cannot pan sideways');
-  assert.ok(css.includes('score-frame.webp?v=20270101v114'),'rebuilt score-frame cache-busted');
+  assert.ok(css.includes('score-frame.webp?v=20270101v133'),'rebuilt score-frame cache-busted');
   assert.ok(app.includes('document.activeElement.blur')&&app.includes('window.scrollTo(0,0)'),'enterGame resets focus scroll');
   // black rectangle baked into score-frame bottom centre (x462-722,y264-311)
   // must be gone: centre-bottom pixel is backdrop navy, not near-black fill
@@ -2321,7 +2309,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(fl.includes("roomTab='join'")&&fl.includes('renderFriendRooms')&&fl.includes('waitingRoom')&&fl.includes('spectateRoom'),'tab logic + friend rooms from game friends');
   assert.ok(fl.includes('join-request')&&fl.includes('/spectate'),'friend empty-room enter + spectate');
   assert.ok(fl.includes("$('roomEntries').hidden=true")&&css.includes('#roomEntries{display:none!important}'),'home entries DOM kept but hidden, GO opens dual tab');
-  for(const s of ['私人房密碼（可選）','輸入私人房密碼','留空＝公開房；填咗密碼，朋友入房時要入同一密碼。','輸入 6 位房號','房間密碼','私人房先要填，公開房留空','唔扣對局次數'])
+  for(const s of ['私人房密碼（可選）','輸入私人房密碼','留空＝公開房；填咗密碼，朋友入房時要入同一密碼。','輸入 6 位房號','房間密碼','私人房先要填，公開房留空','唔扣可玩局數'])
     assert.ok(idx.includes(s)||fl.includes(s),'specified copy '+s);
   assert.ok(app.includes("t('waitingRoomMsg'")&&app.includes("'privateRoom':'publicRoom'"),'waiting page public/private + code');
   assert.strictEqual((i18n.match(/"publicRoom":/g)||[]).length,13,'publicRoom 13 languages');
@@ -2356,7 +2344,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(sfx.includes("localStorage.setItem('hexSfxMuted'")&&sfx.includes('setMuted(!muted)'),'sfx persisted + immediate toggle');
   assert.strictEqual((i18n.match(/"soundOn":/g)||[]).length,13,'soundOn 13 languages');
   assert.strictEqual((i18n.match(/"soundOff":/g)||[]).length,13,'soundOff 13 languages');
-  assert.ok(css.includes('#fLobby .online-slot{left:1108px!important'),'online count inside frame');
+  assert.ok(css.includes('#fLobby .online-slot{left:844px!important'),'online count inside frame');
 }
 
 // v93 battle/spectate honeycomb backdrop continuous score->board
@@ -2366,7 +2354,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(css.includes('inset:0;z-index:0;pointer-events:none'),'honeycomb full-panel, decorative, behind content');
   assert.ok(css.includes("data:image/svg+xml")&&css.includes('rgba(125,211,252,0.07)'),'semi-transparent honeycomb pattern');
   assert.ok(css.includes('body.in-game #game .scores,body.in-game #game #board'),'score + board lifted above honeycomb (continuous backdrop)');
-  assert.ok(idx.includes('20270101v114'),'v93 cache');
+  assert.ok(idx.includes('20270101v133'),'v93 cache');
 }
 
 // v94 long-press special hand card info: name + skill, 13 languages, no accidental select/play
@@ -2383,7 +2371,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(app.includes("b.addEventListener('contextmenu'"),'context menu suppressed on special card');
   assert.ok(app.includes("t('special'+cap+'Desc')"),'popup shows localized skill description');
   assert.ok(css.includes('.special-info-overlay')&&css.includes('-webkit-touch-callout:none'),'popup style + no iOS callout');
-  assert.ok(idx.includes('20270101v114'),'v95 cache');
+  assert.ok(idx.includes('20270101v133'),'v95 cache');
   // v96 board contrast: empty slots distinct from honeycomb backdrop,
   // legal cells gold + centre dot, backdrop receded.
   assert.ok(app.includes('class="empty-ring"')&&app.includes('class="legal-dot"'),'empty ring + legal dot rendered');
@@ -2396,8 +2384,8 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
 // backdrop seam behind the score area; honeycomb shows through.
 {
   const fs=require('fs'),css=fs.readFileSync('public/skin2.css','utf8'),idx=fs.readFileSync('public/index.html','utf8');
-  assert.ok(css.includes('score-frame.webp?v=20270101v114'),'v97 transparent score-frame cache-busted');
-  assert.ok(idx.includes('20270101v114'),'v97 cache');
+  assert.ok(css.includes('score-frame.webp?v=20270101v133'),'v97 transparent score-frame cache-busted');
+  assert.ok(idx.includes('20270101v133'),'v97 cache');
   const buf=fs.readFileSync('public/img/score-frame.webp');
   assert.ok(buf.includes(Buffer.from('VP8L'))||buf.includes(Buffer.from('VP8X')),'score-frame webp carries alpha-capable chunk');
 }
@@ -2412,7 +2400,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(flow.includes("a==='pw'")&&flow.includes('openPwDialog'),'popup wired in flow');
   assert.ok(css.includes('.copper-btn{clip-path:none'),'main button border no longer clipped');
   assert.ok(css.includes('[data-flow="random"]')&&css.includes('font-size:66px!important'),'special option text enlarged');
-  assert.ok(idx.includes('20270101v114'),'v98 cache');
+  assert.ok(idx.includes('20270101v133'),'v98 cache');
 }
 
 
@@ -2423,7 +2411,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(css.includes('width:min(256px,70%)'),'start button centred home-GO width');
   assert.ok(flow.includes("$('roomMainBtn').hidden=!(setup&&"),'start button shown for every setup mode');
   assert.ok(css.includes('v99 unified start button')&&css.includes('#ffd84d')&&css.includes('border-radius:22px'),'bright gold tall start plate');
-  assert.ok(idx.includes('20270101v114'),'v99 cache');
+  assert.ok(idx.includes('20270101v133'),'v99 cache');
 }
 
 // v101 setup DOM rebuild: continuous backdrop, aligned panels, no art slices
@@ -2433,7 +2421,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(css.includes('#fSetup .setup-part{display:none!important}'),'sliced setup art hidden');
   assert.ok(css.includes('justify-content:space-between')&&css.includes('.opt-card'),'even gaps + option cards');
   assert.ok(css.includes('width:min(256px,70%)'),'GO narrower than full width, centred');
-  assert.ok(idx.includes('20270101v114'),'v101 cache');
+  assert.ok(idx.includes('20270101v133'),'v101 cache');
 }
 
 // v102 private-room password popup (layout never expands)
@@ -2446,7 +2434,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(flow.includes('showModal')&&flow.includes('pwSet')&&flow.includes('pwNotSet')&&flow.includes('pwError'),'popup open/status/validation strings');
   assert.ok(css.includes('#pwDialog::backdrop')&&css.includes('.pw-actions .pw-confirm'),'popup backdrop + gold confirm');
   assert.ok(app.includes('hexOpenPwDialog'),'invalid password reopens popup');
-  assert.ok(idx.includes('20270101v114'),'v102 cache');
+  assert.ok(idx.includes('20270101v133'),'v102 cache');
 }
 
 // v103 special-card hint: first encounter only; afterwards long-press
@@ -2458,7 +2446,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(app.includes('showSpecialInfo(current,mineNow,true)'),'auto hint marked first');
   assert.ok(app.includes('showSpecialInfo(card,faction);},450)'),'long-press still shows info afterwards');
   assert.strictEqual((i18n.match(/"specialFirstHint":/g)||[]).length,13,'specialFirstHint 13 languages');
-  assert.ok(idx.includes('20270101v114'),'v103 cache');
+  assert.ok(idx.includes('20270101v133'),'v103 cache');
 }
 
 // v104 room invite link auto-join
@@ -2467,7 +2455,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   const idx104=fs.readFileSync(path.join(__dirname,'public/index.html'),'utf8');
   assert.ok(flow104.includes('window.hexGoJoin')&&flow104.includes("$('splash')?.remove()"),'invite link removes splash and opens join tab');
   assert.ok(flow104.includes("new URLSearchParams(location.search).get('room')")&&flow104.includes("$('joinBtn').click()"),'invite link auto-runs join once');
-  assert.ok(idx104.includes('20270101v114'),'v104 cache');
+  assert.ok(idx104.includes('20270101v133'),'v104 cache');
 }
 
 // v105 logged-in player setup prefs remembered as defaults
@@ -2481,7 +2469,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(flow105.includes("else if(a==='size'||a==='special'){$(a).value=v;saveSetupPrefs();}"),'manual board/special change saves');
   assert.ok(flow105.includes("else if(a==='deal'){$('dealOrder').value=v;saveSetupPrefs();}"),'manual deal-order change saves');
   assert.ok(flow105.includes("const SETUP_DEFAULTS={size:'medium',special:'random',dealOrder:'same',aiDifficulty:'medium'}"),'defaults when no saved prefs');
-  assert.ok(idx105.includes('20270101v114'),'v105 cache');
+  assert.ok(idx105.includes('20270101v133'),'v105 cache');
 }
 
 // v106 computer difficulty + adaptive learning
@@ -2493,7 +2481,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(flow106.includes('aiHardHint')&&idx106.includes('id="aiDifficulty"'),'difficulty labels + hidden select');
   assert.ok(srv106.includes('chooseAiMove')&&srv106.includes('opponentBestReply')&&srv106.includes('modelledOpponentCards'),'hard search with fair opponent model');
   assert.ok(srv106.includes('learnFromPlayerMove')&&srv106.includes('aiProfile'),'per-player learning profile');
-  assert.ok(idx106.includes('20270101v114'),'v106 cache');
+  assert.ok(idx106.includes('20270101v133'),'v106 cache');
   const {chooseAiMove,sanitizeAiProfile,learnFromPlayerMove,newGame}=require('./server.js');
   for(const d of ['easy','medium','hard']){
     const g=newGame({sizeKey:'medium',specialMode:'all',level:10,aiDifficulty:d});
@@ -2515,7 +2503,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(css107.includes('.setup-board-panel,#fSetup[data-mode="ai"] .setup-board-panel'),'board panel proportional flex');
   assert.ok(css107.includes('font-size:clamp(23px,4.3dvh,38px)'),'card number scales with visible height');
   assert.ok(css107.includes('@media (max-height:620px)'),'very short viewport compact rules');
-  assert.ok(idx107.includes('20270101v114'),'v107 cache');
+  assert.ok(idx107.includes('20270101v133'),'v107 cache');
 }
 
 // v108 battle-count pips sync with numeric energy (4/5 = four lit)
@@ -2526,7 +2514,7 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
   assert.ok(flow108.includes('energy-pips')&&flow108.includes('i<energyLit'),'live pips follow energy value');
   assert.ok(flow108.includes('Math.max(0,Math.min(5'),'lit count clamped 0-5');
   assert.ok(css108.includes('#fLobby .energy-pips i.on'),'lit pip style');
-  assert.ok(idx108.includes('20270101v114'),'v108 cache');
+  assert.ok(idx108.includes('20270101v133'),'v108 cache');
   // v111: level badge segments are original-shape polygons (lower bent
   // piece includes its vertical run); gold fills the same polygon masked
   // along its centreline, leaving no unfilled fragment.
@@ -2541,5 +2529,97 @@ a.ok(css.includes('.tut-btn:not(.primary)')&&css.includes('border:2px solid #67e
  assert.ok(idx113.includes('<button data-mode="ai" class="tab active" aria-pressed="true"'),'AI tab active by default');
  assert.ok(idx113.includes('<button data-mode="room" class="tab" aria-pressed="false"'),'room tab inactive by default');
  assert.ok(app113.includes("let mode='ai'"),'app mode defaults AI');
- assert.ok(idx113.includes('20270101v114'),'v113 cache');
+ assert.ok(idx113.includes('20270101v133'),'v113 cache');
 }
+
+// v115 localized story text (13 langs), old duplicate article removed
+{
+ const idx115=fs.readFileSync(path.join(__dirname,'public/index.html'),'utf8');
+ const i18n115=fs.readFileSync(path.join(__dirname,'public/i18n.js'),'utf8');
+ const css115=fs.readFileSync(path.join(__dirname,'public/skin2.css'),'utf8');
+ assert.ok(idx115.includes('data-i18n="storyChapter1Text"')&&idx115.includes('story-map-label'),'localized story text layer in DOM');
+ assert.ok(!idx115.includes('故事背景')&&!idx115.includes('最終章')&&!idx115.includes('data-story-diagram'),'old duplicate long article removed');
+ assert.ok(!i18n115.includes("article.innerHTML=I18N_STORY"),'no english-fallback article replacement');
+ assert.ok(css115.includes('.story-map-label')&&css115.includes('.story-chapter-crop'),'story label + crop styles');
+ const I115=require('./public/i18n.js');
+ assert.strictEqual(I115.langs.length,13,'13 languages');
+ for(const l of I115.langs)for(const k of ['storyContinent','storyFrost','storyRifts','storyMagma','storyChapter1','storyChapter1Text'])
+   assert.ok(I115.dict[l.code][k],l.code+' '+k);
+ assert.ok(idx115.includes('20270101v133'),'v115 cache');
+ assert.ok(css115.includes('v118 AI setup')&&css115.includes('.setup-difficulty-panel{flex:1 1 0'),'v118 AI three groups equal height');
+}
+
+// v119 recommended badge clearance above the 36
+{
+ const css119=fs.readFileSync(path.join(__dirname,'public/skin2.css'),'utf8');
+ const idx119=fs.readFileSync(path.join(__dirname,'public/index.html'),'utf8');
+ assert.ok(css119.includes('v119 recommended badge clearance')&&css119.includes('.setup-board-panel .opt-card{padding-top:clamp(15px,2.4dvh,18px);padding-bottom:clamp(4px,1dvh,8px);border-width:2px}'),'badge clear of 36');
+ assert.ok(idx119.includes('20270101v133'),'v119 cache');
+ const flow120=fs.readFileSync(path.join(__dirname,'public/flow.js'),'utf8');
+ assert.ok(flow120.includes('v120: shrink a whole option row together')&&flow120.includes("q('#fSetup .opt-row,#fSetup .deal-row')"),'v120 uniform sibling type sizes');
+  assert.ok(css119.includes('.setup-board-panel .opt-card{padding-top:clamp(15px,2.4dvh,18px);padding-bottom:clamp(4px,1dvh,8px);border-width:2px}')&&!css119.includes('.opt-card.rec .opt-num{margin-top:4px}'),'v121 board content aligned, badge clear');
+}
+{const fs=require('fs');const css=fs.readFileSync('public/skin2.css','utf8');assert.ok(css.includes('.rec-badge{top:1px;transform:translate(-50%,-82%)}'),'v122 badge sits on border');}
+
+{const fs=require('fs');const flow=fs.readFileSync('public/flow.js','utf8');const css=fs.readFileSync('public/skin2.css','utf8');assert.ok(flow.includes("'在線好友','在線好友','Online friends'"),'v123 friends online label');assert.ok((flow.match(/online:\[([^\]]+)\]/)[1].match(/'/g)||[]).length===26,'v123 online 13 langs');assert.ok(css.includes('#fLobby .online-slot{left:844px!important;width:480px!important;top:190px!important;text-align:right!important;padding-right:64px'),'v123 online slot aligned right');}
+
+{const fs=require('fs');const flow=fs.readFileSync('public/flow.js','utf8');const idx=fs.readFileSync('public/index.html','utf8');assert.ok(idx.includes('id="onlineDialog"')&&idx.includes('id="onlineList"'),'v124 online dialog');assert.ok(flow.includes('openOnlineDialog')&&flow.includes("filter(f=>f.online)"),'v124 online list filters online');assert.ok(flow.includes('onlineEmpty:['),'v124 online empty 13 langs');assert.ok(idx.includes('20270101v133'),'v124 cache');}
+
+{const fs=require('fs');const flow=fs.readFileSync('public/flow.js','utf8');assert.ok(flow.includes("'可玩局數','可玩局數','Games left'"),'v124 games left label');assert.ok((flow.match(/battles:\[([^\]]+)\]/)[1].match(/'/g)||[]).length===26,'v124 battles 13 langs');}
+
+{const fs=require('fs');const flow=fs.readFileSync('public/flow.js','utf8');const idx=fs.readFileSync('public/index.html','utf8');const css=fs.readFileSync('public/skin2.css','utf8');
+ assert.ok(flow.includes("data-online-act=\"${wait?'join':'spectate'}\"")&&flow.includes('onlineJoin:[')&&flow.includes('onlinePwPrompt:['),'v125 online join/spectate by status');
+ assert.ok((flow.match(/onlineJoin:\[([^\]]+)\]/)[1].match(/'/g)||[]).length===26,'v125 onlineJoin 13 langs');
+ assert.ok(flow.includes('/join-request')&&flow.includes('/spectate'),'v125 online actions call join-request + spectate');
+ assert.ok(idx.includes('id="onlineMsg"')&&css.includes('.online-act'),'v125 online msg + button style');
+ assert.ok(idx.includes('20270101v133'),'v125 cache');}
+
+{const fs=require('fs');const css=fs.readFileSync('public/skin2.css','utf8');const idx=fs.readFileSync('public/index.html','utf8');
+ assert.ok(css.includes('#fLobby .online-slot{padding-right:116px}'),'v126 online friends moved inward');
+ assert.ok(css.includes('body:not(.in-game) .sign .globe-btn{right:26px}'),'v126 globe moved inward');
+ assert.ok(idx.includes('left:1239px'),'v129 globe hot zone at annotated position');
+ assert.ok(idx.includes('20270101v133'),'v126 cache');}
+
+{const fs=require('fs');const css=fs.readFileSync('public/skin2.css','utf8');const idx=fs.readFileSync('public/index.html','utf8');
+ assert.ok(css.includes('body:not(.in-game) .sign .globe-btn{right:31px}'),'v127 globe centred in panel');
+ assert.ok(css.includes('#fLobby .online-slot{left:979px!important;width:456px!important;text-align:center!important;padding-right:0}'),'v127 online friends centred under globe');
+ assert.ok(idx.includes('20270101v133'),'v127 cache');}
+
+
+{const fs=require('fs');const css=fs.readFileSync('public/skin2.css','utf8');const idx=fs.readFileSync('public/index.html','utf8');
+ assert.ok(css.includes('v128 top-right panel centre'),'v128 panel centre rule');
+ assert.ok(css.includes('#fLobby .online-slot{left:1132px!important;width:248px!important;top:158px!important'),'v128 online inside blue panel');
+ assert.ok(idx.includes('left:404px;top:298px;width:640px;height:112px'),'v130 friends hot zone at centre pill');
+ assert.ok(css.includes('v129 Man')&&css.includes('#fLobby .online-slot{left:1159px!important;width:220px!important;top:168px!important}'),'v129 annotated top-right position');
+ assert.ok(idx.includes('20270101v133'),'v128 cache');}
+
+{const fs=require('fs');const css=fs.readFileSync('public/skin2.css','utf8');const idx=fs.readFileSync('public/index.html','utf8');
+ assert.ok(css.includes('v130 D option'),'v130 D option rule');
+ assert.ok(css.includes('#fLobby .online-slot{left:724px!important;top:318px!important'),'v130 online pill centred high');
+ assert.ok(css.includes('v130 globe down')&&idx.includes('left:1239px;top:78px;width:140px;height:108px'),'v130 globe moved down, hot zone synced');
+ assert.ok(idx.includes('left:404px;top:298px;width:640px;height:112px'),'v130 pill hot zone synced');
+ assert.ok(fs.readFileSync('public/flow.js','utf8').includes('onlineN>0'),'v130 pill hidden at zero online');
+ assert.ok(idx.includes('20270101v133'),'v130 cache');}
+
+{const fs=require('fs');const css=fs.readFileSync('public/skin2.css','utf8');const idx=fs.readFileSync('public/index.html','utf8');
+ assert.ok(css.includes('v131 button unification'),'v131 button unification rule');
+ assert.ok(css.includes('#fLobby .online-slot{top:308px!important}'),'v131 pill a touch higher');
+ assert.ok(idx.includes('left:404px;top:298px;width:640px;height:112px'),'v131 pill hot zone synced');
+ assert.ok(css.includes('v130 globe down'),'v131 globe stays at v130 position');
+ assert.ok(idx.includes('20270101v133'),'v131 cache');}
+
+{const fs=require('fs');const css=fs.readFileSync('public/skin2.css','utf8');const idx=fs.readFileSync('public/index.html','utf8');
+ const flow=fs.readFileSync('public/flow.js','utf8');const i18n=fs.readFileSync('public/i18n.js','utf8');
+ assert.ok(flow.includes('k.scrollWidth>k.clientWidth+1'),'v132 fitSetupText detects nowrap overflow inside shrunk box');
+ assert.ok(css.includes('v132: deal buttons'),'v132 deal button containment rule');
+ assert.ok(!i18n.includes('對戰次數')&&!i18n.includes('对战次数')&&!flow.includes('對局次數'),'v132 old energy wording gone');
+ assert.ok(i18n.includes('唔扣可玩局數')&&flow.includes('唔扣可玩局數')&&i18n.includes('代幣同可玩局數併入'),'v132 tutorial/join/merge use 可玩局數');
+ assert.ok(idx.includes('20270101v133'),'v132 cache');}
+
+{const fs=require('fs');const idx=fs.readFileSync('public/index.html','utf8');
+ const i18n=fs.readFileSync('public/i18n.js','utf8');
+ const titles=[...i18n.matchAll(/"storyChapter1":\s*"([^"]*)"/g)].map(m=>m[1]);
+ assert.strictEqual(titles.length,13,'v133 story title 13 langs');
+ assert.ok(titles.every(t=>!/第一章|CHAPTER 01|Capítulo 01|Chapitre 01|Kapitel 01|บทที่ 01|Chương 01|Bab 01|제1장/.test(t)),'v133 no chapter wording in any language');
+ assert.ok(idx.includes('data-i18n="storyChapter1">數域覺醒<'),'v133 help story title without 第一章');
+ assert.ok(idx.includes('20270101v133'),'v133 cache');}
