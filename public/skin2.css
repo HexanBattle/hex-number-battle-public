@@ -131,14 +131,14 @@ body:not([data-view="home"]) .sign{display:none!important}
    made the bar taller/bigger than home on shorter viewports (home shrinks
    with height, other pages did not) — one shared scale for all 5 pages. */
 :root{--navbox:min(100vw,480px);
-  --navs:min(calc(100svh/2576),calc(var(--navbox)*1.1/1449));
+  --navs:min(calc(var(--vvh,100svh)/2576),calc(var(--navbox)*1.1/1449));
   --navw:calc(1449*var(--navs));--navh:calc(266*var(--navs))}
 .bottomnav{
   left:50%;right:auto;width:var(--navbox);transform:translateX(-50%);
   /* Exactly the home strip height (266 design px): adding the safe-area
      inset here made the other four pages taller than home and shifted
      the label baseline away from the icons. */
-  padding:0!important;height:var(--navh);bottom:0;overflow:hidden;
+  padding:0!important;height:var(--navh);bottom:var(--vvb,0px);overflow:hidden;
   background:#050d1c!important;border-top:0;box-shadow:none}
 .bottomnav::before{content:none}
 /* Each button shows ITS OWN cell of the same 5-icon set: the sprite is
@@ -166,7 +166,7 @@ body:not([data-view="home"]) .sign{display:none!important}
   transform:translateX(calc(-50% + (var(--i) - 2)*(var(--navw) - var(--navbox))/5));
   font-size:calc(40*var(--navs))!important;line-height:1.4!important;white-space:nowrap;overflow:visible}
 html,body{overscroll-behavior:none}
-body[data-view="home"]:not(.in-game){height:100svh;overflow:hidden;position:fixed;inset:0;width:100%}
+body[data-view="home"]:not(.in-game){height:var(--vvh,100svh);overflow:hidden;position:fixed;inset:0;width:100%}
 body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 
 /* Plain number tiles: clear solid centre, faction border only.
@@ -185,7 +185,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 
 /* Reference score frame (2026-12-28): cleaned designer frame asset,
    dynamic name/score overlaid; no 攻/守 badges. */
-.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v133) center/100% 100% no-repeat;margin:4px -4px 40px}
+.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v143) center/100% 100% no-repeat;margin:4px -4px 40px}
 /* Symmetric score boxes around the VS centre (frame 1179 wide, centre
    589.5): blue box 250-510, red box 669-929, both 260 wide, centres
    380/799 = centre -/+209.5. Name + score centred in each box, same
@@ -296,7 +296,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 .rules .rflip-badge,.rkeep-badge{transition:opacity .3s}
 .rules .rkeep-tile.keep-pulse{animation:rkp .45s ease-in-out}
 @keyframes rkp{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
-.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v133) center/100% 100% no-repeat;margin-bottom:4px}
+.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v143) center/100% 100% no-repeat;margin-bottom:4px}
 .rules .rscore-side{position:absolute;top:19%;width:22.05%;height:62%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;min-width:0;overflow:visible;text-align:center}
 .rules .blue-side{left:21.2%}.rules .red-side{left:56.75%}
 .rules .rscore-name{width:100%;text-align:center;font-weight:700;font-size:clamp(8px,2.8cqi,11px);line-height:1.3;color:#e8f6ff;white-space:nowrap;overflow:visible;max-width:none}
@@ -500,7 +500,7 @@ body[data-view="home"]:not(.in-game) .home-version{display:block}
    remaining height (preserveAspectRatio meet scales short/medium/long);
    chat is a small floating icon, expanded as an overlay so neither the
    collapsed bar nor the input compresses/covers the hand in layout. */
-body.in-game{height:100dvh;min-height:100dvh;overflow:hidden;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+body.in-game{height:var(--vvh,100dvh);min-height:var(--vvh,100dvh);overflow:hidden;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
 body.in-game #game{position:relative;display:flex;flex-direction:column;height:100%;max-height:100%;padding:10px 12px;overflow:hidden}
 body.in-game #game.hidden{display:none!important}
 body.in-game main,body.in-game .sign{display:none!important}
@@ -630,13 +630,13 @@ body.in-game #game{width:100%;max-width:min(100%,640px);margin:0 auto}
    top gap minus bottom nav), same border; content scrolls INSIDE the
    panel. Sign (globe/sfx, home only) floats over the panel top-right
    instead of pushing it down; playerbar leaves room for the buttons. */
-body:not(.in-game){position:fixed;inset:0;width:100%;height:100svh;overflow:hidden;
+body:not(.in-game){position:fixed;inset:0;width:100%;height:var(--vvh,100svh);overflow:hidden;
   padding:12px 12px calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 body:not(.in-game) .sign{position:fixed;z-index:60;top:12px;width:104px;min-height:52px;margin:0;padding:0;
   right:calc((100vw - min(calc(100vw - 24px),480px))/2 + 14px)}
 body:not([data-view="home"]) .sign{display:none!important}
 #lobby{width:min(100%,480px);margin:0 auto;padding:14px;
-  height:calc(100svh - 12px - var(--navh) - env(safe-area-inset-bottom) - 10px);
+  height:calc(var(--vvh,100svh) - 12px - var(--navh) - env(safe-area-inset-bottom) - 10px);
   overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 #lobby::-webkit-scrollbar{display:none}
 #view-home .playerbar{width:calc(100% - 104px)}
@@ -1175,6 +1175,11 @@ body.setup-open #fLobby{display:none!important}
   box-shadow:inset 0 0 8px rgba(0,0,0,.55)}
 #fLobby .energy-pips i.on{border-color:#9be7ff;background:linear-gradient(180deg,#b8f3ff,#35c8f5 55%,#1599d8);
   box-shadow:0 0 12px rgba(56,200,255,.85),inset 0 0 8px rgba(255,255,255,.75)}
+/* v137 countdown mm:ss right of the pips, same row height, tabular digits */
+#fLobby .energy-timer{position:absolute;left:1026px;top:124px;width:138px;height:48px;
+  display:flex;align-items:center;justify-content:center;pointer-events:none;
+  font-size:40px;font-weight:800;letter-spacing:1px;color:#9be7ff;
+  font-variant-numeric:tabular-nums;text-shadow:0 2px 6px rgba(0,0,0,.8),0 0 10px rgba(56,200,255,.45)}
 
 
 /* v112 level XP frame: exact original segment silhouettes/facets extracted
@@ -1362,3 +1367,22 @@ body:not(.in-game) .sign .globe-btn{top:calc(min(10.02vw,5.13dvh,48.1px) - 16px)
    row-wide shrink in fitSetupText keeps sibling sizes identical. */
 #dealPanel .deal-btn{min-width:0;padding-left:6px;padding-right:6px}
 #dealPanel .deal-btn span,#dealPanel .deal-btn small{max-width:100%;text-align:center}
+
+/* v138 in-game confirm/prompt modal: slanted buttons, primary/secondary/danger */
+.hex-dialog{border:none;padding:0;background:transparent;max-width:min(92vw,420px);width:100%}
+.hex-dialog::backdrop{background:rgba(2,8,20,.72);backdrop-filter:blur(3px)}
+.hex-dialog-sheet{background:linear-gradient(180deg,#122a4a,#0a1a30);border:2px solid rgba(125,211,252,.45);
+ border-radius:16px;padding:22px 20px 18px;color:#eaf6ff;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.hex-dialog-sheet p{margin:0 0 18px;font-size:16px;line-height:1.55;font-weight:700;text-align:center}
+.hex-dialog-sheet input{width:100%;box-sizing:border-box;height:48px;margin:0 0 16px;padding:0 14px;
+ border-radius:10px;border:2px solid rgba(125,211,252,.5);background:#081426;color:#fff;font-size:16px}
+.hex-dialog-actions{display:flex;gap:12px}
+.hex-btn{flex:1;height:52px;border:none;cursor:pointer;font-size:16px;font-weight:900;
+ clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%)}
+.hex-btn.primary{background:linear-gradient(180deg,#ffe08a,#e8b93e);color:#201503}
+.hex-btn.secondary{background:linear-gradient(180deg,#1d3a5f,#122a4a);color:#b9d9f2;box-shadow:inset 0 0 0 2px rgba(125,211,252,.5)}
+.hex-btn.danger{background:linear-gradient(180deg,#7f1d1d,#450a0a);color:#fecaca;box-shadow:inset 0 0 0 2px rgba(248,113,113,.6)}
+
+/* v143: browser bottom toolbar — fixed screens/nav follow visualViewport */
+.screen{height:var(--vvh,100svh);bottom:auto}
+.bottomnav{bottom:var(--vvb,0px)}

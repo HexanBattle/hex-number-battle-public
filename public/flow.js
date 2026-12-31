@@ -257,10 +257,12 @@ function fitSetupText(){
     const size=parseFloat(getComputedStyle(sm).fontSize)||14;
     if(size<=9.5)break;sm.style.fontSize=(size-0.5)+'px';}}
 }
+function syncViewport(){const vv=window.visualViewport;const vh=vv?vv.height:innerHeight;const covered=vv?Math.max(0,innerHeight-vv.height-vv.offsetTop):0;document.documentElement.style.setProperty('--vvh',vh+'px');document.documentElement.style.setProperty('--vvb',Math.min(covered,160)+'px');}
+addEventListener('resize',syncViewport);window.visualViewport?.addEventListener('resize',()=>{syncViewport();try{layout();}catch(e){}});window.visualViewport?.addEventListener('scroll',syncViewport);syncViewport();
 function layout(){
   // 設計圖係 1449x2576 (9:16)，手機通常更高：唔好上下留黑邊。
   // 闊度最多裁 10% 兩邊，中段再輕微拉高填滿剩餘高度，熱區同圖一齊變形所以仍然對位。
-  const w=Math.max(280,Math.min(innerWidth||480,document.documentElement.clientWidth||innerWidth||480,480)); const probe=document.createElement('div');probe.style.cssText='position:fixed;height:100svh;width:0;visibility:hidden';document.body.appendChild(probe);const h=Math.min(probe.offsetHeight||innerHeight,document.documentElement.clientHeight||innerHeight,innerHeight);probe.remove(); // svh stable + never taller than the fixed screen (no top crop)
+  const w=Math.max(280,Math.min(innerWidth||480,document.documentElement.clientWidth||innerWidth||480,480)); const probe=document.createElement('div');probe.style.cssText='position:fixed;height:100svh;width:0;visibility:hidden';document.body.appendChild(probe);const h=Math.min(probe.offsetHeight||innerHeight,document.documentElement.clientHeight||innerHeight,innerHeight,window.visualViewport?visualViewport.height:innerHeight);probe.remove(); // svh stable + never taller than the fixed screen (no top crop)
   const s=Math.min(h/2576,(w/1449)*1.1), left=(innerWidth-w)/2+(w-1449*s)/2; // centre 480 cap in full viewport (desktop was left-aligned)
   const topH=300*s, botH=(2576-2310)*s;
   q('.part:not(.setup-part)').forEach(p=>{
@@ -323,16 +325,32 @@ function mark(){
   // v130: no online friends -> pill (and its hot zone) fully hidden.
   q('#fLobby .online-slot').forEach(e=>{e.style.visibility=onlineN>0?'':'hidden';});
   q('#fLobby [data-act="friends"]').forEach(e=>{e.style.display=onlineN>0?'':'none';});
-  q('[data-flow="full"]').forEach(e=>{e.style.visibility=(u.energy??5)<5?'hidden':'';});
+  q('[data-flow="full"]').forEach(e=>{e.style.visibility='hidden';}); // v139: full = blank, no text
   // v108: lobby art has five lit pips baked in; overlay live pips so the
   // lights always match the numeric battle count (4/5 = four lit).
   const energyLit=Math.max(0,Math.min(5,Math.round(u.energy??5)));
+  // v137: countdown to next +1 (mm:ss) in the empty slot right of the
+  // five pips; only while not full. Server nextEnergyAt is the source.
+  const nextAt=(u.energy??5)<5?Number(u.nextEnergyAt||0):0;
+  const remainSec=nextAt?Math.ceil((nextAt-Date.now())/1000):0;
+  if(nextAt&&remainSec<=0&&!window.__energyRefreshing){
+    window.__energyRefreshing=true;
+    const done=()=>{window.__energyRefreshing=false;};
+    if(typeof refreshWallet==='function')refreshWallet().then(done,done);else done();
+  }
+  const timerTxt=nextAt&&remainSec>0
+    ?String(Math.floor(remainSec/60)).padStart(2,'0')+':'+String(remainSec%60).padStart(2,'0'):'';
   q('#fLobby .st').forEach(st=>{
     let pips=st.querySelector('.energy-pips');
     if(!pips){pips=document.createElement('span');pips.className='energy-pips';pips.setAttribute('aria-hidden','true');
       pips.innerHTML='<i></i>'.repeat(5);st.appendChild(pips);}
     [...pips.children].forEach((pip,i)=>pip.classList.toggle('on',i<energyLit));
     pips.dataset.lit=String(energyLit);
+    let timer=st.querySelector('.energy-timer');
+    if(!timer){timer=document.createElement('span');timer.className='energy-timer';st.appendChild(timer);}
+    if(timer.textContent!==timerTxt)timer.textContent=timerTxt;
+    timer.style.visibility=timerTxt?'':'hidden';
+    timer.dataset.remain=String(Math.max(0,remainSec));
   });
   // v112: level frame is extracted from the original lobby art itself.
   // Silver/gold assets share the exact six segment silhouettes and facet
@@ -340,7 +358,7 @@ function mark(){
   // along that segment's centreline, so fill follows the frame shape with
   // a boundary perpendicular to the border (no approximate polygon overlay).
   const xpPct=u.xpForNextLevel?Math.max(0,Math.min(1,(u.xpIntoLevel||0)/u.xpForNextLevel))
-    :(u.level>=10?1:Math.max(0,Math.min(1,((u.xp||0)%500)/500)));
+    :(u.level>=10?1:0);
   // [segment polygon, centreline, cumulative start incl. small gaps]
   const levelSegs=[
     ['155,275 200,250 200,230 155,256','M155 270 L205 235',0],
@@ -361,9 +379,9 @@ function mark(){
         `<clipPath id="lvlClip${bi}-${i}"><polygon points="${pts}"></polygon></clipPath>`+
         `<mask id="lvlMask${bi}-${i}" maskUnits="userSpaceOnUse" x="38" y="30" width="234" height="252">`+
         `<path class="level-progress-mask-seg" data-start="${start}" d="${d}"></path></mask>`).join('')+'</defs>'+
-        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270101v133" x="38" y="30" width="234" height="252"></image>'+
+        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270101v143" x="38" y="30" width="234" height="252"></image>'+
         levelSegs.map((_,i)=>
-        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270101v133" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
+        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270101v143" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
       st.appendChild(badge);}
     const target=xpPct*levelHalfLen;
     badge.querySelectorAll('.level-progress-mask-seg').forEach(segEl=>{
@@ -498,7 +516,7 @@ function renderOnlineList(){
 }
 async function onlineListAction(b){
   const code=b.dataset.code, priv=!!b.dataset.private;
-  const pw=priv?window.prompt(flowText('onlinePwPrompt')):null;
+  const pw=priv?await window.hexPrompt(flowText('onlinePwPrompt')):null;
   if(priv&&pw===null)return;
   b.disabled=true; $('onlineMsg').textContent='';
   try{

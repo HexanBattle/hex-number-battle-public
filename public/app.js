@@ -10,6 +10,34 @@ const ICONS=window.SpecialIcons; // detailed SVG icons, one colour/glow per card
 let mode='ai', session=null, state=null, selected=null, poll=null, gameMenuOpen=false;
 let tutorial=null; // client-only guided game: no server, no energy/record/XP/tokens
 const sfx=(n,d)=>{try{window.HexSfx&&window.HexSfx.play(n,d);}catch(e){}};
+// v138: in-game modal replaces native dialogs (no browser
+// "disable dialogs" option). Cancel/backdrop/Esc resolves false/null.
+const HEX_DIALOG_LABELS={cancel:['取消','取消','Cancel','キャンセル','취소','取消','Cancelar','Cancelar','Annuler','Abbrechen','ยกเลิก','Hủy','Batal'],
+ ok:['確定','確定','Confirm','確定','확인','确定','Confirmar','Confirmar','Confirmer','Bestätigen','ยืนยัน','Xác nhận','Konfirmasi']};
+const HEX_DIALOG_LANGS=['zh-HK','zh-TW','en','ja','ko','zh-CN','es','pt','fr','de','th','vi','id'];
+function hexDialog(msg,{input=false,danger=false}={}){
+  return new Promise(done=>{
+    const d=$('hexDialog'),inp=$('hexDialogInput');
+    const li=Math.max(0,HEX_DIALOG_LANGS.indexOf(window.I18N?.lang||'zh-HK'));
+    $('hexDialogMsg').textContent=msg;
+    $('hexDialogCancel').textContent=HEX_DIALOG_LABELS.cancel[li];
+    const ok=$('hexDialogOk');ok.textContent=HEX_DIALOG_LABELS.ok[li];
+    ok.className='hex-btn '+(danger?'danger':'primary');
+    inp.hidden=!input;inp.value='';
+    let settled=false;
+    const end=v=>{if(settled)return;settled=true;try{d.close();}catch(e){}done(v);};
+    ok.onclick=()=>end(input?inp.value:true);
+    $('hexDialogCancel').onclick=()=>end(input?null:false);
+    d.oncancel=e=>{e.preventDefault();end(input?null:false);};
+    d.onclick=e=>{if(e.target===d)end(input?null:false);};
+    inp.onkeydown=e=>{if(e.key==='Enter')end(inp.value);};
+    if(d.open)d.close();
+    d.showModal();
+    if(input)setTimeout(()=>inp.focus(),50);
+  });
+}
+window.hexConfirm=(msg,opts)=>hexDialog(msg,opts);
+window.hexPrompt=msg=>hexDialog(msg,{input:true});
 let sfxMoveSeen=null,sfxOwnMove=false,sfxEndSeen=null;
 const hexReturningPlayer=!!(localStorage.getItem('hexDeviceId')||localStorage.getItem('hexName'));
 let deviceId=localStorage.getItem('hexDeviceId');
@@ -37,7 +65,7 @@ function rulesDemo(){
   atk.classList.remove('hex-drop-in');pulse.classList.remove('pulse-ring');
   atk.setAttribute('opacity','0');pulse.setAttribute('opacity','0');
   flips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270101v133');});
+    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270101v143');});
   keeps.forEach(g=>g.classList.remove('keep-pulse'));
   fb.concat(kb).forEach(g=>g.setAttribute('opacity','0'));
   if(stage){stage.textContent=t('rStagePlace');stage.setAttribute('fill','#bae6fd');}
@@ -45,7 +73,7 @@ function rulesDemo(){
   const cells=[...document.querySelectorAll('.rscore-cell')];
   const scoreFlips=[...document.querySelectorAll('.rscore-flip')];
   scoreFlips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270101v133');});
+    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270101v143');});
   const moves=[...document.querySelectorAll('.rmove-cell')].sort((a,b)=>a.dataset.move-b.dataset.move);
   const empties=[...document.querySelectorAll('.rscore-empty')];
   const rings=[...document.querySelectorAll('.rcount-ring')];
@@ -72,7 +100,7 @@ function rulesDemo(){
         void g.getBBox;g.classList.add('flip-anim');
         const ring=rings[cells.indexOf(g)];if(ring)ring.classList.add('on');
         rulesTimers.push(setTimeout(()=>{g.querySelector('.rscore-flip-img')
-          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270101v133');},325));
+          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270101v143');},325));
       });
       if(scap)scap.textContent=t('rScoreFlipCap',{name:cell.dataset.owner==='blue'?'Blu':'Rex',
         val:cell.dataset.val,flip:cell.dataset.flip,gain:cell.dataset.gain,
@@ -95,7 +123,7 @@ function rulesDemo(){
     if(stage){stage.textContent=t('rStageFlip');stage.setAttribute('fill','#7eeeff');}
     flips.forEach((g,i)=>rulesTimers.push(setTimeout(()=>{
       void g.getBBox;g.classList.add('flip-anim');
-      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270101v133');
+      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270101v143');
         if(fb[i])fb[i].setAttribute('opacity','1');},325);
     },i*220)));
   },1900));
@@ -457,7 +485,7 @@ $('name').addEventListener('change',async()=>{
 });
 $('logoutBtn').onclick=async()=>{
   if(guestHasProgress(currentUser)&&
-     !confirm(t('logoutConfirm')))return;
+     !await hexConfirm(t('logoutConfirm'),{danger:true}))return;
   suppressLeavePrompt=true;
   await api('/api/auth/logout',{}); currentUser=null; renderAuth();
   $('authMsg').textContent=t('loggedOut');
@@ -513,12 +541,6 @@ document.querySelectorAll('[data-mode]').forEach(el=>el.onclick=()=>{
   $('joinBox').style.display=mode==='room'?'':'none';
   $('createBtn').textContent=t(mode==='room'?'startRoom':mode==='ai'?'startAI':'startLocal');
 });
-function openStory(){ const body=$('storyDialogBody');
-  if(body&&!body.hasChildNodes()){ const clone=$('storyArticle').cloneNode(true);
-    clone.removeAttribute('id'); body.appendChild(clone); }
-  $('story').showModal(); }
-$('storyBtn').onclick=openStory;
-$('storyBtn2').onclick=openStory;
 
 let recovering=false;
 async function recoverRoom(){
@@ -561,7 +583,7 @@ function myColor(){
 }
 // No battle counts left: offer 500 tokens to refill 1, then retry once.
 async function offerTicketRefill(retry){
-  if(!window.confirm(t('buyTicketPrompt')))return false;
+  if(!await hexConfirm(t('buyTicketPrompt')))return false;
   const d=await api('/api/tickets/buy',{});
   if(d.account)currentUser=d.account;
   refreshWallet();
@@ -658,7 +680,7 @@ $('revealBtn').onclick=()=>{
   $('revealBody').textContent=t((currentUser&&currentUser.revealCredits>0)?'revealConfirmBodyFree':'revealConfirmBody');
   const dlg=$('revealDialog');
   if(dlg&&dlg.showModal){if(!dlg.open)dlg.showModal();}
-  else if(confirm($('revealBody').textContent))sendReveal('request');
+  else hexConfirm($('revealBody').textContent).then(ok=>{if(ok)sendReveal('request');});
 };
 $('revealCancel').onclick=()=>$('revealDialog').close();
 $('revealConfirm').onclick=()=>{$('revealDialog').close();sendReveal('request');};
@@ -815,7 +837,7 @@ function render(){
     const tileKey=c.owner==='blue'||c.owner==='red'?c.owner
       :c.owner==='neutral'?'bombed-'+(c.prevOwner||'blue'):'empty';
     const tw=Math.sqrt(3)*size*0.98, th=size*2*0.98;
-    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270101v133" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
+    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270101v143" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
     const icon=c.owner==='special'
       ?ICONS.svg(c.copiedSpecial||c.special,{x:(x-tw/2).toFixed(1),y:(y-th/2).toFixed(1),
         width:tw.toFixed(1),height:th.toFixed(1),className:'board-special-icon',faction:c.specialOwner}):'';
@@ -1267,14 +1289,14 @@ $('friendsBox').addEventListener('click',async e=>{
       friendsData=await api('/api/friends/remove',{id:rem.dataset.friendRemove});
       renderFriends(); $('friendsMsg').textContent=t('friendRemoved');
     }else if(join){
-      const roomPassword=join.dataset.private?window.prompt(t('roomPasswordPrompt')):null;
+      const roomPassword=join.dataset.private?await hexPrompt(t('roomPasswordPrompt')):null;
       if(join.dataset.private&&roomPassword===null)return;
       join.disabled=true;
       await api(`/api/rooms/${join.dataset.friendJoin}/join-request`,{roomPassword:roomPassword||''});
       $('friendsMsg').textContent=t('friendJoinPending');
       loadFriends(true);
     }else if(spectate){
-      const roomPassword=spectate.dataset.private?window.prompt(t('roomPasswordPrompt')):null;
+      const roomPassword=spectate.dataset.private?await hexPrompt(t('roomPasswordPrompt')):null;
       if(spectate.dataset.private&&roomPassword===null)return;
       spectate.disabled=true;
       const d=await api(`/api/rooms/${spectate.dataset.friendSpectate}/spectate`,{roomPassword:roomPassword||''});
@@ -1370,7 +1392,7 @@ $('chatSendBtn').onclick=sendChat;
 $('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat();});
 $('chatPermanentBtn').onclick=async()=>{
   const opp=state&&state.opponent; if(!opp)return;
-  if(!confirm(t('chatPermanentConfirm')))return;
+  if(!await hexConfirm(t('chatPermanentConfirm')))return;
   $('chatPermanentBtn').disabled=true;
   try{
     const d=await api('/api/chat/permanent',{accountId:opp.accountId});
