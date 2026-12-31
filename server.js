@@ -60,6 +60,8 @@ const STARTER_TOKENS = 300, WIN_TOKENS = 100, REVEAL_COST = 200;
 const TICKET_TOKEN_COST = 500; // 500 tokens refill 1 battle count (對戰次數)
 const BINDING_REWARD_TOKENS = 100; // one-time, first formal provider binding
 const XP_WIN = 100, XP_DRAW = 50, XP_LOSS = 30, XP_PER_LEVEL = 500, MAX_LEVEL = 10;
+function xpForLevel(level){ return XP_PER_LEVEL; }
+function xpToReachLevel(level){ return Math.max(0,(Math.min(MAX_LEVEL,level)-1)*XP_PER_LEVEL); }
 const TOKEN_PACKS = [ // legacy ids kept for /api/config compatibility
   { id:'pack_small', tokens:500 }, { id:'pack_large', tokens:1500 },
   { id:'pass_monthly', tokens:1000 },
@@ -154,7 +156,10 @@ function baseUrl(req){
 }
 
 // ---------------------------------------------------------------- accounts model
-function levelFromXp(xp){ return Math.min(MAX_LEVEL, 1 + Math.floor((xp||0)/XP_PER_LEVEL)); }
+function levelFromXp(xp){ return Math.min(MAX_LEVEL, 1+Math.floor(Math.max(0,xp||0)/XP_PER_LEVEL)); }
+function xpProgress(xp){ const level=levelFromXp(xp);
+  if(level>=MAX_LEVEL) return { level, into:XP_PER_LEVEL, need:null };
+  return { level, into:Math.max(0,(xp||0)-xpToReachLevel(level)), need:XP_PER_LEVEL }; }
 function normalizeAccount(a){
   a.providers = a.providers || {};
   if (a.deviceId && !a.providers.guest)
@@ -263,8 +268,8 @@ function publicAccount(a, full){
     energy:a.energy, energyCap:ENERGY_CAP,
     nextEnergyAt: a.energy>=ENERGY_CAP ? null : a.energyUpdatedAt+ENERGY_REGEN_MS,
     tokens:a.tokens, xp:a.xp, level,
-    xpIntoLevel: level>=MAX_LEVEL ? XP_PER_LEVEL : a.xp % XP_PER_LEVEL,
-    xpForNextLevel: level>=MAX_LEVEL ? null : XP_PER_LEVEL,
+    xpIntoLevel: xpProgress(a.xp).into,
+    xpForNextLevel: xpProgress(a.xp).need,
     wins:a.wins, losses:a.losses, draws:a.draws,
     matchCount:(a.history||[]).length, hasProgress:accountHasProgress(a),
     revealCredits:a.revealCredits||0, unlockedSpecials:a.unlockedSpecials||[],
@@ -884,11 +889,11 @@ function adminEditPlayer(acct, body, adminLabel){
   // Level is derived from XP. Setting level alone moves XP to that level
   // keeping progress inside the level; setting both must agree.
   if (next.level !== undefined && next.xp === undefined)
-    next.xp = (next.level - 1) * XP_PER_LEVEL + (acct.xp % XP_PER_LEVEL);
+    next.xp = xpToReachLevel(next.level) + Math.min(xpProgress(acct.xp).into, xpForLevel(next.level)-1);
   if (next.level !== undefined && next.xp !== undefined &&
       levelFromXp(next.xp) !== next.level)
     return { status:400, error:'level_xp_mismatch',
-      message:'等級同經驗唔夾：等級由經驗計算，500 XP 一級，最高 Lv.10。' };
+      message:'等級同經驗唔夾：等級由經驗計算，500 XP一級，最高 Lv.10。' };
   refreshEnergy(acct);
   const before = { name:acct.name, level:levelFromXp(acct.xp), xp:acct.xp,
     tokens:acct.tokens, energy:acct.energy,
@@ -2970,7 +2975,7 @@ const server = http.createServer(async (req,res)=>{
         // so both decks stay identical. Game has not started (waiting),
         // so rebuild board/decks now with the agreed pool.
         const joinerLevel=levelFromXp(acct.xp);
-        room.poolLevel=Math.min(10,Math.max(room.creatorLevel||room.game.level,joinerLevel));
+        room.poolLevel=Math.min(MAX_LEVEL,Math.max(room.creatorLevel||room.game.level,joinerLevel));
         room.poolUnlocked=[...new Set([...(room.creatorUnlocked||[]),
           ...(acct.unlockedSpecials||[])])];
         room.game=newGame({sizeKey:room.game.sizeKey,
@@ -3066,7 +3071,7 @@ const server = http.createServer(async (req,res)=>{
         }
         room.players.red={name:acct.name,accountId:acct.id,token:uid()};
         const joinerLevel=levelFromXp(acct.xp);
-        room.poolLevel=Math.min(10,Math.max(room.creatorLevel||room.game.level,joinerLevel));
+        room.poolLevel=Math.min(MAX_LEVEL,Math.max(room.creatorLevel||room.game.level,joinerLevel));
         room.poolUnlocked=[...new Set([...(room.creatorUnlocked||[]),
           ...(acct.unlockedSpecials||[])])];
         room.game=newGame({sizeKey:room.game.sizeKey,
@@ -3198,7 +3203,7 @@ if (require.main===module){
 module.exports={ server, store, PersistentStore, newGame, applyMove, scores, copyEffectOptions, aiMove, chooseAiMove, evaluateBoard, sanitizeAiProfile, sanitizeAiDifficulty, learnFromPlayerMove,
   _test:{ resolveProviderLogin, mergeAccounts, awardIfFinished, createAccount,
     grantBindingReward, BINDING_REWARD_TOKENS,
-    getOrCreateGuestAccount, publicAccount, levelFromXp, accountHasProgress, appleClientSecret,
+    getOrCreateGuestAccount, publicAccount, levelFromXp, xpForLevel, xpToReachLevel, xpProgress, SPECIAL_POOL, MAX_LEVEL, accountHasProgress, appleClientSecret,
     adminConfig, adminEditPlayer, adminPlayerSummary, adminPlayerChats,
     canViewPlayerChats, createStaffAccount,
     ensureBootstrapStaff, claimOffer, grantToPlayer, validateOfferBody,
