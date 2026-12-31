@@ -73,6 +73,11 @@ const FLOW_ROWS={
  privateTag:['🔒 私人房','🔒 私人房','🔒 Private','🔒 プライベート','🔒 비공개','🔒 私人房','🔒 Privada','🔒 Privada','🔒 Privé','🔒 Privat','🔒 ส่วนตัว','🔒 Riêng tư','🔒 Privat'],
  joinPending:['已申請，等房主確認…','已申請，等房主確認…','Request sent — waiting for the host…','申請済み、ホストの確認待ち…','신청 완료, 방장 확인 대기 중…','已申请，等房主确认…','Solicitud enviada, esperando al anfitrión…','Pedido enviado, à espera do anfitrião…','Demande envoyée, en attente de l’hôte…','Anfrage gesendet, warte auf Gastgeber…','ส่งคำขอแล้ว รอเจ้าของห้อง…','Đã gửi yêu cầu, chờ chủ phòng…','Permintaan terkirim, menunggu host…'],
  collection:['功能牌圖鑑 · 最高 Lv10','功能牌圖鑑 · 最高 Lv10','Special cards · Max Lv10','特殊カード図鑑 · 最大Lv10','특수 카드 도감 · 최대 Lv10','功能牌图鉴 · 最高 Lv10','Cartas especiales · Máx. Lv10','Cartas especiais · Máx. Lv10','Cartes spéciales · Max Lv10','Spezialkarten · Max. Lv10','การ์ดพิเศษ · สูงสุด Lv10','Thẻ đặc biệt · Tối đa Lv10','Kartu spesial · Maks Lv10'],
+ pwSet:['已設定','已設定','Set','設定済み','설정됨','已设置','Definida','Definida','Définie','Gesetzt','ตั้งแล้ว','Đã đặt','Terpasang'],
+ pwNotSet:['未設定','未設定','Not set','未設定','미설정','未设置','Sin definir','Não definida','Non définie','Nicht gesetzt','ยังไม่ตั้ง','Chưa đặt','Belum diatur'],
+ pwConfirm:['確定','確定','Confirm','確定','확인','确定','Confirmar','Confirmar','Confirmer','Bestätigen','ยืนยัน','Xác nhận','Konfirmasi'],
+ pwClear:['清除','清除','Clear','クリア','지우기','清除','Borrar','Limpar','Effacer','Löschen','ล้าง','Xóa','Hapus'],
+ pwError:['密碼要 4–20 字，或者留空。','密碼要 4–20 字，或者留空。','Password must be 4–20 characters, or leave it blank.','パスワードは4〜20文字、または空欄にしてください。','비밀번호는 4–20자이거나 비워 두세요.','密码要 4–20 字，或者留空。','La contraseña debe tener 4–20 caracteres o estar vacía.','A senha deve ter 4–20 caracteres ou ficar vazia.','Le mot de passe doit contenir 4–20 caractères ou rester vide.','Passwort muss 4–20 Zeichen haben oder leer bleiben.','รหัสต้องมี 4–20 ตัวอักษร หรือเว้นว่าง','Mật khẩu phải có 4–20 ký tự hoặc để trống.','Kata sandi harus 4–20 karakter atau kosong.'],
  deleteFriend:['刪除好友','刪除好友','Remove friend','友達を削除','친구 삭제','删除好友','Eliminar amigo','Remover amigo','Supprimer l’ami','Freund entfernen','ลบเพื่อน','Xóa bạn','Hapus teman'],
  cancel:['取消','取消','Cancel','キャンセル','취소','取消','Cancelar','Cancelar','Annuler','Abbrechen','ยกเลิก','Hủy','Batal'],
  delete:['刪除','刪除','Delete','削除','삭제','删除','Eliminar','Excluir','Supprimer','Löschen','ลบ','Xóa','Hapus'],
@@ -122,6 +127,35 @@ const currentMode=()=>document.querySelector('.mode-tabs .tab.active')?.dataset.
 // themselves (masked edges, pedestals stay still), VS lightning pulses.
 q('#fLobby .part.mid .st').forEach(st=>st.insertAdjacentHTML('beforeend',
   '<div class="hero-anim blu" aria-hidden="true"></div><div class="hero-anim rex" aria-hidden="true"></div><div class="hero-anim vs" aria-hidden="true"></div>'));
+
+// v101 setup rebuild: one continuous honeycomb backdrop + DOM panels.
+// The sliced setup art caused black bands between sections, inset panels
+// that never aligned with DOM panels, and a stretched collage look.
+// Panels/cards are now real DOM (same data-act/data-flow wiring), full
+// width, even small gaps, original card proportions, password collapsed.
+(function buildSetup101(){
+  const fs=$('fSetup'); if(!fs||$('setupHead'))return;
+  const head=document.createElement('div');head.id='setupHead';
+  head.innerHTML='<button type="button" class="setup-back" data-act="back" aria-label="返回">‹</button>'
+    +'<div class="setup-title"><span data-flow="setupA">對局</span><i data-flow="setupB">設定</i></div>'
+    +'<div class="setup-wallet"><i class="coin-dot"></i><span class="vCoin"></span><b>⚔</b><span class="vEn"></span></div>';
+  const board=document.createElement('section');board.className='setup-panel setup-board-panel';
+  board.innerHTML='<div class="setup-phead"><h3 data-flow="boardSize">版圖大小</h3><p data-flow="boardHint">揀格數同對局長短</p></div>'
+    +'<div class="opt-row">'
+    +[['short','20','short','each10',''],['medium','36','medium','each18',' rec'],['long','50','long','each25',' red']].map(([v,n,a,b,c])=>
+      `<button type="button" class="opt-card${c}" data-act="size:${v}" aria-pressed="false">${v==='medium'?'<span class="rec-badge" data-flow="recommended">推薦</span>':''}<b class="opt-num">${n}</b><span class="opt-cells" data-flow="cells">格</span><small data-flow="${a}"></small><small data-flow="${b}"></small></button>`).join('')
+    +'</div>';
+  const special=document.createElement('section');special.className='setup-panel setup-special-panel';
+  special.innerHTML='<div class="setup-phead"><h3 data-flow="special">特別牌</h3><p data-flow="specialHint">揀特別牌模式</p></div>'
+    +'<div class="opt-row">'
+    +`<button type="button" class="opt-card" data-act="special:random" aria-pressed="false"><b class="opt-name" data-flow="random">隨機</b><small class="vMax"></small></button>`
+    +`<button type="button" class="opt-card" data-act="special:all" aria-pressed="false"><b class="opt-name" data-flow="all">全部</b><small data-flow="allHint">盡量放滿</small></button>`
+    +`<button type="button" class="opt-card" data-act="special:none" aria-pressed="false"><b class="opt-name" data-flow="none">唔用</b><small data-flow="noneHint">只用數字牌</small></button>`
+    +'</div>';
+  [head,$('roomTabs'),board,special,$('dealPanel'),$('joinRow'),$('joinPanel'),$('roomMainBtn'),$('friendPanel')]
+    .forEach(el=>{if(el)fs.appendChild(el);});
+})();
+
 function layout(){
   // 設計圖係 1449x2576 (9:16)，手機通常更高：唔好上下留黑邊。
   // 闊度最多裁 10% 兩邊，中段再輕微拉高填滿剩餘高度，熱區同圖一齊變形所以仍然對位。
@@ -142,60 +176,14 @@ function layout(){
   // panel as its own section between special and GO (no overlap, one screen).
   const DEAL_H=340,GAP=36,TAB_H=210,MAIN_H=280;
   const room=setup&&currentMode()==='room', joinTab=room&&roomTab==='join';
-  if(room){
-    // v92 mockup-v4 proportions: full-width frame (content ~95% of phone
-    // width, not the old 270px column), cards sized like the mockup, main
-    // button clear of the bottom nav. Art slices are cropped to their card
-    // area and gently squashed vertically so everything fits one screen.
-    const ss=Math.min((w/1449)*1.1,480/1449), sl=(innerWidth-w)/2+(w-1449*ss)/2;
-    const availR=Math.max(420,h-16); // setup frame is full-screen (nav art covered)
-    const cw=Math.min(w-28,452), cx=(innerWidth-cw)/2, gap=8;
-    let y=4;
-    const placePx=(el,hh)=>{el.style.cssText=`left:${cx}px;top:${y}px;width:${cw}px;height:${hh}px`;y+=hh+gap;};
-    const art=(p,y0,y1,hh)=>{p.style.display='';p.style.cssText=`width:${1449*ss}px;height:${hh}px;left:${sl}px;top:${y}px;opacity:1`;
-      p.firstChild.style.transform=`scale(${ss},${hh/(y1-y0)}) translateY(${-y0}px)`;y+=hh+gap;};
-    const parts={};q('#fSetup .setup-part').forEach(p=>parts[p.dataset.y0]=p);
-    if(!joinTab){
-      const small=availR<700,tabH=small?42:46,dealH=small?86:92,joinH=small?100:112,mainH=small?50:56;
-      const fixed=tabH+dealH+joinH+mainH+gap*7;
-      const artTotal=Math.max(300,availR-fixed);
-      const titleH=artTotal*240/1530, boardH=artTotal*680/1530, specH=artTotal-titleH-boardH;
-      art(parts['0'],80,320,titleH);
-      placePx($('roomTabs'),tabH);
-      art(parts['360'],400,1080,boardH);
-      art(parts['1130'],1170,1780,specH);
-      parts['1820'].style.display='none';
-      const dp=$('dealPanel');dp.style.cssText=`left:${cx}px;top:${y}px;width:${cw}px;height:${dealH}px;--ds:${ss*0.82}`;y+=dealH+gap;
-      placePx($('joinRow'),joinH);
-      placePx($('roomMainBtn'),mainH);
-    }else{
-      const tabH=availR<700?42:46,joinH=Math.min(318,Math.round(availR*0.40)),mainH=availR<700?50:58,titleH=availR<700?52:64;
-      art(parts['0'],80,320,titleH);
-      placePx($('roomTabs'),tabH);
-      parts['360'].style.display='none';parts['1130'].style.display='none';parts['1820'].style.display='none';
-      placePx($('joinPanel'),joinH);
-      placePx($('roomMainBtn'),mainH);
-      const fh=Math.max(120,availR-y);
-      placePx($('friendPanel'),fh);
-    }
+  if(setup){
+    // v101: DOM flex layout (CSS) — no sliced art, no stretch, no black
+    // bands. Just record mode/tab/password state for CSS sizing.
+    const fs=$('fSetup');fs.dataset.mode=currentMode();fs.dataset.tab=roomTab;fs.dataset.pw='closed';
+    ['roomTabs','dealPanel','joinRow','joinPanel','friendPanel','roomMainBtn'].forEach(id=>{const el=$(id);if(el)el.removeAttribute('style');});
     return;
   }
-  // v90 dual tab: create = board/special/deal/password; join = code/
-  // password + game-friend rooms only. Title slice + tabs stay common.
-  const JOIN_H=0;
-  const TOTAL=2220+DEAL_H+(2)*GAP;
-  const navH=($('bottomNav')?.offsetHeight||0)+10, avail=Math.max(320,h-navH);
-  const ss=Math.min(avail/TOTAL,(w/1449)*1.1), sl=(innerWidth-w)/2+(w-1449*ss)/2;
-  const extra=Math.max(0,avail-TOTAL*ss), gapPx=GAP*ss+extra*0.18, dealPx=DEAL_H*ss+extra*0.18;
-  let y=extra*0.05;
-  q('#fSetup .setup-part').forEach(p=>{
-    const y0=+p.dataset.y0,y1=+p.dataset.y1;
-    p.style.display='';
-    p.style.cssText=`width:${1449*ss}px;height:${(y1-y0)*ss}px;left:${sl}px;top:${y}px;opacity:1`;
-    p.firstChild.style.transform=`scale(${ss},${ss}) translateY(${-y0}px)`;
-    y+=(y1-y0)*ss;
-    if(y1===1820){y+=gapPx;const dp=$('dealPanel');dp.style.cssText=`left:${sl+100*ss}px;top:${y}px;width:${1249*ss}px;height:${dealPx}px;--ds:${ss}`;y+=dealPx+gapPx;}
-  });
+  return;
 }
 function mark(){
   const mode=currentMode();
@@ -212,9 +200,13 @@ function mark(){
   $('roomEntries').hidden=true; // home GO opens dual-tab setup; no overlay entries covering GO
   const roomSetup=setup&&mode==='room'&&document.body.dataset.view==='home'&&!document.body.classList.contains('in-game')&&!document.body.classList.contains('in-tutorial');
   $('joinRow').hidden=!roomSetup||roomTab!=='create';
+  const pwt=$('pwToggle'); if(pwt){
+    const dlg=$('pwDialog'), committed=dlg&&dlg.open?(dlg.dataset.prev||''):($('createRoomPassword')?.value||'');
+    pwt.querySelector('.pw-state').textContent=(committed?'🔒 '+flowText('pwSet'):flowText('pwNotSet'));}
   $('roomTabs').hidden=!roomSetup; $('joinPanel').hidden=!roomSetup||roomTab!=='join'; $('friendPanel').hidden=!roomSetup||roomTab!=='join';
-  $('roomMainBtn').hidden=!roomSetup;
+  $('roomMainBtn').hidden=!(setup&&document.body.dataset.view==='home'&&!document.body.classList.contains('in-game')&&!document.body.classList.contains('in-tutorial'));
   $('dealPanel').style.display=(roomSetup&&roomTab==='join')?'none':'';
+  q('#fSetup .setup-panel').forEach(el=>{el.hidden=!!(roomSetup&&roomTab==='join');});
   q('#roomTabs .room-tab').forEach(b=>{const on=b.dataset.act==='tab:'+roomTab;b.classList.toggle('on',on);b.setAttribute('aria-selected',String(on));});
   const ml=$('roomMainLabel'), mk=roomTab==='join'?'mainJoin':'mainCreate';
   const mtxt=flowText(mk);
@@ -267,6 +259,7 @@ document.addEventListener('click',e=>{
   else if(a==='go-create'){roomTab='create';setup=true;}
   else if(a==='go-join'){roomTab='join';setup=true;}
   else if(a==='tab'){roomTab=v;layoutKey='';}
+  else if(a==='pw'){openPwDialog();}
   else if(a==='room-main'){
     if(roomTab==='join'){$('joinCode').value=$('fCode').value.toUpperCase();$('joinBtn').click();}
     else{setup=false;$('createBtn').click();}
@@ -302,6 +295,29 @@ async function friendRoomAction(b){
     if(e.message==='room_password_required'||e.message==='room_password_wrong')$('joinRoomPassword').focus();}
   finally{b.disabled=false;sync();}
 }
+// v102: private-room password is entered in a popup; the setup layout
+// never expands/shrinks for it. Cancel/Esc/backdrop restore the old value.
+function openPwDialog(){
+  const d=$('pwDialog'); if(!d||d.open)return;
+  d.dataset.prev=$('createRoomPassword').value; $('pwError').hidden=true;
+  d.showModal();
+  setTimeout(()=>{const i=$('createRoomPassword');i.focus();i.select();},60);
+}
+window.hexOpenPwDialog=openPwDialog;
+(function(){
+  const d=$('pwDialog'); if(!d)return;
+  const restore=()=>{$('createRoomPassword').value=d.dataset.prev||'';};
+  $('pwConfirm').onclick=()=>{
+    const v=$('createRoomPassword').value.trim();
+    if(v&&(v.length<4||v.length>20)){$('pwError').hidden=false;$('createRoomPassword').focus();return;}
+    $('createRoomPassword').value=v; $('pwError').hidden=true; d.close(); sync();
+  };
+  $('pwCancel').onclick=()=>{restore();d.close();sync();};
+  $('pwClear').onclick=()=>{$('createRoomPassword').value='';$('pwError').hidden=true;$('createRoomPassword').focus();};
+  d.addEventListener('cancel',()=>{restore();setTimeout(sync,0);});
+  d.addEventListener('click',e=>{if(e.target===d){restore();d.close();sync();}});
+  $('createRoomPassword').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('pwConfirm').click();}});
+})();
 window.confirmFriendRemove=id=>new Promise(done=>{
   const d=$('fDel'), f=((typeof friendsData!=='undefined'&&friendsData.friends)||[]).find(x=>String(x.id)===id);
   d.querySelector('p').textContent=flowText('deleteAsk',{name:f?f.name:''});
@@ -324,7 +340,7 @@ setInterval(()=>{try{if(flowLang!==(window.I18N?.lang||'')){flowLang=window.I18N
 
 // v88 keyboard: keep room blocks readable above the iOS keyboard.
 (function(){const jr=$('joinRow');if(!jr)return;const vv=window.visualViewport;
-function kb(){const open=jr.contains(document.activeElement)||$('joinPanel')?.contains(document.activeElement);document.body.classList.toggle('keyboard-open',open);
+function kb(){const open=$('joinPanel')?.contains(document.activeElement);document.body.classList.toggle('keyboard-open',open);
  if(vv){const covered=Math.max(0,innerHeight-vv.height-vv.offsetTop);document.documentElement.style.setProperty('--kb-covered',covered+'px');}
  if(open)setTimeout(()=>document.activeElement?.scrollIntoView({block:'center'}),60);}
 jr.addEventListener('focusin',kb);jr.addEventListener('focusout',()=>setTimeout(kb,80));

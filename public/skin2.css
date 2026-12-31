@@ -185,7 +185,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 
 /* Reference score frame (2026-12-28): cleaned designer frame asset,
    dynamic name/score overlaid; no 攻/守 badges. */
-.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261230v97) center/100% 100% no-repeat;margin:4px -4px 40px}
+.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261231v103) center/100% 100% no-repeat;margin:4px -4px 40px}
 /* Symmetric score boxes around the VS centre (frame 1179 wide, centre
    589.5): blue box 250-510, red box 669-929, both 260 wide, centres
    380/799 = centre -/+209.5. Name + score centred in each box, same
@@ -296,7 +296,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 .rules .rflip-badge,.rkeep-badge{transition:opacity .3s}
 .rules .rkeep-tile.keep-pulse{animation:rkp .45s ease-in-out}
 @keyframes rkp{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
-.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261230v97) center/100% 100% no-repeat;margin-bottom:4px}
+.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20261231v103) center/100% 100% no-repeat;margin-bottom:4px}
 .rules .rscore-side{position:absolute;top:19%;width:22.05%;height:62%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;min-width:0;overflow:visible;text-align:center}
 .rules .blue-side{left:21.2%}.rules .red-side{left:56.75%}
 .rules .rscore-name{width:100%;text-align:center;font-weight:700;font-size:clamp(8px,2.8cqi,11px);line-height:1.3;color:#e8f6ff;white-space:nowrap;overflow:visible;max-width:none}
@@ -818,3 +818,250 @@ body.in-game #game .scores,body.in-game #game #board,body.in-game #game .hand,bo
 .special-info-icon .special-icon{width:76px;height:88px;margin:0 auto}
 .special-info-name{margin:8px 0 6px;font-size:22px;color:#ffd15c}
 .special-info-desc{margin:0;font-size:15px;line-height:1.6;overflow-wrap:break-word}
+
+/* v98 create-room readability: bigger option text, collapsible private
+   password (collapsed by default), whole main button (no clipped border). */
+#fSetup .st span:has(>[data-flow="boardSize"]),#fSetup .st span:has(>[data-flow="special"]){font-size:70px!important}
+#fSetup .st span:has(>[data-flow="boardHint"]),#fSetup .st span:has(>[data-flow="specialHint"]){font-size:48px!important}
+#fSetup .st span:has(>[data-flow="cells"]){font-size:62px!important}
+#fSetup .st span:has(>[data-flow="short"]),#fSetup .st span:has(>[data-flow="medium"]),#fSetup .st span:has(>[data-flow="long"]){font-size:44px!important;line-height:56px!important}
+#fSetup .st span:has(>[data-flow="random"]),#fSetup .st span:has(>[data-flow="all"]),#fSetup .st span:has(>[data-flow="none"]){font-size:66px!important}
+#fSetup .st span:has(>.vMax),#fSetup .st span:has(>[data-flow="allHint"]),#fSetup .st span:has(>[data-flow="noneHint"]){font-size:44px!important}
+#dealPanel .deal-head{font-size:calc(var(--ds)*66px)}
+#dealPanel .deal-hint{font-size:calc(var(--ds)*46px)}
+#dealPanel .deal-btn span{font-size:calc(var(--ds)*62px);font-weight:900}
+#dealPanel .deal-btn small{font-size:calc(var(--ds)*44px)}
+#pwToggle{display:flex;align-items:center;gap:8px;width:100%;min-height:28px;padding:0;border:0;background:none;color:#fff;font-size:17px;font-weight:900;line-height:1.25;text-align:left;cursor:pointer}
+#pwToggle .pw-state{font-size:14px}
+#pwToggle .pw-chev{margin-left:auto;font-size:18px;color:#9fd8ff;transition:transform .2s}
+#joinRow.pw-open #pwToggle .pw-chev{transform:rotate(180deg)}
+#joinRow:not(.pw-open) .room-hint,#joinRow:not(.pw-open) input{display:none!important}
+#joinRow:not(.pw-open){padding-top:6px;padding-bottom:6px}
+#joinRow .room-hint{font-size:13.5px}
+.copper-btn{clip-path:none;border-radius:18px;border:3px solid #d9a92f;padding:6px 58px;
+  box-shadow:inset 0 2px 0 rgba(255,225,160,.8),inset 0 -3px 0 rgba(0,0,0,.55),inset 0 0 0 2px rgba(62,36,8,.85),0 6px 20px rgba(0,0,0,.55),0 0 18px rgba(217,169,47,.4)}
+.copper-btn .copper-cap.left{left:16px}
+.copper-btn .copper-cap.right{right:16px}
+#roomMainLabel .main-big{font-size:clamp(22px,6.4vw,29px)}
+#roomMainLabel .main-small{font-size:clamp(12px,3.8vw,15px)}
+#joinRow #pwToggle{flex:none;width:100%;min-height:30px;margin:0;background:none;border:0;box-shadow:none;color:#fff;font-size:17px}
+#joinRow #pwToggle span{order:initial;flex:none;font-size:17px;font-weight:900;color:#fff;white-space:nowrap;overflow:visible}
+#joinRow #pwToggle .pw-chev{margin-left:auto;color:#9fd8ff;font-size:18px}
+#dealPanel{padding-top:calc(var(--ds)*22px);padding-bottom:calc(var(--ds)*22px)}
+#dealPanel .deal-row{margin-top:calc(var(--ds)*18px)}
+#dealPanel .deal-btn{min-height:0}
+
+#roomMainLabel{line-height:1.15;padding:2px 0}
+
+/* v99 unified start button: same tall bright-gold plate as home GO for
+   room create/join, vs-computer and same-device setup. */
+.copper-btn{border:3px solid #ffe89a;border-radius:22px;padding:8px 52px;color:#5b3400;
+  background:linear-gradient(180deg,#fff0a8 0%,#ffd84d 28%,#f5b921 55%,#d98a08 82%,#b96a04 100%);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.9),inset 0 -5px 0 rgba(112,58,0,.45),inset 0 0 0 2px rgba(255,244,190,.75),0 0 0 2px rgba(34,197,94,.55),0 8px 24px rgba(0,0,0,.55),0 0 26px rgba(245,185,33,.65);
+  text-shadow:0 1px 0 rgba(255,248,205,.9),0 2px 4px rgba(91,52,0,.35)}
+.copper-btn .copper-cap{font-size:25px;color:#7a4600}
+.copper-btn .copper-cap.left{left:18px}.copper-btn .copper-cap.right{right:18px}
+#roomMainLabel .main-big{font-size:clamp(30px,8vw,38px);line-height:1;color:#6b3d00;letter-spacing:.06em}
+#roomMainLabel .main-small{font-size:clamp(13px,3.8vw,16px);line-height:1.15;color:#7a4600}
+
+/* v101 setup rebuild: continuous honeycomb, DOM panels, even gaps.
+   Replaces sliced-art collage (black bands, inset panels, wide bright GO). */
+#fSetup{position:fixed;inset:0;z-index:60;width:min(480px,100%);margin:0 auto;box-sizing:border-box;
+  display:flex;flex-direction:column;justify-content:space-between;gap:9px;
+  padding:12px 14px calc(12px + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(120% 60% at 0% 30%,rgba(0,110,200,.28),transparent 55%),
+    radial-gradient(120% 60% at 100% 70%,rgba(200,40,70,.22),transparent 55%),
+    linear-gradient(180deg,rgba(8,20,38,.86),rgba(10,26,51,.82) 45%,rgba(8,20,38,.88)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='55.4' viewBox='0 0 96 55.4'%3E%3Cg fill='rgba(16,48,92,0.10)' stroke='rgba(125,211,252,0.10)' stroke-width='1.4'%3E%3Cpath d='M16 0h32l16 27.7-16 27.7H16L0 27.7Z'/%3E%3Cpath d='M64-27.7h32l16 27.7-16 27.7H64L48 0Z'/%3E%3Cpath d='M64 27.7h32l16 27.7-16 27.7H64L48 55.4Z'/%3E%3Cpath d='M-32-27.7h32l16 27.7-16 27.7h-32L-48 0Z'/%3E%3Cpath d='M-32 27.7h32l16 27.7-16 27.7h-32L-48 55.4Z'/%3E%3C/g%3E%3C/svg%3E");
+  background-size:auto,auto,auto,72px 41.6px}
+#fSetup[hidden]{display:none!important}
+#fSetup .setup-part{display:none!important}
+#setupHead{flex:0 0 54px;display:flex;align-items:center;gap:10px}
+.setup-back{flex:0 0 46px;height:46px;border-radius:13px;border:1.5px solid rgba(125,211,252,.55);
+  background:linear-gradient(180deg,rgba(18,42,78,.95),rgba(9,22,44,.95));color:#7dd3fc;
+  font-size:32px;line-height:1;font-weight:900;cursor:pointer}
+.setup-title{flex:1;text-align:center;font-size:26px;font-weight:900;letter-spacing:.06em;color:#fff;
+  text-shadow:0 2px 8px rgba(0,0,0,.6)}
+.setup-title i{font-style:normal;color:#f5b942}
+.setup-wallet{flex:0 0 auto;display:flex;align-items:center;gap:5px;padding:7px 10px;border-radius:11px;
+  border:1px solid rgba(125,211,252,.4);background:rgba(8,22,45,.85);color:#fff;font-size:14px;font-weight:800}
+.setup-wallet .coin-dot{width:14px;height:14px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#ffe9a8,#f5b942 60%,#a86e12)}
+.setup-wallet b{color:#9fd8ff;font-size:13px;margin-left:4px}
+.setup-panel{box-sizing:border-box;padding:12px 14px;border-radius:16px;min-height:0;
+  border:1.5px solid rgba(125,211,252,.45);
+  background:linear-gradient(180deg,rgba(16,38,70,.92),rgba(9,22,44,.94));
+  box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.setup-panel[hidden]{display:none!important}
+.setup-board-panel{flex:0 1 216px}
+.setup-special-panel{flex:0 1 182px}
+#fSetup[data-mode="ai"] .setup-board-panel,#fSetup[data-mode="local"] .setup-board-panel{flex-basis:238px}
+#fSetup[data-mode="ai"] .setup-special-panel,#fSetup[data-mode="local"] .setup-special-panel{flex-basis:204px}
+.setup-phead h3{margin:0;font-size:19px;line-height:1.25;color:#fff;letter-spacing:.03em}
+.setup-phead p{margin:2px 0 0;font-size:12.5px;line-height:1.3;color:#9fb2cc}
+.opt-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;height:calc(100% - 48px);margin-top:8px}
+.opt-card{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  min-height:0;padding:8px 4px;border-radius:14px;cursor:pointer;color:#eaf4ff;
+  border:1.5px solid rgba(125,211,252,.35);background:linear-gradient(180deg,rgba(14,34,64,.9),rgba(7,18,38,.94))}
+.opt-card.red{border-color:rgba(251,113,133,.45);background:linear-gradient(180deg,rgba(64,20,28,.9),rgba(38,10,16,.94))}
+.opt-card.on{border:2px solid #38d6ff;background:linear-gradient(180deg,rgba(12,70,110,.95),rgba(7,40,74,.97));
+  box-shadow:0 0 16px rgba(56,214,255,.5),inset 0 3px 0 #ffd666}
+.opt-card.dim{opacity:.82}
+.opt-num{font-size:36px;line-height:1.05;font-weight:900;color:#fff}
+.opt-cells{font-size:15px;font-weight:800;color:#fff;line-height:1.2}
+.opt-name{font-size:20px;line-height:1.25;font-weight:900;color:#fff}
+.opt-card small{font-size:12.5px;line-height:1.35;color:#a9c2de;white-space:nowrap}
+.rec-badge{position:absolute;top:7px;right:7px;padding:2px 8px;border-radius:999px;
+  background:linear-gradient(180deg,#ffe08a,#e8b93e);color:#201503;font-size:11px;font-weight:900;line-height:1.4}
+#fSetup #roomTabs{position:relative;flex:0 0 48px;width:100%}
+#fSetup #dealPanel{position:relative;flex:0 1 124px;box-sizing:border-box;width:100%;min-height:0;
+  padding:12px 14px!important;border-radius:16px;border:1.5px solid rgba(125,211,252,.45);
+  background:linear-gradient(180deg,rgba(16,38,70,.92),rgba(9,22,44,.94));box-shadow:0 6px 18px rgba(0,0,0,.35)}
+#fSetup[data-mode="ai"] #dealPanel,#fSetup[data-mode="local"] #dealPanel{flex-basis:140px}
+#dealPanel .deal-head{font-size:19px!important;line-height:1.25;color:#fff;font-weight:900}
+#dealPanel .deal-hint{font-size:12.5px!important;line-height:1.3;color:#9fb2cc;margin-top:2px}
+#dealPanel .deal-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:9px!important}
+#dealPanel .deal-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  height:54px;border-radius:12px;cursor:pointer;color:#cfe6ff;
+  border:1.5px solid rgba(125,211,252,.4);background:linear-gradient(180deg,rgba(14,34,64,.9),rgba(7,18,38,.94))}
+#dealPanel .deal-btn.on{border:2px solid #38d6ff;color:#fff;
+  background:linear-gradient(180deg,rgba(12,70,110,.95),rgba(7,40,74,.97));box-shadow:0 0 14px rgba(56,214,255,.45)}
+#dealPanel .deal-btn span{font-size:18px!important;font-weight:900;line-height:1.2}
+#dealPanel .deal-btn small{font-size:12px!important;line-height:1.3;color:#a9c2de}
+#fSetup #joinRow{position:relative;flex:0 0 auto;width:100%;box-sizing:border-box;
+  border:1.5px solid rgba(125,211,252,.5);border-radius:16px;padding:10px 14px}
+#fSetup #joinRow.pw-open{padding:12px 14px}
+#fSetup #joinPanel{position:relative;flex:0 0 auto;width:100%}
+#fSetup #friendPanel{position:relative;flex:1 1 auto;min-height:96px;width:100%}
+#fSetup #roomMainBtn{position:relative;align-self:center;flex:0 0 78px;width:min(272px,74%);height:78px;margin:0}
+.copper-btn{border:3px solid #ffdf8a;border-radius:22px;padding:6px 44px;color:#5b3400;
+  background:linear-gradient(180deg,#ffe9a8 0%,#f2c14e 34%,#d99a26 62%,#a86e12 100%);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.85),inset 0 -4px 0 rgba(112,58,0,.4),
+    inset 0 0 0 2px rgba(255,244,190,.6),0 8px 22px rgba(0,0,0,.5),0 0 18px rgba(217,154,38,.45)}
+.copper-btn .copper-cap{font-size:21px;color:#7a4600}
+.copper-btn .copper-cap.left{left:15px}.copper-btn .copper-cap.right{right:15px}
+#roomMainLabel .main-big{font-size:34px;line-height:1.02;color:#6b3d00}
+#roomMainLabel .main-small{font-size:14.5px;line-height:1.15;color:#7a4600}
+@media (max-height:700px){
+  #fSetup{gap:7px;padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+  #setupHead{flex-basis:46px}.setup-back{flex-basis:40px;height:40px;font-size:27px}
+  .setup-title{font-size:22px}
+  #fSetup #roomTabs{flex-basis:42px}
+  .setup-panel{padding:9px 12px}
+  .setup-phead h3{font-size:17px}.setup-phead p{font-size:11.5px}
+  .opt-row{height:calc(100% - 42px);margin-top:6px;gap:8px}
+  .opt-num{font-size:30px}.opt-name{font-size:18px}.opt-card small{font-size:11.5px}
+  #fSetup #dealPanel{flex-basis:108px;padding:9px 12px!important}
+  #dealPanel .deal-btn{height:46px}
+  #fSetup #roomMainBtn{flex-basis:68px;height:68px;width:min(252px,72%)}
+  #roomMainLabel .main-big{font-size:29px}
+  #joinPanel .join-block{gap:5px;padding:10px 12px}
+  #joinPanel input{min-height:42px}
+  #friendPanel .friend-rooms{padding:10px 12px}
+}
+/* v101 fix round: lobby art was overlaying setup heads; password row
+   inherited left:50% from skin.css; small screens need compact sizing. */
+body.setup-open #fLobby{display:none!important}
+#fSetup{z-index:70}
+#fSetup>*{position:relative;z-index:1}
+#fSetup #joinRow{left:auto;right:auto;transform:none;margin:0}
+#fSetup[data-mode="ai"] .setup-board-panel,#fSetup[data-mode="local"] .setup-board-panel{flex-basis:252px}
+#fSetup[data-mode="ai"] .setup-special-panel,#fSetup[data-mode="local"] .setup-special-panel{flex-basis:216px}
+#fSetup[data-mode="ai"] #dealPanel,#fSetup[data-mode="local"] #dealPanel{flex-basis:146px}
+#fSetup[data-mode="ai"] .opt-num,#fSetup[data-mode="local"] .opt-num{font-size:42px}
+#fSetup[data-mode="ai"] .opt-name,#fSetup[data-mode="local"] .opt-name{font-size:23px}
+#fSetup[data-mode="ai"] .opt-card small,#fSetup[data-mode="local"] .opt-card small{font-size:13.5px}
+@media (max-height:700px){
+  #fSetup{gap:5px;padding:6px 12px calc(6px + env(safe-area-inset-bottom))}
+  #setupHead{flex-basis:42px}.setup-back{flex-basis:38px;height:38px}
+  #fSetup #roomTabs{flex-basis:38px}
+  .setup-board-panel{flex:0 1 148px;min-height:148px}
+  .setup-special-panel{flex:0 1 104px;min-height:104px}
+  #fSetup #dealPanel{flex:0 1 102px;min-height:102px}
+  #dealPanel .deal-btn{height:44px}
+  #fSetup #joinRow{padding:7px 12px}
+  #fSetup #joinRow.pw-open{padding:8px 12px}
+  #joinRow input{min-height:40px}
+  #fSetup #roomMainBtn{flex-basis:62px;height:62px}
+  .opt-num{font-size:28px}.opt-cells{font-size:13px}
+}
+/* v101 fix round 2: row heights account for panel padding, badge clear
+   of the 36, deal buttons shrink with panel, GO slightly narrower. */
+.opt-row{height:calc(100% - 56px)}
+.rec-badge{top:auto;bottom:7px;right:7px}
+.opt-card.rec{padding-bottom:20px}
+#fSetup #dealPanel{display:flex;flex-direction:column}
+#dealPanel .deal-row{flex:1;min-height:0}
+#dealPanel .deal-btn{height:auto;min-height:0}
+#fSetup #roomMainBtn{width:min(256px,70%)}
+@media (max-height:700px){
+  .opt-row{height:calc(100% - 48px)}
+  .opt-card{padding:5px 3px}
+  .opt-card.rec{padding-bottom:18px}
+  .rec-badge{font-size:10px;padding:1px 6px;bottom:5px;right:5px}
+}
+/* v101 fix round 3: badge top-left clear of text; password-open and
+   small screens scale card text down so nothing overflows; opaque base
+   so bottom nav never shows through. */
+#fSetup{background-color:#081426}
+.rec-badge{top:7px;bottom:auto;left:7px;right:auto}
+.opt-card.rec{padding-bottom:8px}
+#fSetup[data-pw="open"] .opt-num{font-size:30px}
+#fSetup[data-pw="open"] .opt-cells{font-size:13px}
+#fSetup[data-pw="open"] .opt-card{gap:1px;padding:6px 4px}
+#fSetup[data-pw="open"] .opt-name{font-size:18px}
+#fSetup #joinRow.pw-open .room-hint{font-size:12.5px}
+#fSetup #joinRow.pw-open input{min-height:42px}
+@media (max-height:700px){
+  .opt-num{font-size:24px}.opt-cells{font-size:12px}.opt-name{font-size:16px}
+  .opt-card small{font-size:11px}
+  #dealPanel .deal-btn span{font-size:15px!important}
+  #dealPanel .deal-btn small{font-size:11px!important}
+  .rec-badge{top:5px;left:5px;bottom:auto;right:auto}
+}
+/* v101 fix round 4: badge centred on card top border; password-open
+   panel bases fit without shrink; compact one-line panel heads when
+   space is tight so cards keep readable height. */
+.rec-badge{top:0;left:50%;right:auto;transform:translate(-50%,-50%);z-index:2}
+#fSetup[data-pw="open"] .setup-board-panel{flex-basis:196px}
+#fSetup[data-pw="open"] .setup-special-panel{flex-basis:158px}
+#fSetup[data-pw="open"] #dealPanel{flex-basis:116px}
+#fSetup[data-pw="open"] #dealPanel .deal-btn span{font-size:16px!important}
+#fSetup[data-pw="open"] #dealPanel .deal-btn small{font-size:11.5px!important}
+@media (max-height:700px){
+  .setup-phead{display:flex;align-items:baseline;gap:8px}
+  .setup-phead h3{font-size:16px;white-space:nowrap}
+  .setup-phead p{margin:0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .opt-row{height:calc(100% - 32px);margin-top:6px}
+  #dealPanel .deal-head{display:inline;font-size:16px!important}
+  #dealPanel .deal-hint{display:inline;margin-left:8px;font-size:11px!important}
+  .rec-badge{top:0;left:50%;transform:translate(-50%,-50%)}
+}
+#dealPanel .deal-btn{padding:2px 6px}
+#dealPanel .deal-btn span{line-height:1.12}
+#dealPanel .deal-btn small{line-height:1.15}
+
+/* v102 private-room password popup: setup layout never expands for it.
+   Row shows label + 未設定/🔒 已設定 + ›; tapping opens #pwDialog. */
+#pwToggle .pw-state{margin-left:auto;font-size:14px;font-weight:700;color:#9fb2cc;white-space:nowrap}
+#pwToggle .pw-chev{margin-left:2px;font-size:22px;line-height:1;color:#9fd8ff}
+#pwDialog{width:min(340px,calc(100vw - 48px));margin:14dvh auto auto;padding:20px 18px 16px;
+  border:1.5px solid rgba(125,211,252,.6);border-radius:18px;color:#eaf4ff;
+  background:linear-gradient(180deg,#173763,#0d2a52);box-shadow:0 18px 48px rgba(0,0,0,.65),0 0 24px rgba(56,214,255,.25)}
+#pwDialog::backdrop{background:rgba(2,8,20,.72);backdrop-filter:blur(2px)}
+#pwDialog h3{margin:0 0 6px;font-size:19px;font-weight:900;color:#fff}
+#pwDialog .pw-hint{margin:0 0 14px;font-size:13.5px;line-height:1.5;color:#a9c2de}
+#pwDialog input{width:100%;box-sizing:border-box;min-height:48px;padding:10px 12px;
+  border:1.5px solid rgba(125,211,252,.8);border-radius:12px;background:#0a2145;color:#fff;font-size:16px}
+#pwDialog input::placeholder{color:#bcd7f5;opacity:1}
+#pwDialog .room-secret{-webkit-text-security:disc;text-security:disc}
+#pwDialog .pw-error{margin:10px 0 0;font-size:13.5px;font-weight:700;color:#ff9d9d}
+#pwDialog .pw-actions{display:flex;gap:10px;margin-top:18px}
+#pwDialog .pw-actions button{flex:1;min-height:46px;border-radius:12px;font-size:16px;font-weight:900;cursor:pointer;
+  border:1.5px solid rgba(125,211,252,.5);background:linear-gradient(180deg,rgba(14,34,64,.95),rgba(7,18,38,.97));color:#cfe6ff}
+#pwDialog .pw-actions .pw-confirm{border:2px solid #ffdf8a;color:#5b3400;
+  background:linear-gradient(180deg,#ffe9a8 0%,#f2c14e 34%,#d99a26 62%,#a86e12 100%);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.85),0 6px 18px rgba(0,0,0,.45)}
+
+.special-info-first{margin:12px 0 0;padding-top:10px;border-top:1px solid rgba(125,211,252,.35);color:#bae6fd;font-size:13px;line-height:1.5}
