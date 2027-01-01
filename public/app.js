@@ -95,7 +95,7 @@ function rulesDemo(){
   atk.classList.remove('hex-drop-in');pulse.classList.remove('pulse-ring');
   atk.setAttribute('opacity','0');pulse.setAttribute('opacity','0');
   flips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270101v153');});
+    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270101v154');});
   keeps.forEach(g=>g.classList.remove('keep-pulse'));
   fb.concat(kb).forEach(g=>g.setAttribute('opacity','0'));
   if(stage){stage.textContent=t('rStagePlace');stage.setAttribute('fill','#bae6fd');}
@@ -103,7 +103,7 @@ function rulesDemo(){
   const cells=[...document.querySelectorAll('.rscore-cell')];
   const scoreFlips=[...document.querySelectorAll('.rscore-flip')];
   scoreFlips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270101v153');});
+    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270101v154');});
   const moves=[...document.querySelectorAll('.rmove-cell')].sort((a,b)=>a.dataset.move-b.dataset.move);
   const empties=[...document.querySelectorAll('.rscore-empty')];
   const rings=[...document.querySelectorAll('.rcount-ring')];
@@ -130,7 +130,7 @@ function rulesDemo(){
         void g.getBBox;g.classList.add('flip-anim');
         const ring=rings[cells.indexOf(g)];if(ring)ring.classList.add('on');
         rulesTimers.push(setTimeout(()=>{g.querySelector('.rscore-flip-img')
-          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270101v153');},325));
+          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270101v154');},325));
       });
       if(scap)scap.textContent=t('rScoreFlipCap',{name:cell.dataset.owner==='blue'?'Blu':'Rex',
         val:cell.dataset.val,flip:cell.dataset.flip,gain:cell.dataset.gain,
@@ -153,7 +153,7 @@ function rulesDemo(){
     if(stage){stage.textContent=t('rStageFlip');stage.setAttribute('fill','#7eeeff');}
     flips.forEach((g,i)=>rulesTimers.push(setTimeout(()=>{
       void g.getBBox;g.classList.add('flip-anim');
-      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270101v153');
+      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270101v154');
         if(fb[i])fb[i].setAttribute('opacity','1');},325);
     },i*220)));
   },1900));
@@ -868,7 +868,7 @@ function render(){
     const tileKey=c.owner==='blue'||c.owner==='red'?c.owner
       :c.owner==='neutral'?'bombed-'+(c.prevOwner||'blue'):'empty';
     const tw=Math.sqrt(3)*size*0.98, th=size*2*0.98;
-    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270101v153" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
+    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270101v154" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
     const icon=c.owner==='special'
       ?ICONS.svg(c.copiedSpecial||c.special,{x:(x-tw/2).toFixed(1),y:(y-th/2).toFixed(1),
         width:tw.toFixed(1),height:th.toFixed(1),className:'board-special-icon',faction:c.specialOwner}):'';
@@ -1449,6 +1449,27 @@ $('friendBindChip').onclick=()=>{
 };
 
 refreshWallet();
+
+// v154 invite link: never blind auto-join as a fresh guest. In-app
+// browsers (WhatsApp etc.) have separate cookies/localStorage, so a
+// logged-in player opening the link there looked like a new guest and
+// occupied the red seat, blocking the intended player (room_full).
+// Wait for auth, join directly only as a formal account; otherwise ask:
+// confirm = log in first (room kept), cancel = join as guest.
+const INVITE_LABELS={msg:['你而家未登入（可能係用其他瀏覽器開連結）。先登入再入房，房主先會見到你原本帳戶。確定＝去登入，取消＝以訪客入房。','你目前未登入（可能用其他瀏覽器開啟連結）。先登入再進房，房主才會看到你原本帳戶。確定＝去登入，取消＝以訪客進房。','You are not logged in here (the link may have opened in another browser). Log in first so the host sees your real account. Confirm = log in, Cancel = join as guest.']};
+window.hexInviteJoin=async code=>{
+  localStorage.setItem('hexPendingRoom',code);
+  await refreshWallet();
+  if(currentUser&&!currentUser.guestOnly){localStorage.removeItem('hexPendingRoom');$('joinBtn').click();return;}
+  const li=Math.min(2,Math.max(0,HEX_DIALOG_LANGS.indexOf(window.I18N?.lang||'zh-HK')));
+  const loginFirst=await hexConfirm(INVITE_LABELS.msg[li]||INVITE_LABELS.msg[2]);
+  if(loginFirst){showView('profile');return;}
+  localStorage.removeItem('hexPendingRoom');$('joinBtn').click();
+};
+// After login redirect, resume a pending invite room.
+(function(){const pending=localStorage.getItem('hexPendingRoom');
+  if(pending&&/^[A-Z0-9]{6}$/.test(pending)&&!new URLSearchParams(location.search).get('room')){
+    setTimeout(()=>{if(window.hexGoJoin)window.hexGoJoin(pending);window.hexInviteJoin(pending);},600);}})();
 
 $('roomInfo').addEventListener('click',async()=>{
  const code=$('roomInfo').dataset.code; if(!code)return;

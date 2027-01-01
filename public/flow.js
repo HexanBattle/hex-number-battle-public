@@ -380,9 +380,9 @@ function mark(){
         `<clipPath id="lvlClip${bi}-${i}"><polygon points="${pts}"></polygon></clipPath>`+
         `<mask id="lvlMask${bi}-${i}" maskUnits="userSpaceOnUse" x="38" y="30" width="234" height="252">`+
         `<path class="level-progress-mask-seg" data-start="${start}" d="${d}"></path></mask>`).join('')+'</defs>'+
-        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270101v153" x="38" y="30" width="234" height="252"></image>'+
+        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270101v154" x="38" y="30" width="234" height="252"></image>'+
         levelSegs.map((_,i)=>
-        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270101v153" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
+        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270101v154" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
       st.appendChild(badge);}
     const target=xpPct*levelHalfLen;
     badge.querySelectorAll('.level-progress-mask-seg').forEach(segEl=>{
@@ -564,7 +564,7 @@ try{layout();sync();}catch(e){}
 document.body.classList.remove('booting');
 const bootSplash=$('splash'); if(bootSplash&&bootSplash.dataset.tapped)bootSplash.remove();
 window.__hexFlowReady=true;
-(function(){const code=(new URLSearchParams(location.search).get('room')||'').trim().toUpperCase();if(!code)return;window.hexGoJoin(code);if(/^[A-Z0-9]{6}$/.test(code))$('joinBtn').click();else $('joinMsg').textContent=flowText('joinHint');})();
+(function(){const code=(new URLSearchParams(location.search).get('room')||'').trim().toUpperCase();if(!code)return;window.hexGoJoin(code);if(/^[A-Z0-9]{6}$/.test(code)){if(window.hexInviteJoin)window.hexInviteJoin(code);}else $('joinMsg').textContent=flowText('joinHint');})();
 setInterval(()=>{try{if(flowLang!==(window.I18N?.lang||'')){flowLang=window.I18N?.lang||'';applyFlowLang();}sync();}catch(e){}},250);
 
 // v88 keyboard: keep room blocks readable above the iOS keyboard.
