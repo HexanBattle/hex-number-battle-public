@@ -70,6 +70,13 @@ const FLOW_ROWS={
  friendPlayingRoom:['正在遊戲','正在遊戲','In a match','対戦中','대전 중','正在游戏','En partida','Em partida','En partie','Im Spiel','กำลังเล่น','Đang chơi','Sedang bermain'],
  enterRoom:['進入','進入','Enter','入る','입장','进入','Entrar','Entrar','Entrer','Betreten','เข้า','Vào','Masuk'],
  watchRoom:['觀戰','觀戰','Watch','観戦','관전','观战','Ver','Assistir','Regarder','Zuschauen','ชม','Xem','Tonton'],
+ roomClosedMsg:['呢間房已經關閉：玩家都離開咗，唔可以再入返。','這間房已經關閉：玩家都離開了，不能再進入。','This room is closed: the players have left, so it cannot be rejoined.','このルームは閉じました：プレイヤーが退出したため再入できません。','이 방은 닫혔습니다: 플레이어가 모두 나가 다시 들어갈 수 없습니다.','这间房已经关闭：玩家都离开了，不能再进入。','Esta sala está cerrada: los jugadores se han ido y no se puede volver a entrar.','Esta sala está fechada: os jogadores saíram e não é possível voltar.','Ce salon est fermé : les joueurs sont partis, impossible d’y revenir.','Dieser Raum ist geschlossen: Die Spieler sind gegangen, ein Wiedereintritt ist nicht möglich.','ห้องนี้ปิดแล้ว: ผู้เล่นออกไปแล้ว กลับเข้าไม่ได้','Phòng này đã đóng: người chơi đã rời đi, không thể vào lại.','Ruang ini sudah ditutup: pemain telah pergi dan tidak bisa masuk lagi.'],
+ oppLeftWait:['對手已經離開。等滿 10 分鐘，你可以揀判對手棄局勝出，或者取消對局退返可玩局數。','對手已經離開。等滿 10 分鐘，你可以選判對手棄局勝出，或取消對局退回可玩局數。','Your opponent has left. After 10 minutes you can claim a forfeit win, or cancel the match and get your game count back.','相手が退出しました。10分経つと、棄権勝ちにするか、対戦を取消して回数を戻すか選べます。','상대가 나갔습니다. 10분이 지나면 기권승을 선언하거나 대전을 취소해 횟수를 돌려받을 수 있습니다.','对手已经离开。等满 10 分钟，你可以选判对手弃局胜出，或取消对局退回可玩局数。','Tu rival se ha ido. Tras 10 minutos puedes reclamar la victoria por abandono o cancelar y recuperar tu partida.','O rival saiu. Após 10 minutos podes reclamar vitória por desistência ou cancelar e recuperar o jogo.','Votre adversaire est parti. Après 10 minutes, vous pouvez réclamer la victoire par forfait ou annuler et récupérer votre partie.','Dein Gegner ist gegangen. Nach 10 Minuten kannst du einen Aufgabe-Sieg beanspruchen oder abbrechen und dein Spiel zurückbekommen.','คู่ต่อสู้ออกไปแล้ว หลัง 10 นาที คุณสามารถชนะเพราะอีกฝ่ายสละสิทธิ์ หรือยกเลิกและรับจำนวนเกมคืน','Đối thủ đã rời đi. Sau 10 phút bạn có thể nhận thắng do bỏ cuộc, hoặc hủy trận và nhận lại lượt chơi.','Lawan telah pergi. Setelah 10 menit kamu bisa mengklaim menang WO, atau membatalkan dan mendapatkan kembali jatah permainan.'],
+ forfeitChoice:['對手離開超過 10 分鐘。揀判對手棄局勝出（正常計分結算），定取消對局（雙方退返可玩局數）？','對手離開超過 10 分鐘。選判對手棄局勝出（正常計分結算），還是取消對局（雙方退回可玩局數）？','Your opponent has been gone over 10 minutes. Claim a forfeit win (normal settlement), or cancel the match (both game counts refunded)?','相手が10分以上不在です。棄権勝ち（通常精算）か、取消（双方の回数を返却）か選んでください。','상대가 10분 넘게 없습니다. 기권승(정상 정산)과 취소(양쪽 횟수 환불) 중 선택하세요.','对手离开超过 10 分钟。选判对手弃局胜出（正常计分结算），还是取消对局（双方退回可玩局数）？','Tu rival lleva más de 10 minutos fuera. ¿Victoria por abandono (liquidación normal) o cancelar (se devuelve la partida a ambos)?','O rival está fora há mais de 10 minutos. Vitória por desistência (acerto normal) ou cancelar (ambos recuperam o jogo)?','Votre adversaire est absent depuis plus de 10 minutes. Victoire par forfait (règlement normal) ou annulation (parties remboursées aux deux) ?','Dein Gegner ist seit über 10 Minuten weg. Aufgabe-Sieg (normale Abrechnung) oder Abbruch (beide Spiele zurück)?','คู่ต่อสู้หายไปเกิน 10 นาที ชนะเพราะสละสิทธิ์ (คิดคะแนนปกติ) หรือยกเลิก (คืนจำนวนเกมทั้งสองฝ่าย)?','Đối thủ vắng hơn 10 phút. Thắng do bỏ cuộc (kết toán bình thường) hay hủy trận (hoàn lượt cho cả hai)?','Lawan pergi lebih dari 10 menit. Menang WO (penyelesaian normal) atau batal (jatah kedua pemain dikembalikan)?'],
+ forfeitWinBtn:['判對手棄局，我勝出','判對手棄局，我勝出','Claim forfeit win','棄権勝ちにする','기권승 선언','判对手弃局，我胜出','Reclamar victoria','Reclamar vitória','Réclamer la victoire','Aufgabe-Sieg','ชนะเพราะสละสิทธิ์','Nhận thắng bỏ cuộc','Klaim menang WO'],
+ forfeitCancelBtn:['取消對局，退返局數','取消對局，退回局數','Cancel match, refund counts','取消して回数を戻す','취소하고 횟수 환불','取消对局，退回局数','Cancelar y recuperar','Cancelar e recuperar','Annuler et rembourser','Abbrechen, Spiele zurück','ยกเลิกและคืนจำนวนเกม','Hủy trận, hoàn lượt','Batalkan, kembalikan jatah'],
+ hostAwayWait:['房主暫時唔喺房入面，寬限時間內可以重返，房間會保留。','房主暫時不在房內，寬限時間內可以重返，房間會保留。','The host is away for now and can return within the grace period; the room is kept.','ホストは一時不在です。猶予時間内に戻ればルームは維持されます。','방장이 잠시 없습니다. 유예 시간 안에 돌아오면 방이 유지됩니다.','房主暂时不在房内，宽限时间内可以重返，房间会保留。','El anfitrión está ausente por ahora y puede volver dentro del plazo de gracia; la sala se mantiene.','O anfitrião está ausente por agora e pode voltar dentro do prazo de tolerância; a sala mantém-se.','L’hôte est absent pour le moment et peut revenir pendant le délai de grâce ; le salon est conservé.','Der Gastgeber ist gerade weg und kann innerhalb der Kulanzzeit zurückkehren; der Raum bleibt.','เจ้าของห้องไม่อยู่ชั่วคราว กลับได้ภายในเวลาผ่อนผัน ห้องจะยังอยู่','Chủ phòng tạm vắng và có thể quay lại trong thời gian gia hạn; phòng được giữ.','Host sedang pergi dan bisa kembali dalam masa tenggang; ruang tetap ada.'],
+ rejoinRoom:['重返遊戲','重返遊戲','Rejoin game','ゲームに戻る','게임 복귀','重返游戏','Volver al juego','Voltar ao jogo','Reprendre la partie','Zurück ins Spiel','กลับเข้าเกม','Quay lại game','Kembali ke game'],
  privateTag:['🔒 私人房','🔒 私人房','🔒 Private','🔒 プライベート','🔒 비공개','🔒 私人房','🔒 Privada','🔒 Privada','🔒 Privé','🔒 Privat','🔒 ส่วนตัว','🔒 Riêng tư','🔒 Privat'],
  joinPending:['已申請，等房主確認…','已申請，等房主確認…','Request sent — waiting for the host…','申請済み、ホストの確認待ち…','신청 완료, 방장 확인 대기 중…','已申请，等房主确认…','Solicitud enviada, esperando al anfitrión…','Pedido enviado, à espera do anfitrião…','Demande envoyée, en attente de l’hôte…','Anfrage gesendet, warte auf Gastgeber…','ส่งคำขอแล้ว รอเจ้าของห้อง…','Đã gửi yêu cầu, chờ chủ phòng…','Permintaan terkirim, menunggu host…'],
  collection:['功能牌圖鑑 · 最高 Lv99','功能牌圖鑑 · 最高 Lv99','Special cards · Max Lv99','特殊カード図鑑 · 最大Lv99','특수 카드 도감 · 최대 Lv99','功能牌图鉴 · 最高 Lv99','Cartas especiales · Máx. Lv99','Cartas especiais · Máx. Lv99','Cartes spéciales · Max Lv99','Spezialkarten · Max. Lv99','การ์ดพิเศษ · สูงสุด Lv99','Thẻ đặc biệt · Tối đa Lv99','Kartu spesial · Maks Lv99'],
@@ -380,9 +387,9 @@ function mark(){
         `<clipPath id="lvlClip${bi}-${i}"><polygon points="${pts}"></polygon></clipPath>`+
         `<mask id="lvlMask${bi}-${i}" maskUnits="userSpaceOnUse" x="38" y="30" width="234" height="252">`+
         `<path class="level-progress-mask-seg" data-start="${start}" d="${d}"></path></mask>`).join('')+'</defs>'+
-        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270101v155" x="38" y="30" width="234" height="252"></image>'+
+        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270101v159" x="38" y="30" width="234" height="252"></image>'+
         levelSegs.map((_,i)=>
-        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270101v155" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
+        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270101v159" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
       st.appendChild(badge);}
     const target=xpPct*levelHalfLen;
     badge.querySelectorAll('.level-progress-mask-seg').forEach(segEl=>{
@@ -398,12 +405,12 @@ function escHtml(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<'
 function renderFriendRooms(){
   const list=((typeof friendsData!=='undefined'&&friendsData.friends)||[])
     .filter(f=>f.waitingRoom||f.spectateRoom);
-  const sig=JSON.stringify(list.map(f=>[f.id,f.name,f.waitingRoom,f.waitingRoomPrivate,f.spectateRoom,f.spectateRoomPrivate]))+'|'+(window.I18N?.lang||'');
+  const sig=JSON.stringify(list.map(f=>[f.id,f.name,f.waitingRoom,f.waitingRoomPrivate,f.spectateRoom,f.spectateRoomPrivate,f.viewerIsPlayer]))+'|'+(window.I18N?.lang||'');
   if(sig===friendRoomsSig)return; friendRoomsSig=sig;
   $('friendRooms').innerHTML=list.length?list.map(f=>{
     const wait=!!f.waitingRoom, code=wait?f.waitingRoom:f.spectateRoom;
     const priv=wait?f.waitingRoomPrivate:f.spectateRoomPrivate;
-    return `<div class="friend-room-row"><span class="friend-room-main"><span class="friend-room-name">${escHtml(f.name)}</span><span class="friend-room-sub">${flowText(wait?'friendWaitingRoom':'friendPlayingRoom')}${priv?' · '+flowText('privateTag'):''}</span></span><button type="button" class="friend-room-btn" data-act="friend-room" data-code="${escHtml(code)}" data-kind="${wait?'join':'spectate'}" data-private="${priv?'1':''}">${flowText(wait?'enterRoom':'watchRoom')}</button></div>`;
+    return `<div class="friend-room-row"><span class="friend-room-main"><span class="friend-room-name">${escHtml(f.name)}</span><span class="friend-room-sub">${flowText(wait?'friendWaitingRoom':'friendPlayingRoom')}${priv?' · '+flowText('privateTag'):''}</span></span><button type="button" class="friend-room-btn" data-act="friend-room" data-code="${escHtml(code)}" data-kind="${f.viewerIsPlayer?'rejoin':wait?'join':'spectate'}" data-private="${f.viewerIsPlayer?'':priv?'1':''}">${flowText(f.viewerIsPlayer?'rejoinRoom':wait?'enterRoom':'watchRoom')}</button></div>`;
   }).join(''):`<p class="room-hint">${flowText('friendRoomsEmpty')}</p>`;
 }
 function toast(m){ $('fToast').textContent=m; $('fToast').hidden=false; setTimeout(()=>$('fToast').hidden=true,3500); }
@@ -464,7 +471,10 @@ async function friendRoomAction(b){
   if(priv&&!pw){$('joinMsg').textContent=flowText('joinHint');$('joinRoomPassword').focus();return;}
   b.disabled=true;
   try{
-    if(b.dataset.kind==='join'){
+    if(b.dataset.kind==='rejoin'){
+      const d=await api(`/api/rooms/${code}/join`,{deviceId:localStorage.getItem('hexDeviceId')||''});
+      setup=false;enterGame(d);
+    }else if(b.dataset.kind==='join'){
       await api(`/api/rooms/${code}/join-request`,{roomPassword:pw});
       $('joinMsg').textContent=flowText('joinPending');
       if(typeof loadFriends==='function')loadFriends(true);
@@ -509,7 +519,7 @@ function renderOnlineList(){
     const pending=wait&&onlineJoinPending.has(code);
     // Status decides the action: open room -> request to join, match in
     // progress -> spectate, merely online -> no button at all.
-    const btn=(wait||watch)?`<button type="button" class="online-act${watch?' watch':''}" data-online-act="${wait?'join':'spectate'}" data-code="${escHtml(code)}" data-private="${priv?'1':''}"${pending?' disabled':''}>${flowText(pending?'onlineJoinSent':wait?'onlineJoin':'watchRoom')}</button>`:'';
+    const btn=(wait||watch)?`<button type="button" class="online-act${watch&&!f.viewerIsPlayer?' watch':''}" data-online-act="${f.viewerIsPlayer?'rejoin':wait?'join':'spectate'}" data-code="${escHtml(code)}" data-private="${f.viewerIsPlayer?'':priv?'1':''}"${pending&&!f.viewerIsPlayer?' disabled':''}>${flowText(f.viewerIsPlayer?'rejoinRoom':pending?'onlineJoinSent':wait?'onlineJoin':'watchRoom')}</button>`:'';
     return `<div class="online-row"><span class="online-dot on" aria-hidden="true"></span><span class="online-main"><span class="online-name">${escHtml(f.name)}</span><span class="online-sub">Lv ${f.level??1} · ${flowText(wait?'onlineWaiting':watch?'onlinePlaying':'onlineNow')}${priv?' · '+flowText('privateTag'):''}</span></span>${btn}</div>`;
   }).join('')
     :`<p class="online-empty">${flowText('onlineEmpty')}</p>`;
@@ -521,7 +531,10 @@ async function onlineListAction(b){
   if(priv&&pw===null)return;
   b.disabled=true; $('onlineMsg').textContent='';
   try{
-    if(b.dataset.onlineAct==='join'){
+    if(b.dataset.onlineAct==='rejoin'){
+      const d=await api(`/api/rooms/${code}/join`,{deviceId:localStorage.getItem('hexDeviceId')||''});
+      $('onlineDialog').close(); setup=false; enterGame(d);
+    }else if(b.dataset.onlineAct==='join'){
       await api(`/api/rooms/${code}/join-request`,{roomPassword:pw||''});
       onlineJoinPending.add(code);
       $('onlineMsg').textContent=flowText('joinPending');
@@ -563,6 +576,7 @@ try{layout();sync();}catch(e){}
 // An early splash tap is remembered, never exposing the legacy DOM.
 document.body.classList.remove('booting');
 const bootSplash=$('splash'); if(bootSplash&&bootSplash.dataset.tapped)bootSplash.remove();
+window.flowText=flowText;
 window.__hexFlowReady=true;
 (function(){const code=(new URLSearchParams(location.search).get('room')||'').trim().toUpperCase();if(!code)return;window.hexGoJoin(code);if(/^[A-Z0-9]{6}$/.test(code)){if(window.hexInviteJoin)window.hexInviteJoin(code);}else $('joinMsg').textContent=flowText('joinHint');})();
 setInterval(()=>{try{if(flowLang!==(window.I18N?.lang||'')){flowLang=window.I18N?.lang||'';applyFlowLang();}sync();}catch(e){}},250);

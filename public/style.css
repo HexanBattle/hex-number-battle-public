@@ -422,6 +422,8 @@ body{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
 .friend-btn.primary{border-color:#4ade80}
 .friend-btn.danger{border-color:#fb7185}
 .friend-btn:disabled{opacity:.55}
+.abandon-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+.abandon-actions .authbtn{flex:1;min-width:140px}
 .joinbanner{margin:10px 0;padding:12px;border-radius:12px;text-align:center;
  border:2px solid #fde047;background:rgba(66,32,6,.65);box-shadow:0 0 14px rgba(253,224,71,.35)}
 .joinbanner .friend-row{background:rgba(2,6,23,.55)}

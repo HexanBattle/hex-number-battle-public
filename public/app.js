@@ -95,7 +95,7 @@ function rulesDemo(){
   atk.classList.remove('hex-drop-in');pulse.classList.remove('pulse-ring');
   atk.setAttribute('opacity','0');pulse.setAttribute('opacity','0');
   flips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270101v155');});
+    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270101v159');});
   keeps.forEach(g=>g.classList.remove('keep-pulse'));
   fb.concat(kb).forEach(g=>g.setAttribute('opacity','0'));
   if(stage){stage.textContent=t('rStagePlace');stage.setAttribute('fill','#bae6fd');}
@@ -103,7 +103,7 @@ function rulesDemo(){
   const cells=[...document.querySelectorAll('.rscore-cell')];
   const scoreFlips=[...document.querySelectorAll('.rscore-flip')];
   scoreFlips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270101v155');});
+    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270101v159');});
   const moves=[...document.querySelectorAll('.rmove-cell')].sort((a,b)=>a.dataset.move-b.dataset.move);
   const empties=[...document.querySelectorAll('.rscore-empty')];
   const rings=[...document.querySelectorAll('.rcount-ring')];
@@ -130,7 +130,7 @@ function rulesDemo(){
         void g.getBBox;g.classList.add('flip-anim');
         const ring=rings[cells.indexOf(g)];if(ring)ring.classList.add('on');
         rulesTimers.push(setTimeout(()=>{g.querySelector('.rscore-flip-img')
-          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270101v155');},325));
+          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270101v159');},325));
       });
       if(scap)scap.textContent=t('rScoreFlipCap',{name:cell.dataset.owner==='blue'?'Blu':'Rex',
         val:cell.dataset.val,flip:cell.dataset.flip,gain:cell.dataset.gain,
@@ -153,7 +153,7 @@ function rulesDemo(){
     if(stage){stage.textContent=t('rStageFlip');stage.setAttribute('fill','#7eeeff');}
     flips.forEach((g,i)=>rulesTimers.push(setTimeout(()=>{
       void g.getBBox;g.classList.add('flip-anim');
-      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270101v155');
+      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270101v159');
         if(fb[i])fb[i].setAttribute('opacity','1');},325);
     },i*220)));
   },1900));
@@ -186,7 +186,7 @@ let currentUser=null, authProviders={}, profileRefreshedFor=null;
 let leavePromptShown=false, suppressLeavePrompt=false, lastGuestLevel=null;
 const providerLabel=p=>p==='email'?t('emailWord'):p==='guest'?t('guest'):p==='google'?'Google':'Apple';
 function friendlyError(msg){
-  const map={out_of_energy:t('outEnergy'),opponent_out_of_energy:t('outEnergyOpponent'),game_not_finished:t('draw'),tickets_full:t('outEnergy'),room_not_found:t('roomGone'),
+  const map={out_of_energy:t('outEnergy'),opponent_out_of_energy:t('outEnergyOpponent'),game_not_finished:t('draw'),tickets_full:t('outEnergy'),room_not_found:t('roomGone'),room_closed:(window.flowText?window.flowText('roomClosedMsg'):t('roomGone')),forfeit_not_available:t('oppTurn'),
     room_full:t('roomGone'),waiting_for_opponent:t('waitingJoin'),
     game_finished:t('draw'),not_your_turn:t('oppTurn'),
     card_not_in_hand:t('pickCard'),cell_occupied:t('coachSelected'),
@@ -600,7 +600,10 @@ function enterGame(d){
     const token=currentToken();
     const r=await api(`/api/rooms/${session.code}?token=${token}`);
     state=r.state; render();
-  }catch(e){ if(e.message==='room_not_found') recoverRoom(); } },1500);
+  }catch(e){ if(e.message==='room_not_found') recoverRoom();
+    else if(e.message==='room_closed'){ clearInterval(poll);
+      suppressRoomLeave=true; $('leaveBtn').click();
+      $('lobbyMsg').textContent=friendlyError('room_closed'); } } },1500);
 }
 function currentToken(){
   if(state&&state.mode==='local'&&state.turn==='red'&&session.localRedToken) return session.localRedToken;
@@ -653,6 +656,14 @@ $('joinBtn').onclick=async()=>{
       roomPassword:$('joinRoomPassword')?.value.trim()||''});
     $('joinDialog')?.close(); enterGame(d);
   }catch(e){
+    if(e.message==='room_full'){
+      // v156: third party can only spectate, never take a seat.
+      try{ const d=await api(`/api/rooms/${code}/spectate`,
+        {roomPassword:$('joinRoomPassword')?.value.trim()||''});
+        $('joinDialog')?.close(); enterGame(d); return;
+      }catch(e2){ const m=t('joinFail',{msg:friendlyError(e2.message)});
+        $('lobbyMsg').textContent=m; if($('joinMsg'))$('joinMsg').textContent=m; return; }
+    }
     if(e.message==='out_of_energy'){
       $('joinBtn').disabled=false;
       try{ if(await offerTicketRefill(()=>$('joinBtn').onclick()))return; }
@@ -670,14 +681,20 @@ window.window.addEventListener&&window.addEventListener('hex-lang-change',()=>{
 });
 $('gameMenuBtn').onclick=()=>{gameMenuOpen=!gameMenuOpen;render();};
 document.addEventListener('click',e=>{if(gameMenuOpen&&!e.target.closest('#gameActions')){gameMenuOpen=false;if(state)render();}});
+let suppressRoomLeave=false;
 $('leaveBtn').onclick=()=>{
-  if(isSpectator())api(`/api/rooms/${session.code}/spectate-leave`,
+  if(session&&isSpectator())api(`/api/rooms/${session.code}/spectate-leave`,
     {token:session.token}).catch(()=>{});
+  else if(session&&!suppressRoomLeave&&state&&state.mode==='room')
+    // v157 explicit leave: server closes the room only if host-alone
+    // or both players have left; otherwise it stays for rejoin.
+    api(`/api/rooms/${session.code}/leave`,{token:session.token,deviceId}).catch(()=>{});
+  suppressRoomLeave=false;
   gameMenuOpen=false;clearInterval(poll);session=null;state=null;
   $('game').classList.add('hidden');$('lobby').classList.remove('hidden');
   document.body.classList.remove('in-game');showView('home');
 refreshWallet();loadFriends(true);};
-$('guestBindBtn').onclick=()=>{ $('leaveBtn').click(); showView('profile'); };
+$('guestBindBtn').onclick=()=>{ suppressRoomLeave=true; $('leaveBtn').click(); showView('profile'); };
 $('guestReminderClose').onclick=()=>{guestPopDismissed=true;$('guestGameReminder').classList.add('hidden');};
 $('rematchBtn').onclick=async()=>{
   if(isSpectator()||$('rematchBtn').disabled)return;
@@ -817,6 +834,7 @@ function render(){
       sfx(state.winner==='draw'?'draw':state.winner===mine?'win':'lose',250);}
   }
   updateGuestReminders();
+  renderAbandonment();
   renderJoinRequests(); renderChat();
   // first-time coach (interactive tutorial hint, dismissible by playing)
   const coach=$('coach');
@@ -868,7 +886,7 @@ function render(){
     const tileKey=c.owner==='blue'||c.owner==='red'?c.owner
       :c.owner==='neutral'?'bombed-'+(c.prevOwner||'blue'):'empty';
     const tw=Math.sqrt(3)*size*0.98, th=size*2*0.98;
-    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270101v155" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
+    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270101v159" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
     const icon=c.owner==='special'
       ?ICONS.svg(c.copiedSpecial||c.special,{x:(x-tw/2).toFixed(1),y:(y-th/2).toFixed(1),
         width:tw.toFixed(1),height:th.toFixed(1),className:'board-special-icon',faction:c.specialOwner}):'';
@@ -1232,7 +1250,7 @@ function renderFriends(){
      <span class="friend-main"><span class="friend-name">${esc(f.name)}</span>
      <span class="friend-sub">Lv ${f.level} · ${t(f.status==='waiting'?'friendWaiting':f.status==='in_game'?'friendInGame':f.online?'friendOnline':'friendOffline')}</span></span>
      ${f.waitingRoom?`<button class="friend-btn primary" type="button" data-friend-join="${esc(f.waitingRoom)}" data-private="${f.waitingRoomPrivate?'1':''}">${t('friendJoinRequest')}</button>`:''}
-     ${f.spectateRoom?`<button class="friend-btn primary" type="button" data-friend-spectate="${esc(f.spectateRoom)}" data-private="${f.spectateRoomPrivate?'1':''}">${t('spectate')}</button>`:''}
+     ${f.spectateRoom?`<button class="friend-btn primary" type="button" ${f.viewerIsPlayer?`data-friend-rejoin="${esc(f.spectateRoom)}"`:''} data-friend-spectate="${f.viewerIsPlayer?'':esc(f.spectateRoom)}" data-private="${f.viewerIsPlayer?'':f.spectateRoomPrivate?'1':''}">${f.viewerIsPlayer&&typeof flowText==='function'?flowText('rejoinRoom'):t('spectate')}</button>`:''}
      <button class="friend-btn" type="button" data-friend-remove="${esc(f.id)}">${t('friendRemove')}</button></div>`).join('')
     :'<p class="authnote">'+t('friendsEmpty')+'</p>';
 }
@@ -1270,6 +1288,7 @@ $('friendsBox').addEventListener('click',async e=>{
   const rem=e.target.closest('[data-friend-remove]');
   const join=e.target.closest('[data-friend-join]');
   const spectate=e.target.closest('[data-friend-spectate]');
+  const rejoin=e.target.closest('[data-friend-rejoin]');
   try{
     if(acc||dec){
       friendsData=await api('/api/friends/respond',
@@ -1287,7 +1306,11 @@ $('friendsBox').addEventListener('click',async e=>{
       await api(`/api/rooms/${join.dataset.friendJoin}/join-request`,{roomPassword:roomPassword||''});
       $('friendsMsg').textContent=t('friendJoinPending');
       loadFriends(true);
-    }else if(spectate){
+    }else if(rejoin){
+      rejoin.disabled=true;
+      const d=await api(`/api/rooms/${rejoin.dataset.friendRejoin}/join`,{deviceId});
+      enterGame(d);
+    }else if(spectate&&spectate.dataset.friendSpectate){
       const roomPassword=spectate.dataset.private?await hexPrompt(t('roomPasswordPrompt')):null;
       if(spectate.dataset.private&&roomPassword===null)return;
       spectate.disabled=true;
@@ -1304,6 +1327,37 @@ $('friendsBox').addEventListener('click',async e=>{
     if(join)join.disabled=false;
     if(spectate)spectate.disabled=false;}
 });
+// v158 abandonment banner: opponent left; after 10 minutes the
+// remaining player chooses forfeit win or cancel+refund. The server
+// never auto-judges, and the banner says so in plain words.
+function renderAbandonment(){
+  const box=$('abandonBanner'); if(!box)return;
+  const ab=state&&state.abandonment;
+  if(!ab||isSpectator()||tutorial){box.classList.add('hidden');box.dataset.sig='';return;}
+  const ft=window.flowText||(k=>k);
+  const mins=Math.max(0,Math.ceil((ab.forfeitAvailableAt-Date.now())/60000));
+  const sig=[ab.opponentLeftAt,ab.forfeitAvailable,ab.pendingHostDecision,mins,window.I18N?.lang].join(':');
+  if(box.dataset.sig===sig){box.classList.remove('hidden');return;}
+  box.dataset.sig=sig; box.classList.remove('hidden');
+  if(ab.pendingHostDecision){box.textContent=ft('hostAwayWait');return;}
+  if(!ab.forfeitAvailable){box.textContent=ft('oppLeftWait');return;}
+  box.innerHTML='';
+  const msg=document.createElement('div');msg.textContent=ft('forfeitChoice');box.appendChild(msg);
+  const row=document.createElement('div');row.className='abandon-actions';
+  const mk=(label,choice)=>{const b=document.createElement('button');b.type='button';
+    b.className='authbtn';b.textContent=label;
+    b.onclick=async()=>{row.querySelectorAll('button').forEach(x=>x.disabled=true);
+      try{const d=await api(`/api/rooms/${session.code}/forfeit`,{token:session.token,deviceId,choice});
+        if(d.account)currentUser=d.account;
+        if(d.closed){suppressRoomLeave=true;$('leaveBtn').click();refreshWallet();}
+        else{state=d.state;box.dataset.sig='';render();refreshWallet();}
+      }catch(e){$('gameMsg').textContent=friendlyError(e.message);
+        row.querySelectorAll('button').forEach(x=>x.disabled=false);}};
+    return b;};
+  row.appendChild(mk(ft('forfeitWinBtn'),'win'));
+  row.appendChild(mk(ft('forfeitCancelBtn'),'cancel'));
+  box.appendChild(row);
+}
 function renderJoinRequests(){
   const banner=$('joinRequestBanner');
   const reqs=(state&&state.joinRequests)||[];
@@ -1405,7 +1459,7 @@ $('addFriendBtn').onclick=async()=>{
   }catch(e){$('gameMsg').textContent=friendlyError(e.message);}
 };
 $('friendBindChip').onclick=()=>{
-  if(currentUser&&currentUser.guestOnly){$('leaveBtn').click();showView('profile');}
+  if(currentUser&&currentUser.guestOnly){suppressRoomLeave=true;$('leaveBtn').click();showView('profile');}
   else $('gameMsg').textContent=t('friendBindOppMsg');
 };
 
