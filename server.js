@@ -60,6 +60,7 @@ const STARTER_TOKENS = 300, WIN_TOKENS = 100, REVEAL_COST = 200;
 const TICKET_TOKEN_COST = 500; // 500 tokens refill 1 battle count (對戰次數)
 const BINDING_REWARD_TOKENS = 100; // one-time, first formal provider binding
 const XP_WIN = 100, XP_DRAW = 50, XP_LOSS = 30, XP_PER_LEVEL = 500, MAX_LEVEL = 10;
+const LEVEL_UP_COINS = 1000; // v150: per level gained, plus energy refill to full
 function xpForLevel(level){ return XP_PER_LEVEL; }
 function xpToReachLevel(level){ return Math.max(0,(Math.min(MAX_LEVEL,level)-1)*XP_PER_LEVEL); }
 const TOKEN_PACKS = [ // legacy ids kept for /api/config compatibility
@@ -69,10 +70,10 @@ const TOKEN_PACKS = [ // legacy ids kept for /api/config compatibility
 // Default shop catalog (admin/owner-editable, persisted). Prices are minor
 // units (HKD cents / TWD cents). Grants are credited by webhook only.
 const DEFAULT_PRODUCTS = [
-  { id:'pack_small', name:'代幣包 · 小', description:'500 代幣', kind:'tokens',
+  { id:'pack_small', name:'金幣包 · 小', description:'500 金幣', kind:'tokens',
     tokens:500, energy:0, revealCredits:0, passDays:0, active:true, sort:1,
     prices:{ hkd:1800, twd:7500 } },
-  { id:'pack_large', name:'代幣包 · 大', description:'1,500 代幣', kind:'tokens',
+  { id:'pack_large', name:'金幣包 · 大', description:'1,500 金幣', kind:'tokens',
     tokens:1500, energy:0, revealCredits:0, passDays:0, active:true, sort:2,
     prices:{ hkd:4500, twd:19000 } },
   { id:'energy_refill', name:'對戰次數補滿', description:'即刻補滿對戰次數（上限 5 次）', kind:'energy',
@@ -81,7 +82,7 @@ const DEFAULT_PRODUCTS = [
   { id:'reveal_pack', name:'公開手牌包', description:'5 次免費公開手牌', kind:'reveal',
     tokens:0, energy:0, revealCredits:5, passDays:0, active:true, sort:4,
     prices:{ hkd:1500, twd:6500 } },
-  { id:'pass_monthly', name:'月費 Pass（30 日）', description:'1,000 代幣 + 10 次免費公開手牌 + Pass 身份 30 日（一次性付款，唔自動續費）',
+  { id:'pass_monthly', name:'月費 Pass（30 日）', description:'1,000 金幣 + 10 次免費公開手牌 + Pass 身份 30 日（一次性付款，唔自動續費）',
     kind:'pass', tokens:1000, energy:0, revealCredits:10, passDays:30, active:true, sort:5,
     prices:{ hkd:3800, twd:16000 } },
 ];
@@ -180,6 +181,11 @@ function normalizeAccount(a){
   a.friends = [...new Set(Array.isArray(a.friends)?a.friends:[])];
   a.friendReqIn = [...new Set(Array.isArray(a.friendReqIn)?a.friendReqIn:[])];
   a.passUntil = a.passUntil || null;
+  a.pendingNotices = Array.isArray(a.pendingNotices) ? a.pendingNotices : [];
+  // v150 level rewards: levelRewardThrough = highest level already paid
+  // (undefined on pre-v150 accounts -> one-time compensation on next login).
+  if (a.levelRewardThrough !== undefined && a.levelRewardThrough !== null)
+    a.levelRewardThrough = Math.max(1, Math.min(MAX_LEVEL, Math.floor(a.levelRewardThrough)||1));
   a.setupPrefs = sanitizeSetupPrefs(a.setupPrefs);
   a.aiProfile = sanitizeAiProfile(a.aiProfile);
   return a;
@@ -276,6 +282,7 @@ function publicAccount(a, full){
     bindingRewardClaimed:!!a.bindingRewardClaimed,
     bindingRewardTokens:BINDING_REWARD_TOKENS,
     passUntil:a.passUntil||null, passActive:!!(a.passUntil&&a.passUntil>Date.now()),
+    pendingNotices:(a.pendingNotices||[]).slice(),
     setupPrefs:sanitizeSetupPrefs(a.setupPrefs), aiLearningGames:sanitizeAiProfile(a.aiProfile).games,
     createdAt:a.createdAt, lastLoginAt:a.lastLoginAt };
   if (full) out.history = a.history.slice(0,200);
@@ -413,6 +420,7 @@ function createAccount({ name, email, deviceId } = {}){
     createdAt:Date.now(), lastLoginAt:Date.now(), xp:0,
     energy:ENERGY_CAP, energyUpdatedAt:Date.now(), tokens:STARTER_TOKENS,
     wins:0, losses:0, draws:0, history:[], bindingRewardClaimed:false,
+    levelRewardThrough:1, pendingNotices:[],
     ledger:[{ at:Date.now(), type:'starter', tokens:STARTER_TOKENS }] });
   store.setAccount(a.id, a);
   return a;
@@ -435,6 +443,27 @@ function spendEnergy(acct){
 function addTokens(acct, amount, type){
   acct.tokens += amount;
   acct.ledger.push({ at:Date.now(), type, tokens:amount, balance:acct.tokens });
+}
+// v150: pay 1000 coins + full energy refill for every level in (from,to],
+// queue a popup notice. Returns coins paid.
+function payLevelRewards(acct, fromLevel, toLevel, noticeType){
+  const levels = Math.max(0, toLevel - fromLevel);
+  if (!levels) return 0;
+  const coins = levels * LEVEL_UP_COINS;
+  addTokens(acct, coins, noticeType==='level_comp' ? 'level_compensation' : 'level_up');
+  acct.energy = ENERGY_CAP; acct.energyUpdatedAt = Date.now();
+  acct.levelRewardThrough = Math.max(acct.levelRewardThrough||1, toLevel);
+  acct.pendingNotices = acct.pendingNotices || [];
+  acct.pendingNotices.push({ id:uid(), type:noticeType, level:toLevel, levels, coins, at:Date.now() });
+  return coins;
+}
+// One-time compensation for pre-v150 accounts: (level-1)*1000 + refill.
+// Idempotent via levelRewardThrough; new accounts start at 1.
+function grantLevelCompensation(acct){
+  if (!acct || acct.levelRewardThrough !== undefined && acct.levelRewardThrough !== null) return 0;
+  const level = levelFromXp(acct.xp);
+  acct.levelRewardThrough = 1;
+  return payLevelRewards(acct, 1, level, 'level_comp');
 }
 // One-time +100 token reward the first time an account gets a formal
 // provider (Google/Apple/email): guest binding, or a brand-new formal
@@ -523,6 +552,8 @@ function resolveProviderLogin({ provider, sub, email, name, currentAccount }){
 function mergeAccounts(from, to){
   const rewardAlreadyClaimed = !!(from.bindingRewardClaimed || to.bindingRewardClaimed);
   to.xp += from.xp; to.wins += from.wins; to.losses += from.losses; to.draws += from.draws;
+  to.levelRewardThrough = Math.max(to.levelRewardThrough||1, from.levelRewardThrough||1);
+  to.pendingNotices = [...(to.pendingNotices||[]), ...(from.pendingNotices||[])];
   to.tokens += from.tokens;
   to.revealCredits = (to.revealCredits||0) + (from.revealCredits||0);
   to.unlockedSpecials = [...new Set([...(to.unlockedSpecials||[]),
@@ -1239,8 +1270,8 @@ function grantToPlayer(acct, body, adminLabel){
   const energy=body.energy===undefined?0:body.energy;
   if(!Number.isInteger(tokens)||tokens<0||tokens>1000000 ||
      !Number.isInteger(energy)||energy<0||energy>ENERGY_CAP)
-    return {status:400,error:'bad_value',message:'代幣／對戰次數數量唔啱。'};
-  if(!tokens && !energy) return {status:400,error:'no_changes',message:'要派代幣或者對戰次數。'};
+    return {status:400,error:'bad_value',message:'金幣／對戰次數數量唔啱。'};
+  if(!tokens && !energy) return {status:400,error:'no_changes',message:'要派金幣或者對戰次數。'};
   refreshEnergy(acct);
   const changes=[];
   if(tokens){ changes.push({field:'tokens',old:acct.tokens,new:acct.tokens+tokens});
@@ -1485,7 +1516,7 @@ function newGame({ sizeKey='short', specialMode='random', level=1, firstPlayer='
     aiDifficulty:sanitizeAiDifficulty(aiDifficulty), aiProfile:sanitizeAiProfile(aiProfile),
     cells: genBoard(size, rng),
     hands: { blue:[], red:[] }, decks,
-    status:'playing', winner:null, moveNo:0, lastMove:null, awarded:false,
+    status:'playing', winner:null, moveNo:0, lastMove:null, awarded:false, gameId:uid(),
   };
   for (const color of ['blue','red'])
     for (let i=0;i<4 && game.decks[color].length;i++) game.hands[color].push(game.decks[color].shift());
@@ -1898,7 +1929,7 @@ function publicState(room, viewerColor){
               red:room.players.red?{name:playerDisplayName(room.players.red)}:null },
     you:viewerColor, spectator,
     spectators:(room.spectators||[]).map(sp=>({name:sp.name})),
-    firstPlayer:g.firstPlayer, turn:g.turn, moveNo:g.moveNo,
+    firstPlayer:g.firstPlayer, turn:g.turn, moveNo:g.moveNo, gameId:g.gameId||null,
     size:g.size, sizeKey:g.sizeKey, specialMode:g.specialMode, dealOrder:g.dealOrder||'same', level:g.level,
     cells:g.cells, scores:scores(g), winner:g.winner, gameStatus:g.status,
     hands:{ blue:handFor('blue'), red:handFor('red') },
@@ -1948,14 +1979,23 @@ function awardIfFinished(room){
     const tokensEarned = won?WIN_TOKENS:0;
     if (won){ acct.wins++; addTokens(acct, WIN_TOKENS, 'win'); }
     else if (draw) acct.draws++; else acct.losses++;
+    const levelBefore = levelFromXp(acct.xp);
     acct.xp += xpEarned;
+    const levelAfter = levelFromXp(acct.xp);
+    // v150: level-up reward (refill + 1000 coins/level). Pre-v150 accounts
+    // that never claimed compensation get all unpaid levels here too.
+    const paidFrom = Math.min(levelBefore, acct.levelRewardThrough ?? 1);
+    const levelUpCoins = levelAfter>paidFrom
+      ? payLevelRewards(acct, paidFrom, levelAfter,
+          paidFrom<levelBefore ? 'level_comp' : 'level_up')
+      : 0;
     acct.history.unshift({
       at:new Date().toISOString(), mode:room.mode, sizeKey:g.sizeKey, boardSize:g.size,
       opponentType: room.mode==='ai' ? 'ai' : room.mode==='local' ? 'local' : 'player',
       opponentName: room.players[oppColor] ? playerDisplayName(room.players[oppColor]) : '對手',
       color, result: won?'win':draw?'draw':'loss',
       scoreFor:s[color], scoreAgainst:s[oppColor],
-      xpEarned, tokensEarned, levelAfter:levelFromXp(acct.xp) });
+      xpEarned, tokensEarned, levelAfter, levelUpCoins });
     acct.history = acct.history.slice(0,200);
   }
   store.save();
@@ -2032,8 +2072,17 @@ const server = http.createServer(async (req,res)=>{
       return send(res,200,{ providers:providerConfig(),
         user: me ? publicAccount(me,true) : null, persistence:store.mode }); }
     if (p==='/api/auth/me'){ touchSession(req,res,me);
+      if (me && grantLevelCompensation(me)) { store.save(); await store.flush(); }
       return send(res,200,{ user: me ? publicAccount(me,true) : null,
         providers:providerConfig() }); }
+    if (p==='/api/notices/ack' && req.method==='POST'){
+      const b=await readBody(req);
+      if (!me) return send(res,401,{error:'login_required'});
+      const ids=Array.isArray(b.ids)?b.ids:[];
+      me.pendingNotices=(me.pendingNotices||[]).filter(n=>!ids.includes(n.id));
+      store.save(); await store.flush();
+      return send(res,200,{ok:true,user:publicAccount(me,true)});
+    }
 
 
     // ---- legal draft pages ----
@@ -2851,7 +2900,7 @@ const server = http.createServer(async (req,res)=>{
           account:publicAccount(me,true)});
       if (me.tokens<CHAT_PERMANENT_COST)
         return send(res,402,{error:'not_enough_tokens',
-          message:'代幣唔夠，要 100 代幣先可以永久保存對話。',
+          message:'金幣唔夠，要 100 金幣先可以永久保存對話。',
           account:publicAccount(me,true)});
       addTokens(me,-CHAT_PERMANENT_COST,'chat_permanent');
       rec.permanentBy.push(me.id);
@@ -2873,7 +2922,7 @@ const server = http.createServer(async (req,res)=>{
       addTokens(me,-TICKET_TOKEN_COST,'ticket_purchase');
       me.energy++;
       if (me.energy>=ENERGY_CAP) me.energyUpdatedAt=Date.now();
-      store.save();
+      store.save(); await store.flush();
       return send(res,200,{ok:true,account:publicAccount(me,true)});
     }
 
@@ -2919,7 +2968,9 @@ const server = http.createServer(async (req,res)=>{
         return send(res,400,{error:'room_password_invalid'});
       const acct=playerAccount(b);
       if (!spendEnergy(acct)) return send(res,402,{error:'out_of_energy',account:publicAccount(acct)});
-      return roomSession(makeRoom(acct,mode,b.sizeKey,b.specialMode,b.dealOrder,roomPassword,b.aiDifficulty),acct,b.deviceId);
+      const newRoom=makeRoom(acct,mode,b.sizeKey,b.specialMode,b.dealOrder,roomPassword,b.aiDifficulty);
+      await store.flush();
+      return roomSession(newRoom,acct,b.deviceId);
     }
     if (p==='/api/rooms/resume' && req.method==='POST'){
       const b=await readBody(req);
@@ -2935,6 +2986,7 @@ const server = http.createServer(async (req,res)=>{
       store.usedResume.set(payload.jti,payload.exp);
       const acct=playerAccount(b);
       const room=makeRoom(acct,payload.mode,payload.sizeKey,payload.specialMode,payload.dealOrder,'',payload.aiDifficulty);
+      await store.flush();
       return roomSession(room,acct,b.deviceId,200);
     }
     const m = p.match(/^\/api\/rooms\/([A-Z0-9]{6})(\/(join|move|rematch|reveal|join-request|join-decision|chat|spectate|spectate-leave))?$/);
@@ -2987,6 +3039,7 @@ const server = http.createServer(async (req,res)=>{
             joinOutcomes.set(other.accountId,{status:'declined',code:room.code,
               hostName:playerDisplayName(room.players.blue),at:Date.now()});
         room.joinRequests=[];
+        store.setRoom(room.code,room); await store.flush();
         return send(res,200,{ code:room.code,color:'red',token:room.players.red.token,
           account:publicAccount(acct,true), state:publicState(room,'red') });
       }
@@ -3011,6 +3064,7 @@ const server = http.createServer(async (req,res)=>{
         joinOutcomes.set(me.id,{status:'pending',code:room.code,
           hostName:playerDisplayName(room.players.blue),at:Date.now()});
         touchPresence(me);
+        store.setRoom(room.code,room); await store.flush();
         return send(res,200,{ok:true,pending:true});
       }
       if (action==='spectate'){
@@ -3037,11 +3091,13 @@ const server = http.createServer(async (req,res)=>{
           room.spectators.push(spec);
         }
         touchPresence(me);
+        store.setRoom(room.code,room); await store.flush();
         return send(res,200,{ code:room.code, spectator:true, token:spec.token,
           state:publicState(room,null) });
       }
       if (action==='spectate-leave'){
         room.spectators=(room.spectators||[]).filter(sp=>sp.token!==b.token);
+        store.setRoom(room.code,room); await store.flush();
         return send(res,200,{ok:true});
       }
       const color = room.players.blue&&room.players.blue.token===b.token?'blue'
@@ -3057,6 +3113,7 @@ const server = http.createServer(async (req,res)=>{
         if (!b.accept){
           joinOutcomes.set(reqEntry.accountId,{status:'declined',code:room.code,
             hostName:playerDisplayName(room.players.blue),at:Date.now()});
+          store.setRoom(room.code,room); await store.flush();
           return send(res,200,{ state:publicState(room,color) });
         }
         if (room.players.red||room.status!=='waiting')
@@ -3084,6 +3141,7 @@ const server = http.createServer(async (req,res)=>{
         room.joinRequests=[];
         joinOutcomes.set(acct.id,{status:'approved',code:room.code,color:'red',
           token:room.players.red.token,hostName:playerDisplayName(room.players.blue),at:Date.now()});
+        store.setRoom(room.code,room); await store.flush();
         return send(res,200,{ state:publicState(room,color) });
       }
       if (action==='chat'){
@@ -3092,6 +3150,7 @@ const server = http.createServer(async (req,res)=>{
         const text=String(b.text||'').trim().slice(0,200);
         if (!text) return send(res,400,{error:'empty_message'});
         recordChatMessage(room,color,text);
+        store.setRoom(room.code,room); await store.flush();
         return send(res,200,{ state:publicState(room,color) });
       }
       if (action==='move'){
@@ -3113,6 +3172,7 @@ const server = http.createServer(async (req,res)=>{
         }
         if (room.mode==='ai') runAiTurns(g);
         awardIfFinished(room); store.setRoom(room.code,room);
+        await store.flush();
         return send(res,200,{ state:publicState(room,color) });
       }
       if (action==='rematch'){
@@ -3153,6 +3213,7 @@ const server = http.createServer(async (req,res)=>{
         room.reveal={status:'none',requestedBy:null}; room.status='playing';
         room.joinRequests=[]; room.messages=[];
         if (room.mode==='ai') runAiTurns(room.game);
+        store.setRoom(room.code,room); await store.flush();
         const mine=payers.find(x=>x.color===color);
         return send(res,200,{ state:publicState(room,color),
           account:mine?publicAccount(mine.acct,true):undefined });
@@ -3160,6 +3221,7 @@ const server = http.createServer(async (req,res)=>{
       if (action==='reveal'){
         if (room.mode==='local'){
           room.reveal={status:'accepted',requestedBy:color};
+          store.setRoom(room.code,room); await store.flush();
           return send(res,200,{ state:publicState(room,color) });
         }
         if (room.mode==='ai' && b.op==='request'){
@@ -3171,6 +3233,7 @@ const server = http.createServer(async (req,res)=>{
             else if(acct.tokens<REVEAL_COST) return send(res,402,{error:'not_enough_tokens'});
             else { addTokens(acct,-REVEAL_COST,'reveal_hand'); store.save(); } }
           room.reveal={status:'accepted',requestedBy:color};
+          store.setRoom(room.code,room); await store.flush();
           return send(res,200,{ state:publicState(room,color) });
         }
         if (b.op==='request'){ room.reveal={status:'requested',requestedBy:color}; }
@@ -3184,6 +3247,7 @@ const server = http.createServer(async (req,res)=>{
             else { addTokens(acct,-REVEAL_COST,'reveal_hand'); store.save(); } }
           room.reveal.status='accepted';
         } else return send(res,400,{error:'bad_reveal_op'});
+        store.setRoom(room.code,room); await store.flush();
         return send(res,200,{ state:publicState(room,color) });
       }
     }
@@ -3196,13 +3260,22 @@ const server = http.createServer(async (req,res)=>{
   }catch(e){ console.error(e); return send(res,500,{error:'server_error'}); }
 });
 if (require.main===module){
+  // v150: on deploy/restart, flush queued writes before exiting so a
+  // just-finished settlement or just-started game is not lost.
+  let shuttingDown=false;
+  const shutdown=async sig=>{ if(shuttingDown)return; shuttingDown=true;
+    console.log('received '+sig+', flushing store…');
+    try{ store.save(); await store.flush(); }catch(e){ console.error('flush on shutdown failed:',e.message); }
+    process.exit(0); };
+  process.on('SIGTERM',()=>shutdown('SIGTERM'));
+  process.on('SIGINT',()=>shutdown('SIGINT'));
   store.ready.then(() => server.listen(PORT, () =>
     console.log('hex-number-battle listening on '+PORT+' persistence='+store.mode)))
     .catch(e => { console.error('store init failed:', e); process.exit(1); });
 }
 module.exports={ server, store, PersistentStore, newGame, applyMove, scores, copyEffectOptions, aiMove, chooseAiMove, evaluateBoard, sanitizeAiProfile, sanitizeAiDifficulty, learnFromPlayerMove,
   _test:{ resolveProviderLogin, mergeAccounts, awardIfFinished, createAccount,
-    grantBindingReward, BINDING_REWARD_TOKENS,
+    grantBindingReward, BINDING_REWARD_TOKENS, grantLevelCompensation, payLevelRewards, LEVEL_UP_COINS,
     getOrCreateGuestAccount, publicAccount, levelFromXp, xpForLevel, xpToReachLevel, xpProgress, SPECIAL_POOL, MAX_LEVEL, accountHasProgress, appleClientSecret,
     adminConfig, adminEditPlayer, adminPlayerSummary, adminPlayerChats,
     canViewPlayerChats, createStaffAccount,
