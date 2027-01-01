@@ -72,7 +72,7 @@ const FLOW_ROWS={
  watchRoom:['觀戰','觀戰','Watch','観戦','관전','观战','Ver','Assistir','Regarder','Zuschauen','ชม','Xem','Tonton'],
  privateTag:['🔒 私人房','🔒 私人房','🔒 Private','🔒 プライベート','🔒 비공개','🔒 私人房','🔒 Privada','🔒 Privada','🔒 Privé','🔒 Privat','🔒 ส่วนตัว','🔒 Riêng tư','🔒 Privat'],
  joinPending:['已申請，等房主確認…','已申請，等房主確認…','Request sent — waiting for the host…','申請済み、ホストの確認待ち…','신청 완료, 방장 확인 대기 중…','已申请，等房主确认…','Solicitud enviada, esperando al anfitrión…','Pedido enviado, à espera do anfitrião…','Demande envoyée, en attente de l’hôte…','Anfrage gesendet, warte auf Gastgeber…','ส่งคำขอแล้ว รอเจ้าของห้อง…','Đã gửi yêu cầu, chờ chủ phòng…','Permintaan terkirim, menunggu host…'],
- collection:['功能牌圖鑑 · 最高 Lv10','功能牌圖鑑 · 最高 Lv10','Special cards · Max Lv10','特殊カード図鑑 · 最大Lv10','특수 카드 도감 · 최대 Lv10','功能牌图鉴 · 最高 Lv10','Cartas especiales · Máx. Lv10','Cartas especiais · Máx. Lv10','Cartes spéciales · Max Lv10','Spezialkarten · Max. Lv10','การ์ดพิเศษ · สูงสุด Lv10','Thẻ đặc biệt · Tối đa Lv10','Kartu spesial · Maks Lv10'],
+ collection:['功能牌圖鑑 · 最高 Lv99','功能牌圖鑑 · 最高 Lv99','Special cards · Max Lv99','特殊カード図鑑 · 最大Lv99','특수 카드 도감 · 최대 Lv99','功能牌图鉴 · 最高 Lv99','Cartas especiales · Máx. Lv99','Cartas especiais · Máx. Lv99','Cartes spéciales · Max Lv99','Spezialkarten · Max. Lv99','การ์ดพิเศษ · สูงสุด Lv99','Thẻ đặc biệt · Tối đa Lv99','Kartu spesial · Maks Lv99'],
  pwSet:['已設定','已設定','Set','設定済み','설정됨','已设置','Definida','Definida','Définie','Gesetzt','ตั้งแล้ว','Đã đặt','Terpasang'],
  pwNotSet:['未設定','未設定','Not set','未設定','미설정','未设置','Sin definir','Não definida','Non définie','Nicht gesetzt','ยังไม่ตั้ง','Chưa đặt','Belum diatur'],
  pwConfirm:['確定','確定','Confirm','確定','확인','确定','Confirmar','Confirmar','Confirmer','Bestätigen','ยืนยัน','Xác nhận','Konfirmasi'],
@@ -359,7 +359,7 @@ function mark(){
   // along that segment's centreline, so fill follows the frame shape with
   // a boundary perpendicular to the border (no approximate polygon overlay).
   const xpPct=u.xpForNextLevel?Math.max(0,Math.min(1,(u.xpIntoLevel||0)/u.xpForNextLevel))
-    :(u.level>=10?1:0);
+    :(u.level>=99?1:0);
   // [segment polygon, centreline, cumulative start incl. small gaps]
   const levelSegs=[
     ['155,275 200,250 200,230 155,256','M155 270 L205 235',0],
@@ -380,9 +380,9 @@ function mark(){
         `<clipPath id="lvlClip${bi}-${i}"><polygon points="${pts}"></polygon></clipPath>`+
         `<mask id="lvlMask${bi}-${i}" maskUnits="userSpaceOnUse" x="38" y="30" width="234" height="252">`+
         `<path class="level-progress-mask-seg" data-start="${start}" d="${d}"></path></mask>`).join('')+'</defs>'+
-        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270101v151" x="38" y="30" width="234" height="252"></image>'+
+        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270101v152" x="38" y="30" width="234" height="252"></image>'+
         levelSegs.map((_,i)=>
-        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270101v151" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
+        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270101v152" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
       st.appendChild(badge);}
     const target=xpPct*levelHalfLen;
     badge.querySelectorAll('.level-progress-mask-seg').forEach(segEl=>{
