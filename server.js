@@ -56,6 +56,10 @@ const SPECIAL_POOL = [
 ];
 const BOARD_SIZES = { short:20, medium:36, long:50 };
 const ENERGY_CAP = 5, ENERGY_REGEN_MS = 12*60*1000;
+// v158 room lifecycle timing (env overrides exist only so tests can
+// exercise the real clock paths quickly; production defaults are fixed).
+const DISCONNECT_GRACE_MS = Math.max(0, parseInt(process.env.HEX_DISCONNECT_GRACE_MS)||5*60*1000);
+const FORFEIT_AFTER_MS = Math.max(0, parseInt(process.env.HEX_FORFEIT_AFTER_MS)||10*60*1000);
 const STARTER_TOKENS = 300, WIN_TOKENS = 100, REVEAL_COST = 200;
 const TICKET_TOKEN_COST = 500; // 500 tokens refill 1 battle count (對戰次數)
 const BINDING_REWARD_TOKENS = 100; // one-time, first formal provider binding
@@ -198,6 +202,7 @@ function normalizeAccount(a){
   a.friendReqIn = [...new Set(Array.isArray(a.friendReqIn)?a.friendReqIn:[])];
   a.passUntil = a.passUntil || null;
   a.pendingNotices = Array.isArray(a.pendingNotices) ? a.pendingNotices : [];
+  a.paidRooms = Array.isArray(a.paidRooms) ? a.paidRooms : [];
   // v150 level rewards: levelRewardThrough = highest level already paid
   // (undefined on pre-v150 accounts -> one-time compensation on next login).
   if (a.levelRewardThrough !== undefined && a.levelRewardThrough !== null)
@@ -322,6 +327,7 @@ class PersistentStore {
     this.orders = [];               // Stripe orders, newest first
     this.chatHistory = new Map();   // sorted accountId pair -> {messages:[{id,accountId,name,text,at}],permanentBy:[accountId],permanentFrom:{accountId:cutoffMs}}
     this.usedResume = new Map();    // resume-token jti -> expiry (single-use ai/local recovery)
+    this.closedRooms = new Map();   // code -> tombstone so re-entry gets a clear reason
     this.dataFile = opts.dataFile !== undefined ? opts.dataFile
       : (process.env.DATA_FILE || path.join(__dirname, 'data.json'));
     this.databaseUrl = opts.databaseUrl !== undefined ? opts.databaseUrl
@@ -329,11 +335,12 @@ class PersistentStore {
     this.mode = this.databaseUrl ? 'postgres'
       : (this.dataFile === ':memory:' ? 'memory' : 'file');
     this._pgQueue = Promise.resolve();
+    this._version = 0; this._stale = false;
     this.ready = this._init();
   }
   serialize(){
     const entries = m => [...m.entries()].map(([k,v]) => ({ key:k, ...v }));
-    return { accounts:[...this.accounts.values()],
+    return { _v:this._version, accounts:[...this.accounts.values()],
       sessions:entries(this.sessions), magicTokens:entries(this.magicTokens),
       pendingMerges:entries(this.pendingMerges),
       adminSessions:entries(this.adminSessions), adminAudit:this.adminAudit,
@@ -341,10 +348,12 @@ class PersistentStore {
       offers:[...this.offers.values()], offerClaims:this.offerClaims,
       shopProducts:[...this.shopProducts.values()], orders:this.orders,
       chatHistory:[...this.chatHistory.entries()].map(([key,v])=>({key,...v})),
-      rooms:[...this.rooms.values()], usedResume:entries(this.usedResume) };
+      rooms:[...this.rooms.values()], usedResume:entries(this.usedResume),
+      closedRooms:[...this.closedRooms.values()] };
   }
   loadData(d){
     if (!d) return;
+    this._version = d._v || 0;
     for (const a of d.accounts || []) this.accounts.set(a.id, normalizeAccount(a));
     const load = (map, rows) => { for (const r of rows || []){ const {key,...v}=r; map.set(key,v); } };
     load(this.sessions, d.sessions); load(this.magicTokens, d.magicTokens);
@@ -360,11 +369,27 @@ class PersistentStore {
       if (r && r.key && Array.isArray(r.messages))
         this.chatHistory.set(r.key, normalizeChatRecord(r));
     pruneChatHistory(this.chatHistory);
-    // Rooms survive a restart/deploy when the store does (file/Postgres).
-    // Drop day-old rooms so abandoned games do not accumulate forever.
+    // v157 room lifecycle: a PvP room closes ONLY when (a) host leaves
+    // before anyone joins, or (b) both players have explicitly left.
+    // Deploy/restart/jumping out never closes it, so PvP rooms are
+    // never age-pruned on load. AI/local rooms keep the 24h cleanup.
     for (const r of d.rooms || [])
-      if (r && r.code && r.game && Date.now()-(r.updatedAt||r.createdAt||0) < 24*3600e3)
+      if (r && r.code && r.game &&
+          (r.mode==='room' || Date.now()-(r.updatedAt||r.createdAt||0) < 24*3600e3)){
+        for (const c of ['blue','red']){
+          const pl=r.players && r.players[c];
+          if (!pl) continue;
+          if (pl.present===undefined) pl.present=true; // legacy: unknown = still in
+          // v158: deploy/restart itself is not leaving. Players who had
+          // not explicitly left get a fresh disconnect-grace window
+          // from this restart to return.
+          if (pl.present!==false){ pl.lastSeenAt=Date.now(); pl.leftAt=null; pl.leaveKind=null; }
+        }
         this.rooms.set(r.code, r);
+      }
+    for (const t of d.closedRooms || [])
+      if (t && t.code && Date.now()-(t.closedAt||0) < 7*24*3600e3)
+        this.closedRooms.set(t.code, t);
     load(this.usedResume, d.usedResume);
     for (const [k,exp] of this.usedResume) if (exp < Date.now()) this.usedResume.delete(k);
     const now = Date.now();
@@ -393,16 +418,34 @@ class PersistentStore {
     }
   }
   save(){
+    // v156 optimistic version lock: an old instance (pre-deploy) must
+    // never overwrite a newer instance's state. Each save expects the
+    // stored _v to equal the version it loaded/last wrote.
+    if (this._stale) return;
+    const expected = this._version;
+    this._version = expected + 1;
     if (this.mode === 'file'){
+      try {
+        if (fs.existsSync(this.dataFile)){
+          const cur = JSON.parse(fs.readFileSync(this.dataFile,'utf8'));
+          if ((cur._v||0) !== expected){ this._stale=true;
+            console.error('store stale (file _v '+(cur._v||0)+' != '+expected+'), not overwriting'); return; }
+        }
+      } catch(e){ /* unreadable file: fall through and rewrite */ }
       const tmp = this.dataFile + '.tmp';
       fs.writeFileSync(tmp, JSON.stringify(this.serialize()));
       fs.renameSync(tmp, this.dataFile);
     } else if (this.mode === 'postgres'){
       const snapshot = JSON.stringify(this.serialize());
-      this._pgQueue = this._pgQueue.then(() => this.pool.query(
-        "INSERT INTO hex_store(key,data) VALUES('state',$1::jsonb) " +
-        'ON CONFLICT(key) DO UPDATE SET data=EXCLUDED.data', [snapshot]))
-        .catch(e => console.error('postgres save failed:', e.message));
+      this._pgQueue = this._pgQueue.then(async () => {
+        if (this._stale) return;
+        const r = await this.pool.query(
+          "INSERT INTO hex_store(key,data) VALUES('state',$1::jsonb) " +
+          "ON CONFLICT(key) DO UPDATE SET data=EXCLUDED.data " +
+          "WHERE COALESCE((hex_store.data->>'_v')::bigint,0)=$2", [snapshot, expected]);
+        if (!r.rowCount){ this._stale=true;
+          console.error('store stale (postgres _v != '+expected+'), not overwriting'); }
+      }).catch(e => console.error('postgres save failed:', e.message));
     }
   }
   flush(){ return this._pgQueue; }
@@ -426,7 +469,7 @@ const store = new PersistentStore();
 const roomCode = () => {
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   let c = ''; for (let i=0;i<6;i++) c += chars[crypto.randomInt(chars.length)];
-  return store.getRoom(c) ? roomCode() : c;
+  return (store.getRoom(c) || store.closedRooms.has(c)) ? roomCode() : c;
 };
 
 // ---------------------------------------------------------------- account operations
@@ -455,6 +498,99 @@ function spendEnergy(acct){
   if (acct.energy < 1) return false;
   if (acct.energy === ENERGY_CAP) acct.energyUpdatedAt = Date.now();
   acct.energy--; store.save(); return true;
+}
+// v156: remember PvP rooms a player paid energy for, so a room lost
+// to a deploy/restart refunds the battle count instead of eating it.
+function recordPaidRoom(acct, room){
+  if (!acct || !room || room.mode!=='room') return;
+  acct.paidRooms = (acct.paidRooms||[]).filter(r=>r.code!==room.code);
+  acct.paidRooms.push({code:room.code, gameId:room.game&&room.game.gameId||null, at:Date.now()});
+  acct.paidRooms = acct.paidRooms.slice(-10);
+}
+function refundLostRoom(acct, code){
+  if (!acct) return false;
+  const i=(acct.paidRooms||[]).findIndex(r=>r.code===code);
+  if (i<0) return false;
+  acct.paidRooms.splice(i,1);
+  refreshEnergy(acct);
+  acct.energy=Math.min(ENERGY_CAP, acct.energy+1);
+  if (acct.energy>=ENERGY_CAP) acct.energyUpdatedAt=Date.now();
+  acct.pendingNotices=acct.pendingNotices||[];
+  acct.pendingNotices.push({id:uid(),type:'room_refund',code,at:Date.now()});
+  store.save(); return true;
+}
+// v157/v158 room lifecycle. Explicit leave counts immediately.
+// Disconnect / refresh / jumping out / deploy-restart does NOT count
+// until DISCONNECT_GRACE_MS (5 min) after the player's last room
+// activity (poll/action/rejoin, persisted as lastSeenAt). Spectators
+// never keep a room alive: only the two players count.
+function markPresent(room,color){
+  const pl=room&&room.players&&room.players[color];
+  if (pl){ pl.present=true; pl.leftAt=null; pl.leaveKind=null; pl.lastSeenAt=Date.now(); }
+}
+function touchPlayer(room,color){
+  const pl=room&&room.players&&room.players[color];
+  if (pl && pl.present!==false) pl.lastSeenAt=Date.now();
+}
+// When this player counts as having left, or null if still in/grace.
+function effectiveLeftAt(pl,now=Date.now()){
+  if (!pl) return null;
+  if (pl.present===false) return pl.leftAt || pl.lastSeenAt || now;
+  if (pl.lastSeenAt && now-pl.lastSeenAt > DISCONNECT_GRACE_MS)
+    return pl.lastSeenAt + DISCONNECT_GRACE_MS;
+  return null;
+}
+function roomShouldClose(room,now=Date.now()){
+  if (!room || room.mode!=='room') return false;
+  const blue=room.players.blue, red=room.players.red;
+  if (!red) return !!effectiveLeftAt(blue,now);       // host alone left
+  return !!effectiveLeftAt(blue,now) && !!effectiveLeftAt(red,now); // both left
+}
+function closeRoom(room,reason='both_left'){
+  // Unfinished game: refund battle counts paid for this room.
+  if (room.game && room.game.status!=='finished')
+    for (const c of ['blue','red']){
+      const pl=room.players[c];
+      const acct=pl&&pl.accountId?store.getAccount(pl.accountId):null;
+      if (acct) refundLostRoom(acct,room.code);
+    }
+  for (const r of room.joinRequests||[])
+    joinOutcomes.set(r.accountId,{status:'declined',code:room.code,at:Date.now()});
+  store.rooms.delete(room.code);
+  // Tombstone: entering the code afterwards explains the room closed
+  // because the players left, instead of a vague "invalid/expired".
+  store.closedRooms.set(room.code,{code:room.code,closedAt:Date.now(),reason,
+    players:['blue','red'].map(c=>room.players[c]&&room.players[c].accountId).filter(Boolean)});
+  store.save();
+}
+// Lazy lifecycle sweep: close rooms whose players have all left
+// (explicitly or past disconnect grace), whoever asks next —
+// including a spectator, who does not keep the room alive.
+function evaluateRoom(room,now=Date.now()){
+  if (!room || !roomShouldClose(room,now)) return false;
+  closeRoom(room, room.players.red ? 'both_left' : 'host_left_waiting');
+  return true;
+}
+function sweepRooms(now=Date.now()){
+  let closed=0;
+  for (const room of [...store.rooms.values()]) if (evaluateRoom(room,now)) closed++;
+  return closed;
+}
+// Abandonment state for a viewer: opponent counted as left, and from
+// when the remaining player may choose forfeit-win or cancel+refund.
+// Never automatic. Before the first move the host-seat question is
+// undecided (see report), so no forfeit choice is offered yet.
+function abandonmentState(room,viewerColor,now=Date.now()){
+  if (!room || room.mode!=='room' || !viewerColor || !room.players.red) return null;
+  const oppColor=viewerColor==='blue'?'red':'blue';
+  const leftAt=effectiveLeftAt(room.players[oppColor],now);
+  if (!leftAt) return null;
+  const started=room.status==='playing' && room.game && room.game.status==='playing' && (room.game.moveNo||0)>0;
+  const availableAt=leftAt+FORFEIT_AFTER_MS;
+  return { opponentColor:oppColor, opponentLeftAt:leftAt,
+    leaveKind:room.players[oppColor].present===false?'explicit':'disconnect',
+    forfeitAvailableAt:availableAt, forfeitAvailable:started && now>=availableAt,
+    pendingHostDecision:!started && oppColor==='blue' };
 }
 function addTokens(acct, amount, type){
   acct.tokens += amount;
@@ -1789,7 +1925,7 @@ function activeRoomOf(accountId){
       return room.code;
   return null;
 }
-function friendSummary(a){
+function friendSummary(a,viewerId){
   const waitingRoom=waitingRoomOf(a.id);
   const spectateRoom=waitingRoom?null:activeRoomOf(a.id);
   const online=isOnline(a.id);
@@ -1797,14 +1933,19 @@ function friendSummary(a){
     waitingRoom, spectateRoom,
     waitingRoomPrivate:!!(waitingRoom&&roomHasPassword(store.getRoom(waitingRoom))),
     spectateRoomPrivate:!!(spectateRoom&&roomHasPassword(store.getRoom(spectateRoom))),
+    viewerIsPlayer:!!(viewerId&&((waitingRoom&&store.getRoom(waitingRoom)&&
+      [store.getRoom(waitingRoom).players.blue,store.getRoom(waitingRoom).players.red].some(pl=>pl&&pl.accountId===viewerId))||
+      (spectateRoom&&store.getRoom(spectateRoom)&&
+      [store.getRoom(spectateRoom).players.blue,store.getRoom(spectateRoom).players.red].some(pl=>pl&&pl.accountId===viewerId)))),
     status:waitingRoom?'waiting':spectateRoom?'in_game':online?'online':'offline' };
 }
 function friendsPayload(me){
+  sweepRooms();
   touchPresence(me);
   const out = joinOutcomes.get(me.id);
   if (out && Date.now()-out.at > 5*60*1000) joinOutcomes.delete(me.id);
   const friendList=(me.friends||[]).map(id=>store.getAccount(id))
-    .filter(a=>a && !isGuestOnly(a)).map(friendSummary);
+    .filter(a=>a && !isGuestOnly(a)).map(a=>friendSummary(a,me.id));
   return {
     friends:friendList,
     onlineCount:friendList.filter(f=>f.online).length,
@@ -1924,8 +2065,9 @@ function publicState(room, viewerColor){
     : g.hands[color].map(()=>({ hidden:true }));
   return {
     code:room.code, mode:room.mode, status:room.status, privateRoom:roomHasPassword(room),
-    players:{ blue:room.players.blue?{name:playerDisplayName(room.players.blue)}:null,
-              red:room.players.red?{name:playerDisplayName(room.players.red)}:null },
+    players:{ blue:room.players.blue?{name:playerDisplayName(room.players.blue),present:!effectiveLeftAt(room.players.blue),leftAt:effectiveLeftAt(room.players.blue)}:null,
+              red:room.players.red?{name:playerDisplayName(room.players.red),present:!effectiveLeftAt(room.players.red),leftAt:effectiveLeftAt(room.players.red)}:null },
+    abandonment:abandonmentState(room,viewerColor),
     you:viewerColor, spectator,
     spectators:(room.spectators||[]).map(sp=>({name:sp.name})),
     firstPlayer:g.firstPlayer, turn:g.turn, moveNo:g.moveNo, gameId:g.gameId||null,
@@ -1958,6 +2100,9 @@ function awardIfFinished(room){
   const g=room.game;
   if (g.status!=='finished'||g.awarded) return;
   g.awarded=true;
+  for (const c of ['blue','red']){ const pl=room.players[c];
+    const a=pl&&pl.accountId?store.getAccount(pl.accountId):null;
+    if (a&&a.paidRooms) a.paidRooms=a.paidRooms.filter(r=>r.code!==room.code); }
   const s=scores(g);
   if(room.mode==='ai'&&room.players.blue&&room.players.blue.accountId){
     const learner=store.getAccount(room.players.blue.accountId);
@@ -2949,7 +3094,7 @@ const server = http.createServer(async (req,res)=>{
       const code=roomCode();
       const room={ code, mode, status: mode==='room'?'waiting':'playing',
         createdAt:Date.now(), updatedAt:Date.now(),
-        players:{ blue:{name:acct.name,accountId:acct.id,token:uid()},
+        players:{ blue:{name:acct.name,accountId:acct.id,token:uid(),present:true,leftAt:null,leaveKind:null,lastSeenAt:Date.now()},
                   red: mode==='ai'?{name:'電腦',accountId:null,token:uid()}
                      : mode==='local'?{name:'紅方（同機）',accountId:null,token:uid()}:null },
         game:newGame({sizeKey,specialMode,level,unlockedSpecials:acct.unlockedSpecials,dealOrder,aiDifficulty,aiProfile:acct.aiProfile}),
@@ -2977,6 +3122,7 @@ const server = http.createServer(async (req,res)=>{
       const acct=playerAccount(b);
       if (!spendEnergy(acct)) return send(res,402,{error:'out_of_energy',account:publicAccount(acct)});
       const newRoom=makeRoom(acct,mode,b.sizeKey,b.specialMode,b.dealOrder,roomPassword,b.aiDifficulty);
+      recordPaidRoom(acct,newRoom); store.save();
       await store.flush();
       return roomSession(newRoom,acct,b.deviceId);
     }
@@ -2997,16 +3143,41 @@ const server = http.createServer(async (req,res)=>{
       await store.flush();
       return roomSession(room,acct,b.deviceId,200);
     }
-    const m = p.match(/^\/api\/rooms\/([A-Z0-9]{6})(\/(join|move|rematch|reveal|join-request|join-decision|chat|spectate|spectate-leave))?$/);
+    const m = p.match(/^\/api\/rooms\/([A-Z0-9]{6})(\/(join|move|rematch|reveal|join-request|join-decision|chat|spectate|spectate-leave|leave|forfeit))?$/);
     if (m){
-      const room=store.getRoom(m[1]);
-      if (!room) return send(res,404,{error:'room_not_found'});
+      let room=store.getRoom(m[1]);
+      // A player arriving now still counts as returning only if the
+      // other player has not also left: evaluate BEFORE touching the
+      // caller, so both-left rooms close instead of resurrecting.
+      // Exception: the caller's own poll/action heartbeat (token) and
+      // explicit leave are handled below; evaluateRoom uses the
+      // opponent+caller timestamps as they stand, and a caller who
+      // is actively polling has a fresh lastSeenAt, so a live room
+      // with one player in it never closes here.
+      if (room && evaluateRoom(room)) room=null;
+      if (!room){
+        const b2=req.method==='POST'?await readBody(req):{};
+        const acct2=me||guestAccountByDevice(b2.deviceId);
+        const tomb=store.closedRooms.get(m[1]);
+        let refunded=false;
+        if (acct2 && refundLostRoom(acct2,m[1])) refunded=true;
+        if (refunded) await store.flush();
+        if (tomb) return send(res,410,{error:'room_closed',reason:tomb.reason,closedAt:tomb.closedAt,
+          refunded,account:acct2?publicAccount(acct2,true):undefined});
+        if (refunded)
+          return send(res,404,{error:'room_not_found',refunded:true,account:publicAccount(acct2,true)});
+        return send(res,404,{error:'room_not_found'});
+      }
       const action=m[3];
       if (!action && req.method==='GET'){
         const token=url.searchParams.get('token');
         const color = room.players.blue&&room.players.blue.token===token?'blue'
                     : room.players.red&&room.players.red.token===token?'red':null;
         if (color){
+          // Poll heartbeat refreshes disconnect grace; it does not
+          // undo an explicit leave (rejoin via room code does that).
+          if (room.players[color].present!==false){
+            touchPlayer(room,color); store.save(); }
           // Polling a live game counts as presence for the friends list.
           const acct=room.players[color].accountId &&
             store.getAccount(room.players[color].accountId);
@@ -3024,13 +3195,30 @@ const server = http.createServer(async (req,res)=>{
       const b=await readBody(req);
       if (action==='join'){
         if (room.mode!=='room') return send(res,400,{error:'not_a_room_game'});
+        // v156 rejoin: host or already-joined opponent entering their own
+        // room code resumes their seat (colour/hand/turn/score intact),
+        // never a new player, spectator, or invalid entry. Identity is
+        // the account (formal session, or guest device account).
+        const ident=me||guestAccountByDevice(b.deviceId);
+        if (ident){
+          const seat=room.players.blue&&room.players.blue.accountId===ident.id?'blue'
+                    :room.players.red&&room.players.red.accountId===ident.id?'red':null;
+          if (seat){
+            if (!me) createSession(res,req,ident);
+            markPresent(room,seat); store.setRoom(room.code,room);
+            await store.flush();
+            touchPresence(ident);
+            return send(res,200,{ code:room.code,color:seat,rejoined:true,
+              token:room.players[seat].token,
+              account:publicAccount(ident,true), state:publicState(room,seat) });
+          }
+        }
         if (room.players.red) return send(res,409,{error:'room_full'});
-        if (me && room.players.blue && room.players.blue.accountId===me.id) return send(res,400,{error:'cannot_join_own_room'});
         const pwErr=checkRoomPassword(room,b.roomPassword);
         if (pwErr) return send(res,403,{error:pwErr,privateRoom:true});
         const acct=playerAccount(b);
         if (!spendEnergy(acct)) return send(res,402,{error:'out_of_energy',account:publicAccount(acct)});
-        room.players.red={name:acct.name,accountId:acct.id,token:uid()};
+        room.players.red={name:acct.name,accountId:acct.id,token:uid(),present:true,leftAt:null,leaveKind:null,lastSeenAt:Date.now()};
         // Pool follows the HIGHER of the two players' levels (max Lv10);
         // offer-unlocked specials from either player join the pool (union),
         // so both decks stay identical. Game has not started (waiting),
@@ -3048,6 +3236,7 @@ const server = http.createServer(async (req,res)=>{
             joinOutcomes.set(other.accountId,{status:'declined',code:room.code,
               hostName:playerDisplayName(room.players.blue),at:Date.now()});
         room.joinRequests=[];
+        recordPaidRoom(acct,room);
         store.setRoom(room.code,room); await store.flush();
         return send(res,200,{ code:room.code,color:'red',token:room.players.red.token,
           account:publicAccount(acct,true), state:publicState(room,'red') });
@@ -3104,6 +3293,54 @@ const server = http.createServer(async (req,res)=>{
         return send(res,200,{ code:room.code, spectator:true, token:spec.token,
           state:publicState(room,null) });
       }
+      if (action==='leave'){
+        // v157: explicit leave. Identity = player token or account.
+        const ident=me||guestAccountByDevice(b.deviceId);
+        const seat=room.players.blue&&((b.token&&room.players.blue.token===b.token)||(ident&&room.players.blue.accountId===ident.id))?'blue'
+                  :room.players.red&&((b.token&&room.players.red.token===b.token)||(ident&&room.players.red.accountId===ident.id))?'red':null;
+        if (!seat) return send(res,403,{error:'bad_token'});
+        if (room.mode!=='room') return send(res,200,{ok:true,closed:false});
+        room.players[seat].present=false;
+        room.players[seat].leftAt=Date.now();
+        room.players[seat].leaveKind='explicit';
+        room.players[seat].lastSeenAt=Date.now();
+        const closed=roomShouldClose(room);
+        if (closed) closeRoom(room,room.players.red?'both_left':'host_left_waiting');
+        else store.setRoom(room.code,room);
+        await store.flush();
+        const acct=room.players[seat].accountId?store.getAccount(room.players[seat].accountId):null;
+        return send(res,200,{ok:true,closed,color:seat,
+          account:acct?publicAccount(acct,true):undefined});
+      }
+      if (action==='forfeit'){
+        // v158: opponent left (explicit, or disconnect grace expired)
+        // over FORFEIT_AFTER_MS ago. Remaining player chooses; the
+        // server never auto-judges. win = forfeit victory + normal
+        // settlement; cancel = close room, refund both battle counts.
+        const ident=me||guestAccountByDevice(b.deviceId);
+        const seat=room.players.blue&&((b.token&&room.players.blue.token===b.token)||(ident&&room.players.blue.accountId===ident.id))?'blue'
+                  :room.players.red&&((b.token&&room.players.red.token===b.token)||(ident&&room.players.red.accountId===ident.id))?'red':null;
+        if (!seat) return send(res,403,{error:'bad_token'});
+        markPresent(room,seat);
+        const ab=abandonmentState(room,seat);
+        if (!ab || !ab.forfeitAvailable)
+          return send(res,409,{error:'forfeit_not_available',abandonment:ab});
+        const acct=room.players[seat].accountId?store.getAccount(room.players[seat].accountId):null;
+        if (b.choice==='cancel'){
+          closeRoom(room,'cancelled_after_abandon');
+          await store.flush();
+          return send(res,200,{ok:true,closed:true,cancelled:true,
+            account:acct?publicAccount(acct,true):undefined});
+        }
+        if (b.choice!=='win') return send(res,400,{error:'bad_choice'});
+        room.game.status='finished'; room.game.winner=seat;
+        room.game.forfeit={by:ab.opponentColor,claimedBy:seat,at:Date.now()};
+        awardIfFinished(room); store.setRoom(room.code,room);
+        await store.flush();
+        return send(res,200,{ok:true,closed:false,forfeitWin:true,
+          account:acct?publicAccount(acct,true):undefined,
+          state:publicState(room,seat)});
+      }
       if (action==='spectate-leave'){
         room.spectators=(room.spectators||[]).filter(sp=>sp.token!==b.token);
         store.setRoom(room.code,room); await store.flush();
@@ -3112,6 +3349,7 @@ const server = http.createServer(async (req,res)=>{
       const color = room.players.blue&&room.players.blue.token===b.token?'blue'
                   : room.players.red&&room.players.red.token===b.token?'red':null;
       if (!color) return send(res,403,{error:'bad_token'});
+      markPresent(room,color); // acting in the room = back in it
       if (action==='join-decision'){
         if (color!=='blue'||room.mode!=='room')
           return send(res,403,{error:'host_only'});
@@ -3135,7 +3373,7 @@ const server = http.createServer(async (req,res)=>{
             reason:'out_of_energy',hostName:playerDisplayName(room.players.blue),at:Date.now()});
           return send(res,402,{error:'out_of_energy'});
         }
-        room.players.red={name:acct.name,accountId:acct.id,token:uid()};
+        room.players.red={name:acct.name,accountId:acct.id,token:uid(),present:true,leftAt:null,leaveKind:null,lastSeenAt:Date.now()};
         const joinerLevel=levelFromXp(acct.xp);
         room.poolLevel=Math.min(MAX_LEVEL,Math.max(room.creatorLevel||room.game.level,joinerLevel));
         room.poolUnlocked=[...new Set([...(room.creatorUnlocked||[]),
@@ -3148,6 +3386,7 @@ const server = http.createServer(async (req,res)=>{
           joinOutcomes.set(other.accountId,{status:'declined',code:room.code,
             hostName:playerDisplayName(room.players.blue),at:Date.now()});
         room.joinRequests=[];
+        recordPaidRoom(acct,room);
         joinOutcomes.set(acct.id,{status:'approved',code:room.code,color:'red',
           token:room.players.red.token,hostName:playerDisplayName(room.players.blue),at:Date.now()});
         store.setRoom(room.code,room); await store.flush();
@@ -3221,6 +3460,7 @@ const server = http.createServer(async (req,res)=>{
           unlockedSpecials:room.poolUnlocked||[]});
         room.reveal={status:'none',requestedBy:null}; room.status='playing';
         room.joinRequests=[]; room.messages=[];
+        for (const {acct} of payers) recordPaidRoom(acct,room);
         if (room.mode==='ai') runAiTurns(room.game);
         store.setRoom(room.code,room); await store.flush();
         const mine=payers.find(x=>x.color===color);
@@ -3274,7 +3514,7 @@ if (require.main===module){
   let shuttingDown=false;
   const shutdown=async sig=>{ if(shuttingDown)return; shuttingDown=true;
     console.log('received '+sig+', flushing store…');
-    try{ store.save(); await store.flush(); }catch(e){ console.error('flush on shutdown failed:',e.message); }
+    try{ await store.flush(); }catch(e){ console.error('flush on shutdown failed:',e.message); } // v156 flush only
     process.exit(0); };
   process.on('SIGTERM',()=>shutdown('SIGTERM'));
   process.on('SIGINT',()=>shutdown('SIGINT'));
@@ -3293,4 +3533,6 @@ module.exports={ server, store, PersistentStore, newGame, applyMove, scores, aiM
     validateProductBody, findCoupon, discountedAmount, providerConfig,
     parseEmailAddress, sendEmail, brevoSend, magicRate,
     presence, joinOutcomes, friendsPayload, normalizeAccount, accountDisplayName, playerDisplayName, publicState,
-    chatPairKey, pruneChatHistory, CHAT_RETENTION_MS, CHAT_PERMANENT_COST } };
+    chatPairKey, pruneChatHistory, CHAT_RETENTION_MS, CHAT_PERMANENT_COST,
+    effectiveLeftAt, roomShouldClose, evaluateRoom, sweepRooms, abandonmentState,
+    DISCONNECT_GRACE_MS, FORFEIT_AFTER_MS } };
