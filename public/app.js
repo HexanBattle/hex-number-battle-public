@@ -95,7 +95,7 @@ function rulesDemo(){
   atk.classList.remove('hex-drop-in');pulse.classList.remove('pulse-ring');
   atk.setAttribute('opacity','0');pulse.setAttribute('opacity','0');
   flips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270101v154');});
+    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270101v155');});
   keeps.forEach(g=>g.classList.remove('keep-pulse'));
   fb.concat(kb).forEach(g=>g.setAttribute('opacity','0'));
   if(stage){stage.textContent=t('rStagePlace');stage.setAttribute('fill','#bae6fd');}
@@ -103,7 +103,7 @@ function rulesDemo(){
   const cells=[...document.querySelectorAll('.rscore-cell')];
   const scoreFlips=[...document.querySelectorAll('.rscore-flip')];
   scoreFlips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270101v154');});
+    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270101v155');});
   const moves=[...document.querySelectorAll('.rmove-cell')].sort((a,b)=>a.dataset.move-b.dataset.move);
   const empties=[...document.querySelectorAll('.rscore-empty')];
   const rings=[...document.querySelectorAll('.rcount-ring')];
@@ -130,7 +130,7 @@ function rulesDemo(){
         void g.getBBox;g.classList.add('flip-anim');
         const ring=rings[cells.indexOf(g)];if(ring)ring.classList.add('on');
         rulesTimers.push(setTimeout(()=>{g.querySelector('.rscore-flip-img')
-          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270101v154');},325));
+          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270101v155');},325));
       });
       if(scap)scap.textContent=t('rScoreFlipCap',{name:cell.dataset.owner==='blue'?'Blu':'Rex',
         val:cell.dataset.val,flip:cell.dataset.flip,gain:cell.dataset.gain,
@@ -153,7 +153,7 @@ function rulesDemo(){
     if(stage){stage.textContent=t('rStageFlip');stage.setAttribute('fill','#7eeeff');}
     flips.forEach((g,i)=>rulesTimers.push(setTimeout(()=>{
       void g.getBBox;g.classList.add('flip-anim');
-      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270101v154');
+      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270101v155');
         if(fb[i])fb[i].setAttribute('opacity','1');},325);
     },i*220)));
   },1900));
@@ -196,7 +196,7 @@ function friendlyError(msg){
     cannot_add_self:t('friendSelf'),not_friends:t('friendNotFound'),
     room_not_waiting:t('friendJoinDeclined'),room_not_in_game:t('spectateUnavailable'),
     cannot_spectate_own_game:t('spectateUnavailable'),spectators_full:t('spectateUnavailable'),
-    login_required:t('buyLogin'),copy_choice_required:t('copyChoose'),copy_choice_invalid:t('copyChoose'),
+    login_required:t('buyLogin'),
     room_password_required:t('errRoomPasswordRequired'),room_password_wrong:t('errRoomPasswordWrong'),
     room_password_invalid:t('errRoomPasswordInvalid')};
   return map[msg]||t('serverFail');
@@ -844,7 +844,7 @@ function render(){
       case 'weaken': return c.owner===opp;
       case 'wild': return c.owner===opp&&!c.locked;
       case 'repair': return c.owner==='neutral';
-      case 'copy': return c.owner===mine||(c.owner==='special'&&c.special&&c.special!=='copy');
+      case 'copy': return c.owner==='blue'||c.owner==='red';
       case 'swap': {
         const own=state.cells.filter(n=>n.owner===mine),foe=state.cells.filter(n=>n.owner===opp);
         if(!own.length||!foe.length)return false;
@@ -868,7 +868,7 @@ function render(){
     const tileKey=c.owner==='blue'||c.owner==='red'?c.owner
       :c.owner==='neutral'?'bombed-'+(c.prevOwner||'blue'):'empty';
     const tw=Math.sqrt(3)*size*0.98, th=size*2*0.98;
-    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270101v154" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
+    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270101v155" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
     const icon=c.owner==='special'
       ?ICONS.svg(c.copiedSpecial||c.special,{x:(x-tw/2).toFixed(1),y:(y-th/2).toFixed(1),
         width:tw.toFixed(1),height:th.toFixed(1),className:'board-special-icon',faction:c.specialOwner}):'';
@@ -1162,54 +1162,15 @@ function tutScheduleAuto(){
   },1600);
 }
 
-function copyNeighbours(q,r){
-  // Axial neighbours of (q,r) in the current board state.
-  const dirs=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
-  return dirs.map(([dq,dr])=>state.cells.find(c=>c.q===q+dq&&c.r===r+dr)).filter(Boolean);
-}
-function chooseCopyEffect(options){
-  // Picker dialog: resolves the chosen special id, or null on cancel.
-  return new Promise(resolve=>{
-    const dlg=$('copyDialog'), list=$('copyList');
-    $('copyTitle').textContent=t('copyChoose');
-    $('copyCancel').textContent=t('copyCancel');
-    list.innerHTML='';
-    let done=false;
-    const finish=v=>{ if(done)return; done=true; dlg.close(); resolve(v); };
-    options.forEach(id=>{
-      const b=document.createElement('button');
-      b.type='button'; b.className='copy-choice';
-      b.innerHTML=ICONS.svg(id,{className:'special-icon',faction:mine})+'<span>'+t('special'+id.replace(/^./,c=>c.toUpperCase()))+'</span>';
-      b.onclick=()=>finish(id);
-      list.appendChild(b);
-    });
-    $('copyCancel').onclick=()=>finish(null);
-    dlg.onclose=()=>{ if(!done){done=true;resolve(null);} };
-    dlg.showModal();
-  });
-}
 async function place(q,r){
   if(tutorial)return tutorialPlace(q,r);
   if(isSpectator())return;
   if(!selected){$('gameMsg').textContent=t('pickCard');return;}
   const mine=myColor();
   const card=(state.hands[mine]||[]).find(c=>c.id===selected);
-  let copyChoice=null;
-  if(card&&card.special==='copy'){
-    const nb=copyNeighbours(q,r);
-    if(!nb.some(c=>c.owner===mine)){
-      // No adjacent own number: choose a neighbouring special effect.
-      const options=[...new Set(nb.filter(c=>c.owner==='special'&&c.special&&c.special!=='copy')
-        .map(c=>c.special))];
-      if(options.length){
-        copyChoice=await chooseCopyEffect(options);
-        if(!copyChoice)return; // cancelled: keep the card selected
-      } // no target: wasted card, still playable
-    }
-  }
   try{
     const d=await api(`/api/rooms/${session.code}/move`,
-      {token:currentToken(),cardId:selected,q,r,copyChoice});
+      {token:currentToken(),cardId:selected,q,r});
     const beforeOwners={};(state?state.cells:[]).forEach(c=>beforeOwners[c.q+','+c.r]=c.owner);
     state=d.state;selected=null;sfxOwnMove=true;
     sfx(card&&card.type==='special'?card.special:'place');
