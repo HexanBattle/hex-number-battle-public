@@ -3042,6 +3042,7 @@ const server = http.createServer(async (req,res)=>{
       if (action==='join'){
         if (room.mode!=='room') return send(res,400,{error:'not_a_room_game'});
         if (room.players.red) return send(res,409,{error:'room_full'});
+        if (me && room.players.blue && room.players.blue.accountId===me.id) return send(res,400,{error:'cannot_join_own_room'});
         const pwErr=checkRoomPassword(room,b.roomPassword);
         if (pwErr) return send(res,403,{error:pwErr,privateRoom:true});
         const acct=playerAccount(b);
