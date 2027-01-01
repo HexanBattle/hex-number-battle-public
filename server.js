@@ -45,24 +45,28 @@ const SPECIAL_POOL = [
   { id:'lock',    icon:'🔒', unlock:1 },
   { id:'bomb',    icon:'💣', unlock:1 },
   { id:'reverse', icon:'⇄',  unlock:1 },
-  { id:'seal',    icon:'⛔', unlock:2 },
-  { id:'boost',   icon:'⬆',  unlock:3 },
-  { id:'weaken',  icon:'⬇',  unlock:4 },
-  { id:'wild',    icon:'★',  unlock:5 },
-  { id:'extra',   icon:'↺',  unlock:6 },
-  { id:'swap',    icon:'⇋',  unlock:8 },
-  { id:'copy',    icon:'⧉',  unlock:10 },
-  { id:'repair',  icon:'✚',  unlock:10 },
+  { id:'seal',    icon:'⛔', unlock:5 },
+  { id:'boost',   icon:'⬆',  unlock:10 },
+  { id:'weaken',  icon:'⬇',  unlock:18 },
+  { id:'wild',    icon:'★',  unlock:28 },
+  { id:'extra',   icon:'↺',  unlock:40 },
+  { id:'swap',    icon:'⇋',  unlock:55 },
+  { id:'copy',    icon:'⧉',  unlock:75 },
+  { id:'repair',  icon:'✚',  unlock:99 },
 ];
 const BOARD_SIZES = { short:20, medium:36, long:50 };
 const ENERGY_CAP = 5, ENERGY_REGEN_MS = 12*60*1000;
 const STARTER_TOKENS = 300, WIN_TOKENS = 100, REVEAL_COST = 200;
 const TICKET_TOKEN_COST = 500; // 500 tokens refill 1 battle count (對戰次數)
 const BINDING_REWARD_TOKENS = 100; // one-time, first formal provider binding
-const XP_WIN = 100, XP_DRAW = 50, XP_LOSS = 30, XP_PER_LEVEL = 500, MAX_LEVEL = 10;
+const XP_WIN = 100, XP_DRAW = 50, XP_LOSS = 30, XP_PER_LEVEL = 500, MAX_LEVEL = 99;
+// v152: Lv1-10 need 500 XP each; from Lv11 the need compounds per level:
+// Lv11-19 x101%, 20-29 x102%, ... 90-99 x109%, rounded each level.
+const XP_TABLE=(()=>{const t={};let need=XP_PER_LEVEL;
+  for(let l=1;l<=MAX_LEVEL;l++){ if(l>10) need=Math.round(need*(1+Math.floor(l/10)/100)); t[l]=need; } return t; })();
 const LEVEL_UP_COINS = 1000; // v150: per level gained, plus energy refill to full
-function xpForLevel(level){ return XP_PER_LEVEL; }
-function xpToReachLevel(level){ return Math.max(0,(Math.min(MAX_LEVEL,level)-1)*XP_PER_LEVEL); }
+function xpForLevel(level){ return XP_TABLE[Math.max(1,Math.min(MAX_LEVEL,level))]; }
+function xpToReachLevel(level){ let sum=0; for(let l=1;l<Math.min(MAX_LEVEL,level);l++) sum+=xpForLevel(l); return sum; }
 const TOKEN_PACKS = [ // legacy ids kept for /api/config compatibility
   { id:'pack_small', tokens:500 }, { id:'pack_large', tokens:1500 },
   { id:'pass_monthly', tokens:1000 },
@@ -157,10 +161,12 @@ function baseUrl(req){
 }
 
 // ---------------------------------------------------------------- accounts model
-function levelFromXp(xp){ return Math.min(MAX_LEVEL, 1+Math.floor(Math.max(0,xp||0)/XP_PER_LEVEL)); }
+function levelFromXp(xp){ let level=1, rest=Math.max(0,xp||0);
+  while(level<MAX_LEVEL && rest>=xpForLevel(level)){ rest-=xpForLevel(level); level++; }
+  return level; }
 function xpProgress(xp){ const level=levelFromXp(xp);
-  if(level>=MAX_LEVEL) return { level, into:XP_PER_LEVEL, need:null };
-  return { level, into:Math.max(0,(xp||0)-xpToReachLevel(level)), need:XP_PER_LEVEL }; }
+  if(level>=MAX_LEVEL) return { level, into:xpForLevel(MAX_LEVEL), need:null };
+  return { level, into:Math.max(0,(xp||0)-xpToReachLevel(level)), need:xpForLevel(level) }; }
 function normalizeAccount(a){
   a.providers = a.providers || {};
   if (a.deviceId && !a.providers.guest)
@@ -178,6 +184,16 @@ function normalizeAccount(a){
   if (a.bindingRewardClaimed === undefined)
     a.bindingRewardClaimed = !isGuestOnly(a);
   a.unlockedSpecials = a.unlockedSpecials || [];
+  // v152: pre-v152 accounts keep specials unlocked under the old Lv10 table
+  // forever (level itself is recomputed from cumulative XP, never drops:
+  // first 10 levels still cost 500 XP each).
+  if (!a.levelSystemV152){
+    const oldLevel=Math.min(10,1+Math.floor(Math.max(0,a.xp||0)/500));
+    const oldUnlock={lock:1,bomb:1,reverse:1,seal:2,boost:3,weaken:4,wild:5,extra:6,swap:8,copy:10,repair:10};
+    for(const [id,lv] of Object.entries(oldUnlock))
+      if(oldLevel>=lv && !a.unlockedSpecials.includes(id)) a.unlockedSpecials.push(id);
+    a.levelSystemV152=true;
+  }
   a.friends = [...new Set(Array.isArray(a.friends)?a.friends:[])];
   a.friendReqIn = [...new Set(Array.isArray(a.friendReqIn)?a.friendReqIn:[])];
   a.passUntil = a.passUntil || null;
@@ -420,7 +436,7 @@ function createAccount({ name, email, deviceId } = {}){
     createdAt:Date.now(), lastLoginAt:Date.now(), xp:0,
     energy:ENERGY_CAP, energyUpdatedAt:Date.now(), tokens:STARTER_TOKENS,
     wins:0, losses:0, draws:0, history:[], bindingRewardClaimed:false,
-    levelRewardThrough:1, pendingNotices:[],
+    levelRewardThrough:1, pendingNotices:[], levelSystemV152:true,
     ledger:[{ at:Date.now(), type:'starter', tokens:STARTER_TOKENS }] });
   store.setAccount(a.id, a);
   return a;
@@ -1975,7 +1991,16 @@ function awardIfFinished(room){
     const acct=store.getAccount(p.accountId); if(!acct) continue;
     const oppColor = color==='blue'?'red':'blue';
     const won=g.winner===color, draw=g.winner==='draw';
-    const xpEarned = won?XP_WIN:draw?XP_DRAW:XP_LOSS;
+    let xpEarned = won?XP_WIN:draw?XP_DRAW:XP_LOSS;
+    if (room.mode==='ai'){
+      const table={easy:[70,35,20],medium:[100,50,30],hard:[130,65,40]}[g.aiDifficulty]||[100,50,30];
+      xpEarned = won?table[0]:draw?table[1]:table[2];
+    } else if (room.mode==='room' && won){
+      const oppAcct=room.players[oppColor]&&room.players[oppColor].accountId
+        ? store.getAccount(room.players[oppColor].accountId) : null;
+      const gap=oppAcct ? levelFromXp(oppAcct.xp)-levelFromXp(acct.xp) : 0;
+      if (gap>0) xpEarned=Math.round(XP_WIN*(1+Math.min(50,Math.floor(gap/10)*10)/100));
+    }
     const tokensEarned = won?WIN_TOKENS:0;
     if (won){ acct.wins++; addTokens(acct, WIN_TOKENS, 'win'); }
     else if (draw) acct.draws++; else acct.losses++;
