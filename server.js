@@ -1700,7 +1700,14 @@ function applySpecialEffect(g, color, cell, effect){
     case 'seal': adj.filter(n=>n.owner===null).forEach(n=>{n.owner='sealed';}); break;
     case 'boost': numbered.filter(n=>n.owner===color).forEach(n=>{n.value+=2;}); break;
     case 'weaken': numbered.filter(n=>n.owner===opp).forEach(n=>{n.value=Math.max(1,n.value-2);}); break;
-    case 'repair': adj.filter(n=>n.owner==='neutral').forEach(n=>{n.owner=color;n.prevOwner=null;}); break;
+    case 'repair':
+      // Restore bombed neutral tiles to the player's colour, unlock
+      // adjacent locked numbers (either side), and unseal adjacent
+      // sealed cells back to empty playable cells.
+      adj.filter(n=>n.owner==='neutral').forEach(n=>{n.owner=color;n.prevOwner=null;});
+      numbered.forEach(n=>{n.locked=false;});
+      adj.filter(n=>n.owner==='sealed').forEach(n=>{n.owner=null;n.value=null;n.locked=false;n.special=null;n.specialOwner=null;n.prevOwner=null;});
+      break;
     case 'wild': numbered.filter(n=>n.owner===opp&&!n.locked).forEach(n=>{n.owner=color;}); break;
     case 'extra': return true;
     case 'swap': {
