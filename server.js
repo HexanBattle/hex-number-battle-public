@@ -60,6 +60,11 @@ const ENERGY_CAP = 5, ENERGY_REGEN_MS = 12*60*1000;
 // exercise the real clock paths quickly; production defaults are fixed).
 const DISCONNECT_GRACE_MS = Math.max(0, parseInt(process.env.HEX_DISCONNECT_GRACE_MS)||5*60*1000);
 const FORFEIT_AFTER_MS = Math.max(0, parseInt(process.env.HEX_FORFEIT_AFTER_MS)||10*60*1000);
+// v162 idle: turn player 10 min without a move loses; last 30s shows
+// countdown + Continue (+3 min, repeatable). Env overrides for tests.
+const IDLE_LIMIT_MS = Math.max(0, parseInt(process.env.HEX_IDLE_LIMIT_MS)||10*60*1000);
+const IDLE_WARN_MS = Math.max(0, parseInt(process.env.HEX_IDLE_WARN_MS)||30*1000);
+const IDLE_EXTEND_MS = Math.max(0, parseInt(process.env.HEX_IDLE_EXTEND_MS)||3*60*1000);
 const STARTER_TOKENS = 300, WIN_TOKENS = 100, REVEAL_COST = 200;
 const TICKET_TOKEN_COST = 500; // 500 tokens refill 1 battle count (對戰次數)
 const BINDING_REWARD_TOKENS = 100; // one-time, first formal provider binding
@@ -591,6 +596,32 @@ function abandonmentState(room,viewerColor,now=Date.now()){
     leaveKind:room.players[oppColor].present===false?'explicit':'disconnect',
     forfeitAvailableAt:availableAt, forfeitAvailable:started && now>=availableAt,
     pendingHostDecision:!started && oppColor==='blue' };
+}
+// v162 idle deadline on the game object (persisted with the room).
+function idleState(room,now=Date.now()){
+  if (!room || room.mode!=='room' || room.status!=='playing' || !room.players.red ||
+      !room.game || room.game.status!=='playing') return null;
+  const g=room.game;
+  if (!g.idleDeadlineAt || g.idleTurn!==g.turn){
+    g.idleTurn=g.turn; g.idleDeadlineAt=now+IDLE_LIMIT_MS; g.idleExtensions=0;
+  }
+  return { color:g.turn, deadlineAt:g.idleDeadlineAt,
+    warnAt:g.idleDeadlineAt-IDLE_WARN_MS, extensions:g.idleExtensions||0,
+    remainingMs:Math.max(0,g.idleDeadlineAt-now) };
+}
+function resetIdle(room){
+  const g=room&&room.game; if(!g) return;
+  g.idleTurn=g.turn; g.idleDeadlineAt=Date.now()+IDLE_LIMIT_MS; g.idleExtensions=0;
+}
+// Expired idle = turn player loses, opponent wins, normal settlement.
+function evaluateIdle(room,now=Date.now()){
+  const st=idleState(room,now);
+  if (!st || now<st.deadlineAt) return false;
+  const loser=st.color, winner=loser==='blue'?'red':'blue';
+  room.game.status='finished'; room.game.winner=winner;
+  room.game.forfeit={by:loser,claimedBy:winner,at:now,idle:true};
+  awardIfFinished(room); store.setRoom(room.code,room);
+  return true;
 }
 function addTokens(acct, amount, type){
   acct.tokens += amount;
@@ -2063,6 +2094,7 @@ function roomMessages(room, viewerColor){
 
 // ---------------------------------------------------------------- rooms / redaction
 function publicState(room, viewerColor){
+  evaluateIdle(room);
   const g=room.game, reveal = room.reveal.status==='accepted' || room.mode==='local';
   const spectator = !viewerColor;
   // Spectators never see hand contents (counts only via hands/deckCounts),
@@ -2075,6 +2107,7 @@ function publicState(room, viewerColor){
     players:{ blue:room.players.blue?{name:playerDisplayName(room.players.blue),present:!effectiveLeftAt(room.players.blue),leftAt:effectiveLeftAt(room.players.blue)}:null,
               red:room.players.red?{name:playerDisplayName(room.players.red),present:!effectiveLeftAt(room.players.red),leftAt:effectiveLeftAt(room.players.red)}:null },
     abandonment:abandonmentState(room,viewerColor),
+    idle:idleState(room),
     you:viewerColor, spectator,
     spectators:(room.spectators||[]).map(sp=>({name:sp.name})),
     firstPlayer:g.firstPlayer, turn:g.turn, moveNo:g.moveNo, gameId:g.gameId||null,
@@ -3150,7 +3183,7 @@ const server = http.createServer(async (req,res)=>{
       await store.flush();
       return roomSession(room,acct,b.deviceId,200);
     }
-    const m = p.match(/^\/api\/rooms\/([A-Z0-9]{6})(\/(join|move|rematch|reveal|join-request|join-decision|chat|spectate|spectate-leave|leave|forfeit))?$/);
+    const m = p.match(/^\/api\/rooms\/([A-Z0-9]{6})(\/(join|move|rematch|reveal|join-request|join-decision|chat|spectate|spectate-leave|leave|forfeit|idle-continue))?$/);
     if (m){
       let room=store.getRoom(m[1]);
       // A player arriving now still counts as returning only if the
@@ -3319,6 +3352,22 @@ const server = http.createServer(async (req,res)=>{
         return send(res,200,{ok:true,closed,color:seat,
           account:acct?publicAccount(acct,true):undefined});
       }
+      if (action==='idle-continue'){
+        const ident=me||guestAccountByDevice(b.deviceId);
+        const seat=room.players.blue&&((b.token&&room.players.blue.token===b.token)||(ident&&room.players.blue.accountId===ident.id))?'blue'
+                  :room.players.red&&((b.token&&room.players.red.token===b.token)||(ident&&room.players.red.accountId===ident.id))?'red':null;
+        if (!seat) return send(res,403,{error:'bad_token'});
+        evaluateIdle(room);
+        const st=idleState(room);
+        if (!st || st.color!==seat) return send(res,409,{error:'idle_not_your_turn',idle:st});
+        const remain=st.deadlineAt-Date.now();
+        if (remain<=0 || remain>IDLE_WARN_MS)
+          return send(res,409,{error:'idle_continue_not_available',idle:st});
+        room.game.idleDeadlineAt=Date.now()+IDLE_EXTEND_MS;
+        room.game.idleExtensions=(room.game.idleExtensions||0)+1;
+        markPresent(room,seat); store.setRoom(room.code,room); await store.flush();
+        return send(res,200,{ok:true,idle:idleState(room),state:publicState(room,seat)});
+      }
       if (action==='forfeit'){
         // v158: opponent left (explicit, or disconnect grace expired)
         // over FORFEIT_AFTER_MS ago. Remaining player chooses; the
@@ -3413,6 +3462,7 @@ const server = http.createServer(async (req,res)=>{
         if (room.status!=='playing') return send(res,409,{error:'waiting_for_opponent'});
         if (g.status!=='playing') return send(res,409,{error:'game_finished'});
         if (g.turn!==color) return send(res,409,{error:'not_your_turn'});
+        evaluateIdle(room); if (g.status!=='playing') return send(res,409,{error:'game_finished',state:publicState(room,color)});
         const idx=g.hands[color].findIndex(c=>c.id===b.cardId);
         if (idx<0) return send(res,400,{error:'card_not_in_hand'});
         const [card]=g.hands[color].splice(idx,1);
@@ -3426,6 +3476,7 @@ const server = http.createServer(async (req,res)=>{
           learnFromPlayerMove(learner,g,card,parseInt(b.q),parseInt(b.r),swing);
         }
         if (room.mode==='ai') runAiTurns(g);
+        resetIdle(room);
         awardIfFinished(room); store.setRoom(room.code,room);
         await store.flush();
         return send(res,200,{ state:publicState(room,color) });
@@ -3542,4 +3593,4 @@ module.exports={ server, store, PersistentStore, newGame, applyMove, scores, aiM
     presence, joinOutcomes, friendsPayload, normalizeAccount, accountDisplayName, playerDisplayName, publicState,
     chatPairKey, pruneChatHistory, CHAT_RETENTION_MS, CHAT_PERMANENT_COST,
     effectiveLeftAt, roomShouldClose, evaluateRoom, sweepRooms, abandonmentState,
-    DISCONNECT_GRACE_MS, FORFEIT_AFTER_MS } };
+    DISCONNECT_GRACE_MS, FORFEIT_AFTER_MS, IDLE_LIMIT_MS, IDLE_WARN_MS, IDLE_EXTEND_MS, idleState, evaluateIdle, resetIdle } };
