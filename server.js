@@ -1494,7 +1494,7 @@ function genBoard(size, rng){
   return [...cells.values()].map(c=>({ ...c, owner:null, value:null, locked:false, special:null, specialOwner:null, prevOwner:null }));
 }
 function buildDecks(size, specialMode, level, rng, unlockedSpecials, dealOrder){
-  dealOrder = dealOrder==='random' ? 'random' : 'same';
+  dealOrder = dealOrder==='same' ? 'same' : 'random';
   const perPlayer = size/2;
   const pool = SPECIAL_POOL.filter(s=>s.unlock<=level ||
     (unlockedSpecials||[]).includes(s.id)).map(s=>s.id);
@@ -1522,8 +1522,8 @@ function buildDecks(size, specialMode, level, rng, unlockedSpecials, dealOrder){
              red: mk('red', shuffle(template, rng)) };
   return { blue: mk('blue', template), red: mk('red', template) };
 }
-function newGame({ sizeKey='short', specialMode='random', level=1, firstPlayer='blue', unlockedSpecials, dealOrder='same', aiDifficulty='medium', aiProfile=null }){
-  dealOrder = dealOrder==='random' ? 'random' : 'same';
+function newGame({ sizeKey='short', specialMode='random', level=1, firstPlayer='blue', unlockedSpecials, dealOrder='random', aiDifficulty='medium', aiProfile=null }){
+  dealOrder = dealOrder==='same' ? 'same' : 'random';
   const size = BOARD_SIZES[sizeKey] || 20;
   const rng = mulberry(crypto.randomInt(2**31));
   const decks = buildDecks(size, specialMode, level, rng, unlockedSpecials, dealOrder);
@@ -1946,7 +1946,7 @@ function publicState(room, viewerColor){
     you:viewerColor, spectator,
     spectators:(room.spectators||[]).map(sp=>({name:sp.name})),
     firstPlayer:g.firstPlayer, turn:g.turn, moveNo:g.moveNo, gameId:g.gameId||null,
-    size:g.size, sizeKey:g.sizeKey, specialMode:g.specialMode, dealOrder:g.dealOrder||'same', level:g.level,
+    size:g.size, sizeKey:g.sizeKey, specialMode:g.specialMode, dealOrder:g.dealOrder||'random', level:g.level,
     cells:g.cells, scores:scores(g), winner:g.winner, gameStatus:g.status,
     hands:{ blue:handFor('blue'), red:handFor('red') },
     deckCounts:{ blue:g.decks.blue.length, red:g.decks.red.length },
