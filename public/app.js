@@ -95,7 +95,7 @@ function rulesDemo(){
   atk.classList.remove('hex-drop-in');pulse.classList.remove('pulse-ring');
   atk.setAttribute('opacity','0');pulse.setAttribute('opacity','0');
   flips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270101v160');});
+    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270101v162');});
   keeps.forEach(g=>g.classList.remove('keep-pulse'));
   fb.concat(kb).forEach(g=>g.setAttribute('opacity','0'));
   if(stage){stage.textContent=t('rStagePlace');stage.setAttribute('fill','#bae6fd');}
@@ -103,7 +103,7 @@ function rulesDemo(){
   const cells=[...document.querySelectorAll('.rscore-cell')];
   const scoreFlips=[...document.querySelectorAll('.rscore-flip')];
   scoreFlips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270101v160');});
+    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270101v162');});
   const moves=[...document.querySelectorAll('.rmove-cell')].sort((a,b)=>a.dataset.move-b.dataset.move);
   const empties=[...document.querySelectorAll('.rscore-empty')];
   const rings=[...document.querySelectorAll('.rcount-ring')];
@@ -130,7 +130,7 @@ function rulesDemo(){
         void g.getBBox;g.classList.add('flip-anim');
         const ring=rings[cells.indexOf(g)];if(ring)ring.classList.add('on');
         rulesTimers.push(setTimeout(()=>{g.querySelector('.rscore-flip-img')
-          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270101v160');},325));
+          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270101v162');},325));
       });
       if(scap)scap.textContent=t('rScoreFlipCap',{name:cell.dataset.owner==='blue'?'Blu':'Rex',
         val:cell.dataset.val,flip:cell.dataset.flip,gain:cell.dataset.gain,
@@ -153,7 +153,7 @@ function rulesDemo(){
     if(stage){stage.textContent=t('rStageFlip');stage.setAttribute('fill','#7eeeff');}
     flips.forEach((g,i)=>rulesTimers.push(setTimeout(()=>{
       void g.getBBox;g.classList.add('flip-anim');
-      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270101v160');
+      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270101v162');
         if(fb[i])fb[i].setAttribute('opacity','1');},325);
     },i*220)));
   },1900));
@@ -834,7 +834,7 @@ function render(){
       sfx(state.winner==='draw'?'draw':state.winner===mine?'win':'lose',250);}
   }
   updateGuestReminders();
-  renderAbandonment();
+  renderAbandonment(); renderIdle();
   renderJoinRequests(); renderChat();
   // first-time coach (interactive tutorial hint, dismissible by playing)
   const coach=$('coach');
@@ -886,7 +886,7 @@ function render(){
     const tileKey=c.owner==='blue'||c.owner==='red'?c.owner
       :c.owner==='neutral'?'bombed-'+(c.prevOwner||'blue'):'empty';
     const tw=Math.sqrt(3)*size*0.98, th=size*2*0.98;
-    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270101v160" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
+    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270101v162" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
     const icon=c.owner==='special'
       ?ICONS.svg(c.copiedSpecial||c.special,{x:(x-tw/2).toFixed(1),y:(y-th/2).toFixed(1),
         width:tw.toFixed(1),height:th.toFixed(1),className:'board-special-icon',faction:c.specialOwner}):'';
@@ -1357,6 +1357,40 @@ function renderAbandonment(){
   row.appendChild(mk(ft('forfeitWinBtn'),'win'));
   row.appendChild(mk(ft('forfeitCancelBtn'),'cancel'));
   box.appendChild(row);
+}
+
+// v162 idle countdown: last 30s banner; turn player can Continue
+// (+3 min, repeatable), opponent/spectator just sees the countdown.
+let idleTick=null;
+function renderIdle(){
+  const box=$('idleBanner'); if(!box)return;
+  const idle=state&&state.idle;
+  const remain=idle?Math.ceil((idle.deadlineAt-Date.now())/1000):0;
+  if(!idle||tutorial||state.gameStatus!=='playing'||remain>30||remain<=0){
+    box.classList.add('hidden'); box.dataset.sig='';
+    if(idleTick){clearInterval(idleTick);idleTick=null;} return;
+  }
+  if(!idleTick) idleTick=setInterval(()=>{renderIdle();},250);
+  const F=window.flowText||(k=>k);
+  const mine=!isSpectator()&&myColor()===idle.color;
+  const sig=[idle.color,idle.deadlineAt,remain,mine,window.I18N?.lang].join(':');
+  if(box.dataset.sig===sig){box.classList.remove('hidden');return;}
+  box.dataset.sig=sig; box.classList.remove('hidden'); box.innerHTML='';
+  const msg=document.createElement('div');
+  msg.textContent=(F(mine?'idleWarn':'idleOppWarn')||'').replace('{s}',remain);
+  box.appendChild(msg);
+  const bar=document.createElement('div');bar.className='idle-bar';
+  const fill=document.createElement('i');fill.style.width=Math.max(0,remain/30*100)+'%';
+  bar.appendChild(fill);box.appendChild(bar);
+  if(mine){
+    const b=document.createElement('button');b.type='button';b.className='authbtn idle-continue';
+    b.textContent=F('idleContinue');
+    b.onclick=async()=>{b.disabled=true;
+      try{const d=await api(`/api/rooms/${session.code}/idle-continue`,{token:session.token,deviceId});
+        state=d.state;box.dataset.sig='';render();
+      }catch(e){$('gameMsg').textContent=friendlyError(e.message);b.disabled=false;}};
+    box.appendChild(b);
+  }
 }
 function renderJoinRequests(){
   const banner=$('joinRequestBanner');

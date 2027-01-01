@@ -515,3 +515,8 @@ dialog.copy-dialog{width:min(92vw,380px);padding:0}
 .copy-choice:active{transform:scale(.98)}
 .copy-cancel{width:100%;min-height:44px;margin-top:10px;border-radius:12px;
  border:1px solid #475569;background:transparent;color:#cbd5e1;font-size:15px;cursor:pointer}
+
+.idle-banner{background:rgba(127,29,29,.92);border-color:#f87171;color:#fff;text-align:center}
+.idle-bar{height:6px;background:rgba(255,255,255,.25);border-radius:3px;margin:8px 0;overflow:hidden}
+.idle-bar i{display:block;height:100%;background:#fbbf24;transition:width .25s linear}
+.idle-continue{margin-top:4px}
