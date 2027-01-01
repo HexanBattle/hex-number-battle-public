@@ -380,9 +380,9 @@ function mark(){
         `<clipPath id="lvlClip${bi}-${i}"><polygon points="${pts}"></polygon></clipPath>`+
         `<mask id="lvlMask${bi}-${i}" maskUnits="userSpaceOnUse" x="38" y="30" width="234" height="252">`+
         `<path class="level-progress-mask-seg" data-start="${start}" d="${d}"></path></mask>`).join('')+'</defs>'+
-        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270101v148" x="38" y="30" width="234" height="252"></image>'+
+        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270101v151" x="38" y="30" width="234" height="252"></image>'+
         levelSegs.map((_,i)=>
-        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270101v148" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
+        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270101v151" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
       st.appendChild(badge);}
     const target=xpPct*levelHalfLen;
     badge.querySelectorAll('.level-progress-mask-seg').forEach(segEl=>{

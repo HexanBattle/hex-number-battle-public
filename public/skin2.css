@@ -185,7 +185,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 
 /* Reference score frame (2026-12-28): cleaned designer frame asset,
    dynamic name/score overlaid; no 攻/守 badges. */
-.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v148) center/100% 100% no-repeat;margin:4px -4px 40px}
+.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v151) center/100% 100% no-repeat;margin:4px -4px 40px}
 /* Symmetric score boxes around the VS centre (frame 1179 wide, centre
    589.5): blue box 250-510, red box 669-929, both 260 wide, centres
    380/799 = centre -/+209.5. Name + score centred in each box, same
@@ -296,7 +296,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 .rules .rflip-badge,.rkeep-badge{transition:opacity .3s}
 .rules .rkeep-tile.keep-pulse{animation:rkp .45s ease-in-out}
 @keyframes rkp{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
-.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v148) center/100% 100% no-repeat;margin-bottom:4px}
+.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v151) center/100% 100% no-repeat;margin-bottom:4px}
 .rules .rscore-side{position:absolute;top:19%;width:22.05%;height:62%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;min-width:0;overflow:visible;text-align:center}
 .rules .blue-side{left:21.2%}.rules .red-side{left:56.75%}
 .rules .rscore-name{width:100%;text-align:center;font-weight:700;font-size:clamp(8px,2.8cqi,11px);line-height:1.3;color:#e8f6ff;white-space:nowrap;overflow:visible;max-width:none}
@@ -1388,3 +1388,32 @@ body:not(.in-game) .sign .globe-btn{top:calc(min(10.02vw,5.13dvh,48.1px) - 16px)
 .screen{height:var(--vvh,100dvh);bottom:auto}
 .bottomnav{top:calc(var(--vvtop,0px) + var(--vvh,100dvh) - var(--navh));bottom:auto}
 html.kb-open .bottomnav{visibility:hidden}
+
+/* v151 level-up / compensation popup (mockup: all-silver frame, lights by subtitle) */
+.level-dialog{border:none;padding:0;background:transparent;max-width:min(92vw,420px);width:100%}
+.level-dialog::backdrop{background:rgba(2,8,20,.72);backdrop-filter:blur(3px)}
+.level-card{background:linear-gradient(180deg,#0b2a52,#061a36);border:2px solid #d8a93c;border-radius:18px;
+ box-shadow:0 0 0 1px rgba(255,215,94,.35),0 18px 50px rgba(0,0,0,.65),0 0 34px rgba(255,180,40,.22);
+ padding:26px 22px 22px;text-align:center;color:#fff;position:relative}
+.level-kicker{color:#8fd2ff;letter-spacing:4px;font-size:13px;font-weight:700}
+.level-card h2{font-size:36px;margin:8px 0 4px;color:#ffd75e;text-shadow:0 2px 0 #8a5a00,0 0 22px rgba(255,190,40,.55)}
+.level-sub{color:#9fc7e8;font-size:14px;margin:2px 0 0}
+.level-biglv{width:104px;height:112px;margin:12px auto 4px;position:relative}
+.level-biglv img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 14px rgba(140,200,255,.45))}
+.level-biglv b{position:absolute;inset:23px 0 0;font-size:15px;color:#bfe3ff}
+.level-biglv b:after{content:'';display:block;width:30px;height:2px;background:#bfe3ff;margin:4px auto 0}
+.level-biglv span{position:absolute;inset:60px 0 0;font-size:33px;line-height:1;font-weight:900;color:#ffd75e;text-shadow:0 2px 0 #8a5a00}
+.level-reward{margin:14px 2px 2px;background:rgba(4,20,42,.72);border:1px solid rgba(120,190,255,.4);border-radius:12px;padding:12px 14px;text-align:left}
+.level-row{display:flex;align-items:center;gap:12px;padding:8px 2px;font-size:17px;font-weight:700}
+.level-row+.level-row{border-top:1px solid rgba(120,190,255,.18)}
+.level-row .level-val{margin-left:auto;color:#ffd75e;font-size:19px;white-space:nowrap}
+.level-row small{display:flex;align-items:center;gap:9px;color:#9fc7e8;font-size:13px;font-weight:500;margin-top:2px}
+.level-swords{font-size:22px;color:#8fd2ff}
+.level-lights{display:inline-flex;gap:3px}
+.level-lights i{width:11px;height:16px;background:linear-gradient(180deg,#bdf3ff,#25b7ff);
+ clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);box-shadow:0 0 8px #25b7ff}
+.level-coin{width:26px;height:26px;flex:none;border-radius:50%;
+ background:radial-gradient(circle at 35% 30%,#fff3b0,#ffc93c 55%,#b97a08);border:2px solid #ffe08a}
+.level-btn{margin:20px auto 2px;width:82%;height:56px;border:0;cursor:pointer;
+ background:linear-gradient(180deg,#ffe27a,#f5b921 55%,#d18a06);color:#241600;font-size:21px;font-weight:900;
+ clip-path:polygon(18px 0,100% 0,calc(100% - 18px) 100%,0 100%);box-shadow:0 0 24px rgba(255,190,40,.45)}

@@ -32,7 +32,7 @@
     <button id="allowlistBtn" class="bigbtn alt hidden" type="button">
       用已登入電郵（白名單）入後台
     </button>
-    <p class="hint">後台可以睇同改玩家參數、派代幣同優惠，唔好將員工密碼俾任何人。</p>
+    <p class="hint">後台可以睇同改玩家參數、派金幣同優惠，唔好將員工密碼俾任何人。</p>
   </section>
 
   <section id="adminBox" class="hidden">
@@ -79,7 +79,7 @@
 
         <h3>快速派獎</h3>
         <form id="grantForm" class="searchbar">
-          <input id="g_tokens" type="number" min="0" step="1" placeholder="派代幣數量">
+          <input id="g_tokens" type="number" min="0" step="1" placeholder="派金幣數量">
           <input id="g_energy" type="number" min="0" max="5" step="1" placeholder="派可玩局數（上限 5）">
           <input id="g_reason" maxlength="500" placeholder="派獎原因（必填）">
           <button class="authbtn" type="submit">派俾玩家</button>
@@ -98,7 +98,7 @@
             <label>顯示名<input id="f_name" maxlength="24"></label>
             <label>等級 Lv.（1–10）<input id="f_level" type="number" min="1" max="10" step="1"></label>
             <label>經驗 XP<input id="f_xp" type="number" min="0" step="1"></label>
-            <label>代幣<input id="f_tokens" type="number" min="0" step="1"></label>
+            <label>金幣<input id="f_tokens" type="number" min="0" step="1"></label>
             <label>可玩局數（0–5）<input id="f_energy" type="number" min="0" max="5" step="1"></label>
             <label>勝場<input id="f_wins" type="number" min="0" step="1"></label>
             <label>負場<input id="f_losses" type="number" min="0" step="1"></label>
@@ -106,7 +106,7 @@
           </div>
           <label>更改原因（必填，會留紀錄）
             <input id="f_reason" maxlength="500"
-                   placeholder="例如：玩家反映贏咗冇加代幣，補返俾佢">
+                   placeholder="例如：玩家反映贏咗冇加金幣，補返俾佢">
           </label>
           <button class="bigbtn" type="submit">儲存更改</button>
         </form>
@@ -115,7 +115,7 @@
         <ul id="playerOfferList" class="history"></ul>
         <h3>最近對局</h3>
         <ul id="historyList" class="history"></ul>
-        <h3>代幣帳目</h3>
+        <h3>金幣帳目</h3>
         <ul id="ledgerList" class="history"></ul>
         <section id="chatBox" class="hidden">
           <h3>對話紀錄（只限 Owner／Admin）</h3>
@@ -136,17 +136,17 @@
         <h3>開新優惠（只限 owner／admin）</h3>
         <form id="offerForm">
           <div class="editgrid">
-            <label>優惠名<input id="o_name" maxlength="60" placeholder="例如：新玩家送 500 代幣"></label>
+            <label>優惠名<input id="o_name" maxlength="60" placeholder="例如：新玩家送 500 金幣"></label>
             <label>類型
               <select id="o_type">
-                <option value="token_grant">送代幣</option>
+                <option value="token_grant">送金幣</option>
                 <option value="energy_grant">送可玩局數</option>
                 <option value="discount_coupon">折扣券（未來商店用）</option>
                 <option value="free_reveal">免費公開手牌次數</option>
                 <option value="special_unlock">解鎖特別牌</option>
               </select>
             </label>
-            <label>數量（代幣／可玩局數／次數）<input id="o_amount" type="number" min="0" step="1"></label>
+            <label>數量（金幣／可玩局數／次數）<input id="o_amount" type="number" min="0" step="1"></label>
             <label>折扣類型
               <select id="o_discountType">
                 <option value="percent">百分比 %</option>
@@ -206,7 +206,7 @@
           <button class="authbtn" type="submit">確認退款</button>
         </form>
         <form id="compensateForm" class="searchbar">
-          <input id="c_tokens" type="number" min="0" step="1" placeholder="補償代幣">
+          <input id="c_tokens" type="number" min="0" step="1" placeholder="補償金幣">
           <input id="c_energy" type="number" min="0" max="5" step="1" placeholder="補償可玩局數">
           <input id="c_reason" maxlength="500" placeholder="補償原因（必填）">
           <button class="authbtn" type="submit">派補償</button>
@@ -225,10 +225,10 @@
           <label>產品 ID（新增先填）<input id="pr_id" placeholder="pack_small"></label>
           <label>名稱<input id="pr_name"></label>
           <label>說明<input id="pr_description"></label>
-          <label>類型<select id="pr_kind"><option value="tokens">代幣</option>
+          <label>類型<select id="pr_kind"><option value="tokens">金幣</option>
             <option value="energy">可玩局數</option><option value="reveal">公開手牌</option>
             <option value="pass">月費 Pass</option></select></label>
-          <label>代幣數量<input id="pr_tokens" type="number" min="0" step="1"></label>
+          <label>金幣數量<input id="pr_tokens" type="number" min="0" step="1"></label>
           <label>可玩局數數量<input id="pr_energy" type="number" min="0" step="1"></label>
           <label>免費公開手牌次數<input id="pr_reveal" type="number" min="0" step="1"></label>
           <label>Pass 日數<input id="pr_passDays" type="number" min="0" step="1"></label>
@@ -238,7 +238,7 @@
           <label>狀態<select id="pr_active"><option value="true">上架</option>
             <option value="false">下架</option></select></label>
         </div>
-        <label>更改原因<input id="pr_reason" maxlength="500" placeholder="例如：調整代幣包價錢"></label>
+        <label>更改原因<input id="pr_reason" maxlength="500" placeholder="例如：調整金幣包價錢"></label>
         <button class="bigbtn" type="submit">儲存產品</button>
       </form>
     </section>
@@ -262,7 +262,7 @@
         </div>
         <button class="bigbtn" type="submit">新增員工</button>
       </form>
-      <p class="hint">客戶服務可以睇玩家、派代幣／可玩局數、派現有優惠、改玩家參數（要填原因）；
+      <p class="hint">客戶服務可以睇玩家、派金幣／可玩局數、派現有優惠、改玩家參數（要填原因）；
         唔可以管理員工、開新優惠或者睇完整更改紀錄。</p>
     </section>
 

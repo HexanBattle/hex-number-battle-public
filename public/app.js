@@ -37,6 +37,36 @@ function hexDialog(msg,{input=false,danger=false}={}){
   });
 }
 window.hexConfirm=(msg,opts)=>hexDialog(msg,opts);
+// v150: level-up / compensation notices queued server-side; show one by
+// one, ack after confirm so each is shown exactly once.
+let levelNoticeShowing=false;
+async function showLevelNotices(user){
+  const notices=(user&&user.pendingNotices)||[];
+  if(levelNoticeShowing||!notices.length)return;
+  levelNoticeShowing=true;
+  try{
+    for(const n of notices){
+      await new Promise(done=>{
+        const d=$('levelDialog');
+        $('levelDialogTitle').textContent=n.type==='level_comp'?t('lvlCompTitle'):t('lvlUpTitle',{level:n.level});
+        const sub=$('levelDialogSub');
+        sub.hidden=n.type!=='level_comp'; sub.textContent=t('lvlCompSub');
+        $('levelDialogNum').textContent=n.level;
+        $('levelDialogCoins').textContent='+'+Number(n.coins||0).toLocaleString()+' '+t('tokens');
+        const li=Math.max(0,HEX_DIALOG_LANGS.indexOf(window.I18N?.lang||'zh-HK'));
+        $('levelDialogOk').textContent=HEX_DIALOG_LABELS.ok[li];
+        let settled=false;
+        const end=()=>{if(settled)return;settled=true;try{d.close();}catch(e){}done();};
+        $('levelDialogOk').onclick=end;
+        d.oncancel=e=>{e.preventDefault();end();};
+        if(d.open)d.close();
+        d.showModal();
+      });
+      try{ const r=await api('/api/notices/ack',{ids:[n.id]});
+        if(r.user)currentUser=r.user; }catch(e){}
+    }
+  }finally{ levelNoticeShowing=false; renderAuth(); }
+}
 window.hexPrompt=msg=>hexDialog(msg,{input:true});
 let sfxMoveSeen=null,sfxOwnMove=false,sfxEndSeen=null;
 const hexReturningPlayer=!!(localStorage.getItem('hexDeviceId')||localStorage.getItem('hexName'));
@@ -65,7 +95,7 @@ function rulesDemo(){
   atk.classList.remove('hex-drop-in');pulse.classList.remove('pulse-ring');
   atk.setAttribute('opacity','0');pulse.setAttribute('opacity','0');
   flips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270101v148');});
+    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270101v151');});
   keeps.forEach(g=>g.classList.remove('keep-pulse'));
   fb.concat(kb).forEach(g=>g.setAttribute('opacity','0'));
   if(stage){stage.textContent=t('rStagePlace');stage.setAttribute('fill','#bae6fd');}
@@ -73,7 +103,7 @@ function rulesDemo(){
   const cells=[...document.querySelectorAll('.rscore-cell')];
   const scoreFlips=[...document.querySelectorAll('.rscore-flip')];
   scoreFlips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270101v148');});
+    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270101v151');});
   const moves=[...document.querySelectorAll('.rmove-cell')].sort((a,b)=>a.dataset.move-b.dataset.move);
   const empties=[...document.querySelectorAll('.rscore-empty')];
   const rings=[...document.querySelectorAll('.rcount-ring')];
@@ -100,7 +130,7 @@ function rulesDemo(){
         void g.getBBox;g.classList.add('flip-anim');
         const ring=rings[cells.indexOf(g)];if(ring)ring.classList.add('on');
         rulesTimers.push(setTimeout(()=>{g.querySelector('.rscore-flip-img')
-          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270101v148');},325));
+          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270101v151');},325));
       });
       if(scap)scap.textContent=t('rScoreFlipCap',{name:cell.dataset.owner==='blue'?'Blu':'Rex',
         val:cell.dataset.val,flip:cell.dataset.flip,gain:cell.dataset.gain,
@@ -123,7 +153,7 @@ function rulesDemo(){
     if(stage){stage.textContent=t('rStageFlip');stage.setAttribute('fill','#7eeeff');}
     flips.forEach((g,i)=>rulesTimers.push(setTimeout(()=>{
       void g.getBBox;g.classList.add('flip-anim');
-      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270101v148');
+      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270101v151');
         if(fb[i])fb[i].setAttribute('opacity','1');},325);
     },i*220)));
   },1900));
@@ -464,11 +494,12 @@ async function refreshWallet(){
       lastGuestLevel=currentUser.level;
     } else lastGuestLevel=null;
     renderAuth();
+    showLevelNotices(currentUser);
   }catch(e){ $('wallet').textContent=t('serverFail'); }
 }
 $('guestBtn').onclick=async()=>{
   try{ const d=await api('/api/auth/guest',{name:$('name').value||undefined,deviceId});
-    currentUser=d.user; renderAuth();
+    currentUser=d.user; renderAuth(); refreshWallet();
     $('authMsg').textContent=t('guestStarted');
   }catch(e){ $('authMsg').textContent=t('guestFail',{msg:e.message}); }
 };
@@ -771,13 +802,13 @@ function render(){
   revealBtn.setAttribute('aria-label',t(revealAccept?'revealAccept':'reveal'));
   revealBtn.title=t(revealAccept?'revealAccept':'reveal');
   if(state.gameStatus==='finished'&&!spec&&!tutorial){
-    const key=state.code+':'+state.moveNo;
+    const key=state.code+':'+(state.gameId||'')+':'+state.moveNo;
     if(profileRefreshedFor!==key){ profileRefreshedFor=key; refreshWallet(); }
   }
   // SFX: opponent/AI move heard via moveNo change (own move already sounded
   // in place()); first sight of a game only sets the baseline, no sound.
   if(!tutorial&&state.code){
-    const mk=state.code+':'+state.moveNo;
+    const mk=state.code+':'+(state.gameId||'')+':'+state.moveNo;
     if(sfxMoveSeen===null||sfxMoveSeen.split(':')[0]!==state.code)sfxMoveSeen=mk;
     else if(sfxMoveSeen!==mk){sfxMoveSeen=mk;
       if(sfxOwnMove)sfxOwnMove=false;
@@ -837,7 +868,7 @@ function render(){
     const tileKey=c.owner==='blue'||c.owner==='red'?c.owner
       :c.owner==='neutral'?'bombed-'+(c.prevOwner||'blue'):'empty';
     const tw=Math.sqrt(3)*size*0.98, th=size*2*0.98;
-    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270101v148" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
+    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270101v151" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
     const icon=c.owner==='special'
       ?ICONS.svg(c.copiedSpecial||c.special,{x:(x-tw/2).toFixed(1),y:(y-th/2).toFixed(1),
         width:tw.toFixed(1),height:th.toFixed(1),className:'board-special-icon',faction:c.specialOwner}):'';
