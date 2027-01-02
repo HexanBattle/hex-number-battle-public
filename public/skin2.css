@@ -185,7 +185,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 
 /* Reference score frame (2026-12-28): cleaned designer frame asset,
    dynamic name/score overlaid; no 攻/守 badges. */
-.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v162) center/100% 100% no-repeat;margin:4px -4px 40px}
+.scores{position:relative;display:block;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270102v172) center/100% 100% no-repeat;margin:4px -4px 40px}
 /* Symmetric score boxes around the VS centre (frame 1179 wide, centre
    589.5): blue box 250-510, red box 669-929, both 260 wide, centres
    380/799 = centre -/+209.5. Name + score centred in each box, same
@@ -193,9 +193,11 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 .score{position:absolute;top:19%;width:22.05%;height:62%;padding:1px 2px 0!important;background:transparent!important;clip-path:none!important;overflow:visible;align-items:center!important;justify-content:flex-start!important;gap:1px;text-align:center}
 .score::before,.score::after{display:none!important}
 .score.blue{left:21.2%}.score.red{left:56.75%}
-.score span{flex:0 0 auto;width:100%;font-size:clamp(9px,2.8vw,13px);line-height:1.35;font-weight:700;color:#e8f6ff;white-space:nowrap;overflow:visible;text-overflow:clip;max-width:none;text-align:center}
-.score.red span{color:#ffe9ec}
-.score b{flex:0 0 auto;width:100%;font-size:clamp(26px,8.2vw,40px);line-height:.98;font-weight:900;text-align:center;font-variant-numeric:tabular-nums}
+.score>span{flex:0 0 auto;width:100%;box-sizing:border-box;padding:3px 2px 0;color:#e8f6ff;text-align:center}
+.score .pname{display:block;font-size:11px;line-height:1.25;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.score .plevel{display:block;font-size:9px;line-height:1.2;font-weight:700;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.score.red>span{color:#ffe9ec}
+.score b{flex:0 0 auto;width:100%;font-size:clamp(22px,7vw,34px);line-height:.98;font-weight:900;text-align:center;font-variant-numeric:tabular-nums}
 .score.blue b{color:#55c7ff;text-shadow:0 0 12px rgba(0,168,255,.8)}
 .score.red b{color:#ff5a6e;text-shadow:0 0 12px rgba(255,46,67,.8)}
 .scores .mid{position:absolute;left:50%;bottom:-36px;transform:translateX(-50%);width:96%;max-width:none;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;z-index:2;white-space:nowrap}
@@ -296,7 +298,7 @@ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 10px)}
 .rules .rflip-badge,.rkeep-badge{transition:opacity .3s}
 .rules .rkeep-tile.keep-pulse{animation:rkp .45s ease-in-out}
 @keyframes rkp{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
-.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270101v162) center/100% 100% no-repeat;margin-bottom:4px}
+.rules .rscore{position:relative;width:100%;aspect-ratio:1179/312;background:url(/img/score-frame.webp?v=20270102v172) center/100% 100% no-repeat;margin-bottom:4px}
 .rules .rscore-side{position:absolute;top:19%;width:22.05%;height:62%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;min-width:0;overflow:visible;text-align:center}
 .rules .blue-side{left:21.2%}.rules .red-side{left:56.75%}
 .rules .rscore-name{width:100%;text-align:center;font-weight:700;font-size:clamp(8px,2.8cqi,11px);line-height:1.3;color:#e8f6ff;white-space:nowrap;overflow:visible;max-width:none}
@@ -1381,7 +1383,7 @@ body:not(.in-game) .sign .globe-btn{top:calc(min(10.02vw,5.13dvh,48.1px) - 16px)
 .hex-dialog::backdrop{background:rgba(2,8,20,.72);backdrop-filter:blur(3px)}
 .hex-dialog-sheet{background:linear-gradient(180deg,#122a4a,#0a1a30);border:2px solid rgba(125,211,252,.45);
  border-radius:16px;padding:22px 20px 18px;color:#eaf6ff;box-shadow:0 18px 50px rgba(0,0,0,.6)}
-.hex-dialog-sheet p{margin:0 0 18px;font-size:16px;line-height:1.55;font-weight:700;text-align:center}
+.hex-dialog-sheet p{white-space:pre-line;margin:0 0 18px;font-size:16px;line-height:1.55;font-weight:700;text-align:center}
 .hex-dialog-sheet input{width:100%;box-sizing:border-box;height:48px;margin:0 0 16px;padding:0 14px;
  border-radius:10px;border:2px solid rgba(125,211,252,.5);background:#081426;color:#fff;font-size:16px}
 .hex-dialog-actions{display:flex;gap:12px}
@@ -1425,3 +1427,10 @@ html.kb-open .bottomnav{visibility:hidden}
  background:linear-gradient(180deg,#ffe27a,#f5b921 55%,#d18a06);color:#241600;font-size:21px;font-weight:900;
  clip-path:polygon(18px 0,100% 0,calc(100% - 18px) 100%,0 100%);box-shadow:0 0 24px rgba(255,190,40,.45)}
 #idleBanner{background:rgba(127,29,29,.94)!important;border-color:#f87171!important;color:#fff!important}
+
+/* v165 unlock intro popup */
+.unlock-card{border-color:#37d99a;box-shadow:0 0 0 1px rgba(55,217,154,.35),0 18px 50px rgba(0,0,0,.65),0 0 34px rgba(55,217,154,.25)}
+.unlock-card h2{color:#5ff2b8;text-shadow:0 2px 0 #0b5c3a,0 0 22px rgba(55,217,154,.55)}
+.unlock-img{width:150px;height:150px;object-fit:contain;margin:16px auto 4px;display:block;filter:drop-shadow(0 0 18px rgba(55,217,154,.5))}
+.unlock-name{font-size:30px;font-weight:900;color:#fff;margin-top:6px}
+.unlock-desc{color:#bfe9d8;font-size:17px;line-height:1.5;margin:8px 6px 2px}
