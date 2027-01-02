@@ -106,6 +106,9 @@ const FLOW_ROWS={
  onlineWaiting:['空房 · 等待加入','空房 · 等待加入','Open room · waiting','空きルーム · 待機中','빈 방 · 대기 중','空房 · 等待加入','Sala abierta · esperando','Sala aberta · à espera','Salon ouvert · en attente','Offener Raum · wartet','ห้องว่าง · รอเข้าร่วม','Phòng trống · đang chờ','Ruang terbuka · menunggu'],
  onlinePlaying:['正在遊戲','正在遊戲','In a match','対戦中','대전 중','正在游戏','En partida','Em partida','En partie','Im Spiel','กำลังเล่น','Đang chơi','Sedang bermain'],
  onlineJoin:['申請入房','申請入房','Request to join','参加を申請','참가 신청','申请入房','Solicitar unirse','Pedir para entrar','Demander à rejoindre','Beitritt anfragen','ขอเข้าร่วม','Xin vào phòng','Minta gabung'],
+ startedSpectate:['對局已經開始，轉去觀戰？','對局已經開始，轉去觀戰？','The match has already started. Watch instead?','対戦はもう始まっています。観戦しますか？','대국이 이미 시작됐어요. 관전할까요?','对局已经开始，转去观战？','La partida ya ha empezado. ¿Verla?','A partida já começou. Assistir?','La partie a déjà commencé. Regarder ?','Das Spiel läuft schon. Zuschauen?','เกมเริ่มแล้ว ดูแทนไหม?','Trận đã bắt đầu. Xem thay nhé?','Pertandingan sudah mulai. Menonton saja?'],
+ joinCancel:['取消申請','取消申請','Cancel request','申請を取り消す','신청 취소','取消申请','Cancelar solicitud','Cancelar pedido','Annuler la demande','Anfrage abbrechen','ยกเลิกคำขอ','Hủy yêu cầu','Batalkan permintaan'],
+ joinCancelled:['已取消加入申請，房間仍然空置，其他好友可以申請。','已取消加入申請，房間仍然空置，其他好友可以申請。','Join request cancelled — the room is still open for another friend.','参加申請を取り消しました。ルームはまだ空いています。','참가 신청을 취소했어요. 방은 아직 비어 있어요.','已取消加入申请，房间仍然空置，其他好友可以申请。','Solicitud cancelada: la sala sigue abierta para otro amigo.','Pedido cancelado: a sala continua aberta para outro amigo.','Demande annulée : le salon reste ouvert à un autre ami.','Anfrage abgebrochen – der Raum ist weiter für einen anderen Freund offen.','ยกเลิกคำขอแล้ว ห้องยังว่างให้เพื่อนคนอื่นขอเข้าได้','Đã hủy yêu cầu — phòng vẫn trống cho bạn khác xin vào.','Permintaan dibatalkan — ruang masih terbuka untuk teman lain.'],
  onlineJoinSent:['已申請…','已申請…','Requested…','申請済み…','신청 완료…','已申请…','Solicitado…','Pedido enviado…','Demande envoyée…','Angefragt…','ส่งคำขอแล้ว…','Đã xin…','Terkirim…'],
  onlinePwPrompt:['呢間係私人房，請輸入房間密碼：','這是私人房，請輸入房間密碼：','This is a private room. Enter the room password:','プライベートルームです。パスワードを入力してください：','비공개 방입니다. 방 비밀번호를 입력하세요:','这是私人房，请输入房间密码：','Es una sala privada. Introduce la contraseña:','É uma sala privada. Introduza a senha:','Salon privé. Saisissez le mot de passe :','Privater Raum. Bitte Passwort eingeben:','ห้องส่วนตัว กรุณาใส่รหัสห้อง:','Phòng riêng. Nhập mật khẩu phòng:','Ruang privat. Masukkan kata sandi ruang:'],
  deleteAsk:['確定要刪除好友「{name}」？刪除後要重新發送邀請先可以加返。','確定要刪除好友「{name}」？刪除後要重新發送邀請才能加回。','Remove friend “{name}”? You will need a new invitation to add them again.','友達「{name}」を削除しますか？再度追加するには招待が必要です。','친구 “{name}”을(를) 삭제할까요? 다시 추가하려면 새 초대가 필요합니다.','确定要删除好友“{name}”？删除后要重新发送邀请才能加回。','¿Eliminar a “{name}”? Necesitarás una nueva invitación para añadirle.','Remover “{name}”? Será preciso um novo convite para adicionar de novo.','Supprimer « {name} » ? Une nouvelle invitation sera nécessaire.','Freund „{name}“ entfernen? Zum erneuten Hinzufügen ist eine Einladung nötig.','ลบเพื่อน “{name}” หรือไม่? ต้องเชิญใหม่จึงจะเพิ่มกลับได้','Xóa bạn “{name}”? Cần lời mời mới để thêm lại.','Hapus teman “{name}”? Perlu undangan baru untuk menambah lagi.']
@@ -153,7 +156,6 @@ const currentMode=()=>document.querySelector('.mode-tabs .tab.active')?.dataset.
 // themselves (masked edges, pedestals stay still), VS lightning pulses.
 q('#fLobby .part.mid .st').forEach(st=>st.insertAdjacentHTML('beforeend',
   '<div class="hero-anim blu" aria-hidden="true"></div><div class="hero-anim rex" aria-hidden="true"></div><div class="hero-anim vs" aria-hidden="true"></div>'));
-
 // v101 setup rebuild: one continuous honeycomb backdrop + DOM panels.
 // The sliced setup art caused black bands between sections, inset panels
 // that never aligned with DOM panels, and a stretched collage look.
@@ -391,9 +393,9 @@ function mark(){
         `<clipPath id="lvlClip${bi}-${i}"><polygon points="${pts}"></polygon></clipPath>`+
         `<mask id="lvlMask${bi}-${i}" maskUnits="userSpaceOnUse" x="38" y="30" width="234" height="252">`+
         `<path class="level-progress-mask-seg" data-start="${start}" d="${d}"></path></mask>`).join('')+'</defs>'+
-        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270102v172" x="38" y="30" width="234" height="252"></image>'+
+        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270103v201" x="38" y="30" width="234" height="252"></image>'+
         levelSegs.map((_,i)=>
-        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270102v172" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
+        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270103v201" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
       st.appendChild(badge);}
     const target=xpPct*levelHalfLen;
     badge.querySelectorAll('.level-progress-mask-seg').forEach(segEl=>{
@@ -414,7 +416,7 @@ function renderFriendRooms(){
   $('friendRooms').innerHTML=list.length?list.map(f=>{
     const wait=!!f.waitingRoom, code=wait?f.waitingRoom:f.spectateRoom;
     const priv=wait?f.waitingRoomPrivate:f.spectateRoomPrivate;
-    return `<div class="friend-room-row"><span class="friend-room-main"><span class="friend-room-name">${escHtml(f.name)}</span><span class="friend-room-sub">${flowText(wait?'friendWaitingRoom':'friendPlayingRoom')}${priv?' · '+flowText('privateTag'):''}</span></span><button type="button" class="friend-room-btn" data-act="friend-room" data-code="${escHtml(code)}" data-kind="${f.viewerIsPlayer?'rejoin':wait?'join':'spectate'}" data-private="${f.viewerIsPlayer?'':priv?'1':''}">${flowText(f.viewerIsPlayer?'rejoinRoom':wait?'enterRoom':'watchRoom')}</button></div>`;
+    return `<div class="friend-room-row"><span class="friend-room-main"><span class="friend-room-name">${escHtml(f.name)}</span><span class="friend-room-sub">${flowText(wait?'friendWaitingRoom':'friendPlayingRoom')}${priv?' · '+flowText('privateTag'):''}</span></span><button type="button" class="friend-room-btn" data-act="friend-room" data-code="${escHtml(code)}" data-kind="${f.viewerIsPlayer?'rejoin':wait?'join':'spectate'}" data-private="${f.viewerIsPlayer?'':priv?'1':''}">${f.viewerIsPlayer||wait?flowText(f.viewerIsPlayer?'rejoinRoom':'enterRoom'):'<img class="btn-eye-icon" src="/img/icon-spectate.png" alt="" aria-hidden="true"><span>'+escHtml(flowText('watchRoom'))+'</span>'}</button></div>`;
   }).join(''):`<p class="room-hint">${flowText('friendRoomsEmpty')}</p>`;
 }
 function toast(m){ $('fToast').textContent=m; $('fToast').hidden=false; setTimeout(()=>$('fToast').hidden=true,3500); }
@@ -472,7 +474,7 @@ async function friendRoomAction(b){
   const code=b.dataset.code, priv=!!b.dataset.private;
   const pw=$('joinRoomPassword').value.trim();
   $('fCode').value=code;
-  if(priv&&!pw){$('joinMsg').textContent=flowText('joinHint');$('joinRoomPassword').focus();return;}
+  if(priv&&!pw&&b.dataset.kind!=='spectate'){$('joinMsg').textContent=flowText('joinHint');$('joinRoomPassword').focus();return;}
   b.disabled=true;
   try{
     if(b.dataset.kind==='rejoin'){
@@ -483,7 +485,8 @@ async function friendRoomAction(b){
       $('joinMsg').textContent=flowText('joinPending');
       if(typeof loadFriends==='function')loadFriends(true);
     }else{
-      const d=await api(`/api/rooms/${code}/spectate`,{roomPassword:pw});
+      const d=await window.hexSpectateWithPassword(code,pw,priv);
+      if(!d)return;
       setup=false;enterGame(d);
     }
   }catch(e){$('joinMsg').textContent=(typeof friendlyError==='function')?friendlyError(e.message):e.message;
@@ -520,10 +523,10 @@ function renderOnlineList(){
     const wait=!!f.waitingRoom, watch=!wait&&!!f.spectateRoom;
     const code=wait?f.waitingRoom:watch?f.spectateRoom:'';
     const priv=wait?f.waitingRoomPrivate:watch?f.spectateRoomPrivate:false;
-    const pending=wait&&onlineJoinPending.has(code);
+    const pending=wait&&(onlineJoinPending.has(code)||(typeof friendsData!=='undefined'&&friendsData.joinStatus&&friendsData.joinStatus.status==='pending'&&friendsData.joinStatus.code===code));
     // Status decides the action: open room -> request to join, match in
     // progress -> spectate, merely online -> no button at all.
-    const btn=(wait||watch)?`<button type="button" class="online-act${watch&&!f.viewerIsPlayer?' watch':''}" data-online-act="${f.viewerIsPlayer?'rejoin':wait?'join':'spectate'}" data-code="${escHtml(code)}" data-private="${f.viewerIsPlayer?'':priv?'1':''}"${pending&&!f.viewerIsPlayer?' disabled':''}>${flowText(f.viewerIsPlayer?'rejoinRoom':pending?'onlineJoinSent':wait?'onlineJoin':'watchRoom')}</button>`:'';
+    const btn=(wait||watch)?`<button type="button" class="online-act${watch&&!f.viewerIsPlayer?' watch':''}" data-online-act="${f.viewerIsPlayer?'rejoin':pending?'join-cancel':wait?'join':'spectate'}" data-code="${escHtml(code)}" data-private="${f.viewerIsPlayer||pending?'':priv?'1':''}">${f.viewerIsPlayer||pending||wait?flowText(f.viewerIsPlayer?'rejoinRoom':pending?'joinCancel':'onlineJoin'):'<img class="btn-eye-icon" src="/img/icon-spectate.png" alt="" aria-hidden="true"><span>'+escHtml(flowText('watchRoom'))+'</span>'}</button>`:'';
     return `<div class="online-row"><span class="online-dot on" aria-hidden="true"></span><span class="online-main"><span class="online-name">${escHtml(f.name)}</span><span class="online-sub">Lv ${f.level??1} · ${flowText(wait?'onlineWaiting':watch?'onlinePlaying':'onlineNow')}${priv?' · '+flowText('privateTag'):''}</span></span>${btn}</div>`;
   }).join('')
     :`<p class="online-empty">${flowText('onlineEmpty')}</p>`;
@@ -531,13 +534,20 @@ function renderOnlineList(){
 }
 async function onlineListAction(b){
   const code=b.dataset.code, priv=!!b.dataset.private;
-  const pw=priv?await window.hexPrompt(flowText('onlinePwPrompt')):null;
-  if(priv&&pw===null)return;
+  const pw=(priv&&b.dataset.onlineAct==='join')
+    ?await window.hexPrompt(flowText('onlinePwPrompt')):null;
+  if(priv&&b.dataset.onlineAct==='join'&&pw===null)return;
   b.disabled=true; $('onlineMsg').textContent='';
   try{
     if(b.dataset.onlineAct==='rejoin'){
       const d=await api(`/api/rooms/${code}/join`,{deviceId:localStorage.getItem('hexDeviceId')||''});
       $('onlineDialog').close(); setup=false; enterGame(d);
+    }else if(b.dataset.onlineAct==='join-cancel'){
+      await api(`/api/rooms/${code}/join-request-cancel`,{});
+      onlineJoinPending.delete(code);
+      $('onlineMsg').textContent=flowText('joinCancelled');
+      if(typeof loadFriends==='function')await loadFriends(true);
+      renderOnlineList();
     }else if(b.dataset.onlineAct==='join'){
       await api(`/api/rooms/${code}/join-request`,{roomPassword:pw||''});
       onlineJoinPending.add(code);
@@ -545,10 +555,21 @@ async function onlineListAction(b){
       renderOnlineList();
       if(typeof loadFriends==='function')loadFriends(true);
     }else{
-      const d=await api(`/api/rooms/${code}/spectate`,{roomPassword:pw||''});
+      const d=await window.hexSpectateWithPassword(code,'',priv);
+      if(!d){b.disabled=false;return;}
       $('onlineDialog').close(); setup=false; enterGame(d);
     }
   }catch(e){
+    if(e.message==='room_started'&&e.data&&e.data.canSpectate&&window.hexConfirm){
+      b.disabled=false;
+      if(await window.hexConfirm(flowText('startedSpectate'))){
+        try{const d=await window.hexSpectateWithPassword(code,pw||'',priv);
+          if(d){$('onlineDialog').close();setup=false;enterGame(d);}return;}
+        catch(e2){$('onlineMsg').textContent=(typeof friendlyError==='function')?friendlyError(e2.message):e2.message;}
+      }
+      if(typeof loadFriends==='function')loadFriends(true).then(()=>renderOnlineList());
+      return;
+    }
     $('onlineMsg').textContent=(typeof friendlyError==='function')?friendlyError(e.message):e.message;
     b.disabled=false;
   }

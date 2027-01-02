@@ -23,7 +23,7 @@ function hexDialog(msg,{input=false,danger=false,okLabel=null,cancelLabel=null}=
     $('hexDialogCancel').textContent=cancelLabel||HEX_DIALOG_LABELS.cancel[li];
     const ok=$('hexDialogOk');ok.textContent=okLabel||HEX_DIALOG_LABELS.ok[li];
     ok.className='hex-btn '+(danger?'danger':'primary');
-    inp.hidden=!input;inp.value='';
+    inp.hidden=!input;inp.value='';inp.type=input?'password':'text';
     let settled=false;
     const end=v=>{if(settled)return;settled=true;try{d.close();}catch(e){}done(v);};
     ok.onclick=()=>end(input?inp.value:true);
@@ -126,10 +126,40 @@ async function showLevelNotices(user){
   }finally{ levelNoticeShowing=false; renderAuth(); }
 }
 window.hexPrompt=msg=>hexDialog(msg,{input:true});
+
+// v201 private-room spectating: one password path for every entry
+// (friend list, home friend rooms, online list, started-match prompt,
+// room-code full room). Private rooms prompt before calling; a wrong or
+// missing password re-prompts with the reason instead of dead-ending.
+// Cancel returns null and never calls spectate. Server still enforces
+// friend-only + password; no password is stored.
+async function spectateWithPassword(code,roomPassword='',privateRoom=false){
+  let pw=String(roomPassword||'').trim();
+  while(true){
+    if(privateRoom&&!pw){
+      pw=await hexPrompt(t('roomPasswordPrompt'));
+      if(pw===null)return null;
+      pw=String(pw).trim();
+      if(!pw)continue;
+    }
+    try{
+      return await api(`/api/rooms/${code}/spectate`,{roomPassword:pw});
+    }catch(e){
+      if(e.message!=='room_password_required'&&e.message!=='room_password_wrong')
+        throw e;
+      pw=await hexPrompt(friendlyError(e.message)+'\n'+t('roomPasswordPrompt'));
+      if(pw===null)return null;
+      pw=String(pw).trim();
+      privateRoom=true;
+    }
+  }
+}
+window.hexSpectateWithPassword=spectateWithPassword;
 let sfxMoveSeen=null,sfxOwnMove=false,sfxEndSeen=null;
 const hexReturningPlayer=!!(localStorage.getItem('hexDeviceId')||localStorage.getItem('hexName'));
 let deviceId=localStorage.getItem('hexDeviceId');
 if(!deviceId){deviceId=Math.random().toString(36).slice(2)+Date.now();localStorage.setItem('hexDeviceId',deviceId);}
+const rememberName=v=>localStorage.setItem('hexName',v);
 $('name').value=localStorage.getItem('hexName')||'';
 // Collection hexes: distinct-colour SVG icon per card, no emoji.
 document.querySelectorAll('[data-special-card]').forEach(el=>{
@@ -153,7 +183,7 @@ function rulesDemo(){
   atk.classList.remove('hex-drop-in');pulse.classList.remove('pulse-ring');
   atk.setAttribute('opacity','0');pulse.setAttribute('opacity','0');
   flips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270102v172');});
+    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270103v201');});
   keeps.forEach(g=>g.classList.remove('keep-pulse'));
   fb.concat(kb).forEach(g=>g.setAttribute('opacity','0'));
   if(stage){stage.textContent=t('rStagePlace');stage.setAttribute('fill','#bae6fd');}
@@ -161,7 +191,7 @@ function rulesDemo(){
   const cells=[...document.querySelectorAll('.rscore-cell')];
   const scoreFlips=[...document.querySelectorAll('.rscore-flip')];
   scoreFlips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270102v172');});
+    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270103v201');});
   const moves=[...document.querySelectorAll('.rmove-cell')].sort((a,b)=>a.dataset.move-b.dataset.move);
   const empties=[...document.querySelectorAll('.rscore-empty')];
   const rings=[...document.querySelectorAll('.rcount-ring')];
@@ -188,7 +218,7 @@ function rulesDemo(){
         void g.getBBox;g.classList.add('flip-anim');
         const ring=rings[cells.indexOf(g)];if(ring)ring.classList.add('on');
         rulesTimers.push(setTimeout(()=>{g.querySelector('.rscore-flip-img')
-          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270102v172');},325));
+          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270103v201');},325));
       });
       if(scap)scap.textContent=t('rScoreFlipCap',{name:cell.dataset.owner==='blue'?'Blu':'Rex',
         val:cell.dataset.val,flip:cell.dataset.flip,gain:cell.dataset.gain,
@@ -211,7 +241,7 @@ function rulesDemo(){
     if(stage){stage.textContent=t('rStageFlip');stage.setAttribute('fill','#7eeeff');}
     flips.forEach((g,i)=>rulesTimers.push(setTimeout(()=>{
       void g.getBBox;g.classList.add('flip-anim');
-      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270102v172');
+      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270103v201');
         if(fb[i])fb[i].setAttribute('opacity','1');},325);
     },i*220)));
   },1900));
@@ -236,7 +266,7 @@ async function api(path,body){
     headers:{'Content-Type':'application/json'},
     body:body?JSON.stringify(body):undefined});
   const d=await r.json().catch(()=>({}));
-  if(!r.ok) throw new Error(d.message||d.error||('HTTP '+r.status));
+  if(!r.ok){const e=new Error(d.error||d.message||('HTTP '+r.status));e.data=d;throw e;}
   return d;
 }
 let histShown=3, histShownFor=null;
@@ -252,7 +282,7 @@ function friendlyError(msg){
     shop_not_configured:t('shopSoon'),guest_must_bind:t('buyGuest'),
     player_not_found:t('friendNotFound'),multiple_matches:t('friendMultiple'),
     cannot_add_self:t('friendSelf'),not_friends:t('friendNotFound'),
-    room_not_waiting:t('friendJoinDeclined'),room_not_in_game:t('spectateUnavailable'),
+    room_not_waiting:t('friendJoinDeclined'),room_started:t('friendRoomStartedSpectate'),room_not_in_game:t('spectateUnavailable'),
     cannot_spectate_own_game:t('spectateUnavailable'),spectators_full:t('spectateUnavailable'),
     login_required:t('buyLogin'),
     room_password_required:t('errRoomPasswordRequired'),room_password_wrong:t('errRoomPasswordWrong'),
@@ -260,6 +290,68 @@ function friendlyError(msg){
   return map[msg]||t('serverFail');
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+// v201: battle spectator line shows count only. Long-press (450ms,
+// same as special-card info) opens the spectator name list; names are
+// never printed inline, so a full 20-spectator room cannot overflow.
+let spectatorListShownAt=0;
+function closeSpectatorList(){
+  const overlay=document.getElementById('spectatorListOverlay');
+  if(overlay)overlay.hidden=true;
+}
+function showSpectatorList(){
+  const names=(state&&state.spectators||[]).map(sp=>sp.name).filter(Boolean);
+  if(!names.length){closeSpectatorList();return;}
+  let overlay=document.getElementById('spectatorListOverlay');
+  if(!overlay){
+    overlay=document.createElement('div');
+    overlay.id='spectatorListOverlay';
+    overlay.className='special-info-overlay spectator-list-overlay';
+    overlay.hidden=true;
+    overlay.innerHTML='<div class="special-info-card spectator-list-card" role="dialog" aria-modal="true" aria-labelledby="spectatorListTitle"><button type="button" class="special-info-close spectator-list-close" aria-label="Close">×</button><h3 id="spectatorListTitle" class="spectator-list-title"></h3><ul class="spectator-list"></ul></div>';
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click',e=>{
+      if(Date.now()-spectatorListShownAt<800)return;
+      if(e.target===overlay)closeSpectatorList();
+    });
+    overlay.querySelector('.spectator-list-close').addEventListener('click',()=>{
+      if(Date.now()-spectatorListShownAt>=800)closeSpectatorList();
+    });
+    document.addEventListener('keydown',e=>{
+      if(e.key==='Escape'&&!overlay.hidden)closeSpectatorList();
+    });
+  }
+  overlay.querySelector('.spectator-list-title').innerHTML=
+    '<img class="btn-eye-icon spectator-list-eye" src="/img/icon-spectate.png" alt="" aria-hidden="true"><span>'+
+    esc(t('spectatorsListTitle'))+' ('+names.length+')</span>';
+  const list=overlay.querySelector('.spectator-list');
+  list.textContent='';
+  for(const name of names){
+    const li=document.createElement('li');li.textContent=name;list.appendChild(li);
+  }
+  if(overlay.hidden)spectatorListShownAt=Date.now();
+  overlay.hidden=false;
+}
+function attachSpectatorLongPress(el){
+  if(!el||el.dataset.longPressBound)return;
+  el.dataset.longPressBound='1';
+  let timer=null,startX=0,startY=0;
+  const clear=()=>{if(timer){clearTimeout(timer);timer=null;}};
+  el.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse'&&e.button!==0)return;
+    startX=e.clientX;startY=e.clientY;clear();
+    timer=setTimeout(showSpectatorList,450);
+  });
+  el.addEventListener('pointermove',e=>{
+    if(Math.hypot(e.clientX-startX,e.clientY-startY)>10)clear();
+  });
+  ['pointerup','pointercancel','pointerleave'].forEach(ev=>
+    el.addEventListener(ev,clear));
+  el.addEventListener('contextmenu',e=>e.preventDefault());
+  el.addEventListener('keydown',e=>{
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();showSpectatorList();}
+  });
+}
 // Bottom-nav views: home is play-first; profile/shop/offers/help are
 // separate screens so the lobby is never one long scroll.
 function showView(name){
@@ -439,7 +531,7 @@ const offerLabel=type=>t({token_grant:'offerToken',energy_grant:'offerEnergy',di
 
 let shopCurrency='hkd', shopData=null;
 const fmtPrice=(minor,cur)=>cur==='hkd'?'HK$'+(minor/100).toFixed(2):'NT$'+(minor/100).toFixed(0);
-const SHOP_OPEN=false; // Online build: shop page coming-soon only; bottom nav stays 商店. (2.0 test build uses true.)
+const SHOP_OPEN=false; // Online build: shop page coming-soon only; bottom nav stays 商店.
 window.HEX_SHOP_OPEN=SHOP_OPEN;
 function applyShopLabels(){if(SHOP_OPEN)return;const soon=t('comingSoonBtn');document.querySelectorAll('[data-i18n="shopTitle"]').forEach(e=>e.textContent='🛒 '+soon);document.querySelectorAll('[data-i18n="shopHeading"]').forEach(e=>e.textContent=soon);}
 window.addEventListener&&window.addEventListener('hex-lang-change',()=>{try{applyShopLabels();}catch(e){}});
@@ -538,7 +630,7 @@ $('offersList').addEventListener('click',async e=>{
   try{
     const d=await api(`/api/offers/${btn.dataset.claim}/claim`,
       {code:input?input.value:undefined});
-    currentUser=d.user; renderAuth();
+    currentUser=d.user; renderAuth(); sfx('gift');
     $('offersMsg').textContent=t('offerClaimedMsg');
   }catch(err){ $('offersMsg').textContent=t('offerFail',{msg:friendlyError(err.message)}); }
 });
@@ -567,7 +659,7 @@ $('homeGuestBtn').onclick=()=>{
 };
 $('homeNewAccountBtn').onclick=()=>showView('profile');
 $('name').addEventListener('change',async()=>{
-  const name=$('name').value.trim(); localStorage.setItem('hexName',name);
+  const name=$('name').value.trim(); rememberName(name);
   if(!currentUser){$('playerName').textContent=name||t('player');return;}
   try{const d=await api('/api/auth/name',{name});currentUser=d.user;renderAuth();
     $('authMsg').textContent=t('nameSaved');}catch(e){$('authMsg').textContent=t('serverFail');}
@@ -576,7 +668,11 @@ $('logoutBtn').onclick=async()=>{
   if(guestHasProgress(currentUser)&&
      !await hexConfirm(t('logoutConfirm'),{danger:true}))return;
   suppressLeavePrompt=true;
-  await api('/api/auth/logout',{}); currentUser=null; renderAuth();
+  await api('/api/auth/logout',{}); currentUser=null;
+  if(isManx2Name($('name').value)){$('name').value='';localStorage.removeItem('hexName');
+    try{const op=JSON.parse(localStorage.getItem('hexOfflineProfile')||'null');
+      if(op&&isManx2Name(op.name))localStorage.removeItem('hexOfflineProfile');}catch(e){}}
+  renderAuth();
   $('authMsg').textContent=t('loggedOut');
 };
 $('googleBtn').href='/auth/google?device='+encodeURIComponent(deviceId);
@@ -654,6 +750,7 @@ function enterGame(d){
   if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
   window.scrollTo(0,0);
   render(); clearInterval(poll);
+  if(d.offline)return;
   poll=setInterval(async()=>{ try{
     const token=currentToken();
     const r=await api(`/api/rooms/${session.code}?token=${token}`);
@@ -688,7 +785,8 @@ $('createBtn').onclick=async()=>{
   if(roomPassword&&(roomPassword.length<4||roomPassword.length>20)){
     $('lobbyMsg').textContent=t('errRoomPasswordInvalid');
     if(window.hexOpenPwDialog)window.hexOpenPwDialog(); return; }
-  try{ localStorage.setItem('hexName',$('name').value);
+  try{ rememberName($('name').value);
+    if(window.HexOffline&&HexOffline.isOffline()){ if(mode==='room')throw new Error('no_network'); enterGame(HexOffline.start(mode)); return; }
     const d=await api('/api/rooms',{name:$('name').value,deviceId,mode,roomPassword,
       sizeKey:$('size').value,specialMode:$('special').value,dealOrder:$('dealOrder')?.value||'random',aiDifficulty:$('aiDifficulty')?.value||'medium'});
     enterGame(d);
@@ -709,15 +807,16 @@ $('joinBtn').onclick=async()=>{
     const m=t('joinFail',{msg:t('joinPlaceholder')}); $('lobbyMsg').textContent=m; if($('joinMsg'))$('joinMsg').textContent=m;
     ($('fCode')||$('joinCode')).focus(); return; }
   if($('joinBtn').disabled)return; $('joinBtn').disabled=true;
-  try{ localStorage.setItem('hexName',$('name').value);
+  try{ rememberName($('name').value);
     const d=await api(`/api/rooms/${code}/join`,{name:$('name').value,deviceId,
       roomPassword:$('joinRoomPassword')?.value.trim()||''});
     $('joinDialog')?.close(); enterGame(d);
   }catch(e){
     if(e.message==='room_full'){
       // v156: third party can only spectate, never take a seat.
-      try{ const d=await api(`/api/rooms/${code}/spectate`,
-        {roomPassword:$('joinRoomPassword')?.value.trim()||''});
+      try{ const d=await spectateWithPassword(code,
+          $('joinRoomPassword')?.value.trim()||'',false);
+        if(!d)return;
         $('joinDialog')?.close(); enterGame(d); return;
       }catch(e2){ const m=t('joinFail',{msg:friendlyError(e2.message)});
         $('lobbyMsg').textContent=m; if($('joinMsg'))$('joinMsg').textContent=m; return; }
@@ -758,7 +857,7 @@ $('rematchBtn').onclick=async()=>{
   if(isSpectator()||$('rematchBtn').disabled)return;
   gameMenuOpen=false; $('rematchBtn').disabled=true;
   try{
-    const d=await api(`/api/rooms/${session.code}/rematch`,{token:session.token});
+    const d=session.offline?HexOffline.rematch():await api(`/api/rooms/${session.code}/rematch`,{token:session.token});
     state=d.state;selected=null;render();refreshWallet();
   }catch(e){
     if(e.message==='out_of_energy'){
@@ -847,15 +946,20 @@ function render(){
   $('blueScore').textContent=state.scores.blue;
   $('redScore').textContent=state.scores.red;
   const spec=isSpectator();
-  $('roomInfo').textContent=tutorial?t('tutTitle'):spec?t('spectating')
+  if(spec&&!tutorial)$('roomInfo').innerHTML='<img class="btn-eye-icon battle-eye-icon" src="/img/icon-spectate.png" alt="" aria-hidden="true"><span>'+esc(t('spectating'))+'</span>';
+  else $('roomInfo').textContent=tutorial?t('tutTitle')
     :state.mode==='room'?t('room',{code:state.code})+' ⧉':t(state.mode==='ai'?'modeAI':'modeLocal');
   $('roomInfo').dataset.code=!spec&&state.mode==='room'?state.code:'';
   if($('roomInfo').parentElement)$('roomInfo').parentElement.classList.toggle('tut-hide',!!tutorial);
   const specCount=(state.spectators||[]).length;
   const specInfo=$('spectatorInfo');
   specInfo.classList.toggle('hidden',!specCount);
-  if(specCount)specInfo.textContent=t('spectatorsWatching',{n:specCount})+
-    ' · '+state.spectators.map(sp=>sp.name).join('、');
+  attachSpectatorLongPress(specInfo);
+  specInfo.title=t('spectatorsListHint');
+  specInfo.setAttribute('aria-label',t('spectatorsWatching',{n:specCount})+' · '+t('spectatorsListHint'));
+  if(specCount)specInfo.innerHTML='<img class="btn-eye-icon battle-eye-icon" src="/img/icon-spectate.png" alt="" aria-hidden="true"><span>'+esc(t('spectatorsWatching',{n:specCount}))+'</span>';
+  const specOverlay=document.getElementById('spectatorListOverlay');
+  if(specOverlay&&!specOverlay.hidden)showSpectatorList();
   const mine=myColor();
   const deckText=t('deck',{blue:(state.deckCounts.blue+state.hands.blue.length)+'('+state.deckCounts.blue+')',red:(state.deckCounts.red+state.hands.red.length)+'('+state.deckCounts.red+')'});
   $('turnInfo').textContent=tutorial?t('tutFree'):state.gameStatus==='finished'
@@ -871,7 +975,7 @@ function render(){
   $('gameMenuBtn').setAttribute('aria-label',t('menu'));
   $('gameMenuBtn').title=t('menu');
   $('leaveBtn').classList.toggle('hidden',!!tutorial||!gameMenuOpen);
-  $('leaveBtn').textContent=t(finished?'leave':'leaveGame');
+  $('leaveBtn').textContent=t(spec?'leaveSpectating':finished?'leave':'leaveGame');
   const revealBtn=$('revealBtn');
   const revealAccept=state.reveal.status==='requested'&&state.reveal.requestedBy!==mine;
   const revealPending=state.reveal.status==='requested'&&state.reveal.requestedBy===mine;
@@ -879,14 +983,14 @@ function render(){
   revealBtn.classList.toggle('is-accept',revealAccept);
   $('gameMenuBtn').classList.toggle('has-badge',revealAccept&&!gameMenuOpen);
   revealBtn.classList.toggle('is-pending',revealPending);
-  revealBtn.textContent=revealAccept?'✓ 👁️ '+t('revealAccept'):revealPending?'👁️ '+t('revealShort')+' …':'👁️ '+t('revealShort')+' 🪙200 '+t('tokens');
+  revealBtn.innerHTML='<img class="btn-eye-icon reveal-eye-icon" src="/img/icon-reveal.png" alt="" aria-hidden="true"><span>'+esc(revealAccept?'✓ '+t('revealAccept'):revealPending?t('revealShort')+' …':t('revealShort')+' 🪙200 '+t('tokens'))+'</span>';
   revealBtn.setAttribute('aria-label',t(revealAccept?'revealAccept':'reveal'));
   revealBtn.title=t(revealAccept?'revealAccept':'reveal');
   if(state.gameStatus==='finished'&&!spec&&!tutorial){
     const key=state.code+':'+(state.gameId||'')+':'+state.moveNo;
-    if(profileRefreshedFor!==key){ profileRefreshedFor=key; refreshWallet(); }
+    if(profileRefreshedFor!==key){ profileRefreshedFor=key; if(!(window.HexOffline&&HexOffline.isOffline()))refreshWallet(); }
   }
-  if(state.gameStatus==='finished'&&!tutorial)checkNewVersion();
+  if(state.gameStatus==='finished'&&!tutorial&&!(window.HexOffline&&HexOffline.isOffline()))checkNewVersion();
   // SFX: opponent/AI move heard via moveNo change (own move already sounded
   // in place()); first sight of a game only sets the baseline, no sound.
   if(!tutorial&&state.code){
@@ -951,7 +1055,7 @@ function render(){
     const tileKey=c.owner==='blue'||c.owner==='red'?c.owner
       :c.owner==='neutral'?'bombed-'+(c.prevOwner||'blue'):'empty';
     const tw=Math.sqrt(3)*size*0.98, th=size*2*0.98;
-    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270102v172" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
+    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270103v201" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
     const icon=c.owner==='special'
       ?ICONS.svg(c.copiedSpecial||c.special,{x:(x-tw/2).toFixed(1),y:(y-th/2).toFixed(1),
         width:tw.toFixed(1),height:th.toFixed(1),className:'board-special-icon',faction:c.specialOwner}):'';
@@ -1218,7 +1322,7 @@ function tutorialPlace(q,r){
       if(n.owner==='red'&&card.value>n.value){n.owner='blue';flipped++;} // strictly greater flips
     if(flipped)sfx('flip',140);
   }
-  sfx(card.type==='special'?card.special:'place');
+  sfx(card.type==='special'?card.special:'place');if(card.type==='special')sfx('spell',60);
   tutScores();
   tutorial.stage++;
   if(tutStage().done){
@@ -1252,11 +1356,11 @@ async function place(q,r){
   const mine=myColor();
   const card=(state.hands[mine]||[]).find(c=>c.id===selected);
   try{
-    const d=await api(`/api/rooms/${session.code}/move`,
+    const d=session.offline?HexOffline.move(selected,q,r):await api(`/api/rooms/${session.code}/move`,
       {token:currentToken(),cardId:selected,q,r});
     const beforeOwners={};(state?state.cells:[]).forEach(c=>beforeOwners[c.q+','+c.r]=c.owner);
     state=d.state;selected=null;sfxOwnMove=true;
-    sfx(card&&card.type==='special'?card.special:'place');
+    sfx(card&&card.type==='special'?card.special:'place');if(card&&card.type==='special')sfx('spell',60);
     if(state.cells.some(c=>beforeOwners[c.q+','+c.r]&&beforeOwners[c.q+','+c.r]!==c.owner&&
       (beforeOwners[c.q+','+c.r]==='blue'||beforeOwners[c.q+','+c.r]==='red')&&
       (c.owner==='blue'||c.owner==='red')))sfx('flip',140);
@@ -1275,56 +1379,256 @@ async function place(q,r){
 }
 
 // ---- friends, presence, join approval, chat ----
-let friendsData={friends:[],requestsIn:[],joinStatus:null,onlineCount:0};
+let friendsData={friends:[],requestsIn:[],requestsOut:[],recentOpponents:[],joinStatus:null,onlineCount:0};
 let lastFriendsAt=0, handledJoinAt=0;
 const requestedFriendIds=new Set();
 function updateFriendsUi(){
-  const logged=!!(currentUser&&!currentUser.guestOnly);
+  const logged=friendsUsable();
   $('friendsGuestNote').classList.toggle('hidden',logged);
   $('friendsMain').classList.toggle('hidden',!logged);
   if(logged) loadFriends();
-  else { friendsData={friends:[],requestsIn:[],joinStatus:null,onlineCount:0}; renderFriends(); }
+  else { friendsData={friends:[],requestsIn:[],requestsOut:[],recentOpponents:[],joinStatus:null,onlineCount:0}; renderFriends(); }
 }
 async function loadFriends(force){
-  if(!currentUser||currentUser.guestOnly)return;
+  if(!friendsUsable())return;
   if(!force&&Date.now()-lastFriendsAt<5000)return;
   lastFriendsAt=Date.now();
   try{
     friendsData=await api('/api/friends');
-    renderFriends(); handleJoinStatus();
+    renderFriends(); handleJoinStatus(); maybeShowFriendRequests();
     if(state)renderChat();
   }catch(e){/* presence poll is best-effort */}
 }
 setInterval(()=>loadFriends(true),10000);
+let friendsTab='friends';
+let profileFriendsTab='friends';
+const friendsShown={online:5,offline:5,reqIn:5,reqOut:5,recent:5};
+let friendsSearch='';
+function friendsMsgEl(){return $('friendsPage').classList.contains('hidden')?$('friendsMsg'):$('friendsPageMsg');}
+function friendsUsable(){return !!(currentUser&&!currentUser.guestOnly);}
+function friendStatusText(f){
+  return t(f.status==='waiting'?'friendWaiting':f.status==='in_game'?'friendInGame':f.online?'friendOnline':'friendOffline');
+}
+function friendRowHtml(f,actions){
+  return `<div class="friend-row"><span class="online-dot${f.online?' on':''}" aria-hidden="true"></span>
+   <span class="friend-main"><span class="friend-name">${esc(f.name)}</span>
+   <span class="friend-sub">Lv ${f.level} · ${friendStatusText(f)}</span></span>${actions||''}</div>`;
+}
+function friendActionsHtml(f,includeRemove=true){
+  const joinPending=f.waitingRoom&&friendsData.joinStatus&&friendsData.joinStatus.status==='pending'
+    &&friendsData.joinStatus.code===f.waitingRoom;
+  return `${f.waitingRoom?(joinPending
+    ?`<button class="friend-btn danger" type="button" data-friend-join-cancel="${esc(f.waitingRoom)}">${t('friendJoinCancel')}</button>`
+    :`<button class="friend-btn primary" type="button" data-friend-join="${esc(f.waitingRoom)}" data-private="${f.waitingRoomPrivate?'1':''}">${t('friendJoinRequest')}</button>`):''}
+   ${f.spectateRoom?`<button class="friend-btn primary" type="button" ${f.viewerIsPlayer?`data-friend-rejoin="${esc(f.spectateRoom)}"`:''} data-friend-spectate="${f.viewerIsPlayer?'':esc(f.spectateRoom)}" data-private="${f.viewerIsPlayer?'':f.spectateRoomPrivate?'1':''}">${f.viewerIsPlayer&&typeof flowText==='function'?flowText('rejoinRoom'):'<img class="btn-eye-icon" src="/img/icon-spectate.png" alt="" aria-hidden="true"><span>'+esc(t('spectate'))+'</span>'}</button>`:''}
+   ${includeRemove?`<button class="friend-btn" type="button" data-friend-remove="${esc(f.id)}">${t('friendRemove')}</button>`:''}`;
+}
+function friendsSectionHtml(key,title,rows){
+  if(!rows.length)return '';
+  const shown=Math.min(friendsShown[key]||5,rows.length);
+  return `<div class="friends-section"><div class="friends-section-head"><b>${esc(title)}</b><span>${rows.length}</span></div>`
+    +rows.slice(0,shown).join('')
+    +(shown<rows.length?`<button class="friend-btn friends-loadmore" type="button" data-friends-more="${key}">${t('showMore')}（${shown}/${rows.length}）</button>`:'')
+    +'</div>';
+}
+function friendsTabLabels(list,reqs,outReqs){
+  return {friends:t('friendsTitle').replace(/^👥\s*/,'')+(list.length?` (${list.length})`:''),
+    requests:t('friendsTabRequests')+((reqs.length+outReqs.length)?` (${reqs.length+outReqs.length})`:''),
+    add:t('friendAdd')};
+}
+function friendsMoreLabel(list,reqs,outReqs,recent){
+  if(profileFriendsTab==='requests')
+    return `${t('showMore')} · ${t('friendReqReceivedShort')}${reqs.length} · ${t('friendReqSentShort')}${outReqs.length}`;
+  if(profileFriendsTab==='add')
+    return `${t('showMore')} · ${t('friendsRecentShort')}${recent.length}`;
+  const online=list.filter(f=>f.online).length;
+  return `${t('showMore')} · ${t('friendOnline')}${online} · ${t('friendOffline')}${list.length-online}`;
+}
 function renderFriends(){
-  const reqs=friendsData.requestsIn||[], list=friendsData.friends||[];
+  const list=[...(friendsData.friends||[])].sort((a,b)=>(b.online-a.online)||((b.lastPlayedAt||0)-(a.lastPlayedAt||0)));
+  const reqs=friendsData.requestsIn||[], outReqs=friendsData.requestsOut||[];
+  const recent=friendsData.recentOpponents||[];
   const onlineEl=$('friendsOnlineCount');
-  const logged=!!(currentUser&&!currentUser.guestOnly);
+  const logged=friendsUsable();
   onlineEl.classList.toggle('hidden',!logged);
   if(logged)onlineEl.textContent=t('friendsOnline',
     {n:friendsData.onlineCount??list.filter(f=>f.online).length});
-  $('friendRequests').innerHTML=reqs.length
-    ?'<div style="margin-top:10px"><b>'+t('friendRequests')+'</b></div>'+reqs.map(r=>
-      `<div class="friend-row"><span class="friend-main"><span class="friend-name">${esc(r.name)}</span>
-       <span class="friend-sub">Lv ${r.level}</span></span>
-       <button class="friend-btn primary" type="button" data-friend-accept="${esc(r.id)}">${t('friendAccept')}</button>
-       <button class="friend-btn danger" type="button" data-friend-decline="${esc(r.id)}">${t('friendDecline')}</button></div>`).join('')
-    :'';
-  $('friendsList').innerHTML=list.length?list.map(f=>
-    `<div class="friend-row"><span class="online-dot${f.online?' on':''}" aria-hidden="true"></span>
-     <span class="friend-main"><span class="friend-name">${esc(f.name)}</span>
-     <span class="friend-sub">Lv ${f.level} · ${t(f.status==='waiting'?'friendWaiting':f.status==='in_game'?'friendInGame':f.online?'friendOnline':'friendOffline')}</span></span>
-     ${f.waitingRoom?`<button class="friend-btn primary" type="button" data-friend-join="${esc(f.waitingRoom)}" data-private="${f.waitingRoomPrivate?'1':''}">${t('friendJoinRequest')}</button>`:''}
-     ${f.spectateRoom?`<button class="friend-btn primary" type="button" ${f.viewerIsPlayer?`data-friend-rejoin="${esc(f.spectateRoom)}"`:''} data-friend-spectate="${f.viewerIsPlayer?'':esc(f.spectateRoom)}" data-private="${f.viewerIsPlayer?'':f.spectateRoomPrivate?'1':''}">${f.viewerIsPlayer&&typeof flowText==='function'?flowText('rejoinRoom'):t('spectate')}</button>`:''}
-     <button class="friend-btn" type="button" data-friend-remove="${esc(f.id)}">${t('friendRemove')}</button></div>`).join('')
-    :'<p class="authnote">'+t('friendsEmpty')+'</p>';
+  // Profile friends box: three tabs by default (friends / requests /
+  // add), each previewing 3 rows; "more" opens the full page on that tab.
+  const tabLabels=friendsTabLabels(list,reqs,outReqs);
+  document.querySelectorAll('[data-profile-friends-tab]').forEach(b=>{
+    b.textContent=tabLabels[b.dataset.profileFriendsTab];
+    b.classList.toggle('on',b.dataset.profileFriendsTab===profileFriendsTab);
+    b.setAttribute('aria-selected',b.dataset.profileFriendsTab===profileFriendsTab?'true':'false');
+  });
+  const addRow=$('friendAddRow');
+  if(addRow)addRow.classList.toggle('hidden',profileFriendsTab!=='add');
+  const preview=$('friendsPreview');
+  let previewTotal=0;
+  if(preview){
+    if(profileFriendsTab==='requests'){
+      previewTotal=reqs.length+outReqs.length;
+      // Received first; sent requests fill remaining preview slots up to 3.
+      const rows=[
+        ...reqs.map(r=>friendRowHtml(r,
+          `<button class="friend-btn primary" type="button" data-friend-accept="${esc(r.id)}">${t('friendAccept')}</button>
+           <button class="friend-btn danger" type="button" data-friend-decline="${esc(r.id)}">${t('friendDecline')}</button>`)),
+        ...outReqs.map(r=>friendRowHtml(r,
+          `<button class="friend-btn danger" type="button" data-friend-cancel="${esc(r.id)}">${t('friendCancelRequest')}</button>`))];
+      preview.innerHTML=rows.length?rows.slice(0,3).join('')
+        :'<p class="authnote">'+t('friendsEmpty')+'</p>';
+    }else if(profileFriendsTab==='add'){
+      previewTotal=recent.length;
+      preview.innerHTML=recent.length?recent.slice(0,3).map(r=>{
+        const act=r.relation==='friend'?`<span class="friend-tag">${t('friendAlready')}</span>`
+          :r.relation==='requested_out'?`<span class="friend-tag">${t('friendPendingOut')}</span>`
+          :r.relation==='requested_in'?`<button class="friend-btn primary" type="button" data-friend-accept="${esc(r.id)}">${t('friendAccept')}</button>`
+          :`<button class="friend-btn primary" type="button" data-friend-add-id="${esc(r.id)}">${t('friendAdd')}</button>`;
+        return friendRowHtml(r,act);
+      }).join(''):'';
+    }else{
+      previewTotal=list.length;
+      preview.innerHTML=list.length
+        ?list.slice(0,3).map(f=>friendRowHtml(f,friendActionsHtml(f,false))).join('')
+        :'<p class="authnote">'+t('friendsEmpty')+'</p>';
+    }
+  }
+  const moreBtn=$('friendsMoreBtn');
+  if(moreBtn){
+    moreBtn.classList.toggle('hidden',!logged||previewTotal<=3);
+    moreBtn.textContent=friendsMoreLabel(list,reqs,outReqs,recent);
+  }
+  renderFriendsPage(list,reqs,outReqs,recent);
+}
+function renderFriendsPage(list,reqs,outReqs,recent){
+  const page=$('friendsPage'); if(!page||page.classList.contains('hidden'))return;
+  list=list||friendsData.friends||[]; reqs=reqs||friendsData.requestsIn||[];
+  outReqs=outReqs||friendsData.requestsOut||[]; recent=recent||friendsData.recentOpponents||[];
+  $('friendsPageTitle').textContent=t('friendsTitle').replace(/^👥\s*/,'');
+  $('friendsPageOnline').textContent=t('friendsOnline',
+    {n:friendsData.onlineCount??list.filter(f=>f.online).length});
+  const tabLabels=friendsTabLabels(list,reqs,outReqs);
+  document.querySelectorAll('[data-friends-tab]').forEach(b=>{
+    b.textContent=tabLabels[b.dataset.friendsTab];
+    b.classList.toggle('on',b.dataset.friendsTab===friendsTab);
+    b.setAttribute('aria-selected',b.dataset.friendsTab===friendsTab?'true':'false');
+  });
+  const q=friendsSearch.trim().toLowerCase();
+  const match=f=>!q||String(f.name).toLowerCase().includes(q);
+  let html='';
+  if(friendsTab==='friends'){
+    html+=`<input id="friendsSearch" class="friends-search" maxlength="40" placeholder="${esc(t('friendsSearchPlaceholder'))}" value="${esc(friendsSearch)}">`;
+    const online=list.filter(f=>f.online&&match(f)), offline=list.filter(f=>!f.online&&match(f));
+    html+=friendsSectionHtml('online',t('friendOnline'),online.map(f=>friendRowHtml(f,friendActionsHtml(f))));
+    html+=friendsSectionHtml('offline',t('friendOffline'),offline.map(f=>friendRowHtml(f,friendActionsHtml(f))));
+    if(!online.length&&!offline.length)html+='<p class="authnote">'+t('friendsEmpty')+'</p>';
+  }else if(friendsTab==='requests'){
+    html+=friendsSectionHtml('reqIn',t('friendRequests'),reqs.map(r=>friendRowHtml(r,
+      `<button class="friend-btn primary" type="button" data-friend-accept="${esc(r.id)}">${t('friendAccept')}</button>
+       <button class="friend-btn danger" type="button" data-friend-decline="${esc(r.id)}">${t('friendDecline')}</button>`)));
+    html+=friendsSectionHtml('reqOut',t('friendRequestsOut'),outReqs.map(r=>friendRowHtml(r,
+      `<button class="friend-btn danger" type="button" data-friend-cancel="${esc(r.id)}">${t('friendCancelRequest')}</button>`)));
+    if(!reqs.length&&!outReqs.length)html+='<p class="authnote">'+t('friendsEmpty')+'</p>';
+  }else{
+    html+=`<div class="friend-addrow"><input id="friendQueryPage" maxlength="80" placeholder="${esc(t('friendAddPlaceholder'))}">
+      <button id="friendAddBtnPage" class="joinbtn" type="button">${t('friendAdd')}</button></div>`;
+    html+=friendsSectionHtml('recent',t('friendsRecentOpponents'),recent.map(r=>{
+      const act=r.relation==='friend'?`<span class="friend-tag">${t('friendAlready')}</span>`
+        :r.relation==='requested_out'?`<span class="friend-tag">${t('friendPendingOut')}</span>`
+        :r.relation==='requested_in'?`<button class="friend-btn primary" type="button" data-friend-accept="${esc(r.id)}">${t('friendAccept')}</button>`
+        :`<button class="friend-btn primary" type="button" data-friend-add-id="${esc(r.id)}">${t('friendAdd')}</button>`;
+      return friendRowHtml(r,act);
+    }));
+    if(!recent.length)html+='<p class="authnote">'+t('friendsEmpty')+'</p>';
+  }
+  $('friendsPageBody').innerHTML=html;
+  const search=$('friendsSearch');
+  if(search)search.oninput=()=>{friendsSearch=search.value;
+    const pos=search.selectionStart; renderFriends();
+    const s2=$('friendsSearch'); if(s2){s2.focus(); s2.setSelectionRange(pos,pos);}};
+  const addBtn=$('friendAddBtnPage');
+  if(addBtn)addBtn.onclick=async()=>{
+    const query=$('friendQueryPage').value.trim(); if(!query)return;
+    addBtn.disabled=true;
+    try{
+      const d=await api('/api/friends/request',{query});
+      friendsData=d; renderFriends();
+      $('friendsPageMsg').textContent=t(d.friendsNow||d.alreadyFriends?'friendNowFriends':'friendRequestSent');
+    }catch(e){$('friendsPageMsg').textContent=friendlyError(e.message);}
+    finally{addBtn.disabled=false;}
+  };
+}
+function openFriendsPage(tab){
+  if(tab){friendsTab=tab;profileFriendsTab=tab;}
+  $('friendsPage').classList.remove('hidden');
+  document.body.classList.add('friends-open');
+  renderFriends(); loadFriends(true);
+}
+function closeFriendsPage(){
+  $('friendsPage').classList.add('hidden');
+  document.body.classList.remove('friends-open');
+}
+// Friend-request popup on game open (and when one arrives while idle):
+// one at a time, accept/decline; Esc/backdrop defers (stays in profile),
+// never interrupts a game or stacks on another dialog. Seen ids are
+// per-session so a deferred request does not nag every 10s poll.
+const friendReqSeen=new Set(); let friendReqShowing=false;
+async function maybeShowFriendRequests(){
+  if(friendReqShowing||!friendsUsable())return;
+  if(inActiveGame()||levelNoticeShowing||document.getElementById('splash')
+     ||document.querySelector('dialog[open]')){
+    if((friendsData.requestsIn||[]).some(r=>!friendReqSeen.has(r.id)))
+      setTimeout(maybeShowFriendRequests,1000);
+    return;
+  }
+  const req=(friendsData.requestsIn||[]).find(r=>!friendReqSeen.has(r.id));
+  if(!req)return;
+  friendReqSeen.add(req.id); friendReqShowing=true;
+  try{
+    const accept=await new Promise(done=>{
+      const d=$('friendDialog'); if(!d){done(null);return;}
+      $('friendDialogMsg').textContent=t('friendRequestPopup',{name:req.name,level:req.level});
+      $('friendDialogAccept').textContent=t('friendAccept');
+      $('friendDialogDecline').textContent=t('friendDecline');
+      let settled=false;
+      const end=v=>{if(settled)return;settled=true;try{d.close();}catch(e){}done(v);};
+      $('friendDialogAccept').onclick=()=>end(true);
+      $('friendDialogDecline').onclick=()=>end(false);
+      d.oncancel=e=>{e.preventDefault();end(null);};
+      d.onclick=e=>{if(e.target===d)end(null);};
+      if(d.open)d.close();
+      d.showModal();
+    });
+    if(accept!==null){
+      friendsData=await api('/api/friends/respond',{fromId:req.id,accept});
+      renderFriends();
+      $('friendsMsg').textContent=t(friendsData.alreadyFriends?'friendRaceAccepted'
+        :friendsData.alreadyHandled?'friendRequestAlreadyHandled'
+        :accept?'friendNowFriends':'friendRequestDeclined');
+    }
+  }catch(e){/* request may have been handled in profile meanwhile */}
+  finally{ friendReqShowing=false; maybeShowFriendRequests(); }
+}
+async function promptSpectateStarted(code,roomPassword,privateRoom){
+  const ok=await hexConfirm(t('friendRoomStartedSpectate'),{okLabel:t('spectate')});
+  if(!ok)return false;
+  const d=await spectateWithPassword(code,roomPassword||'',!!privateRoom);
+  if(!d)return false;
+  enterGame(d);return true;
 }
 async function handleJoinStatus(){
   const js=friendsData.joinStatus;
   if(!js||js.at===handledJoinAt)return;
   if(js.status==='pending'){$('friendsMsg').textContent=t('friendJoinPending');return;}
+  if(js.status==='declined'&&js.canSpectate&&
+     (document.getElementById('splash')||document.querySelector('dialog[open]'))){
+    setTimeout(handleJoinStatus,1000);return;}
   handledJoinAt=js.at;
+  if(js.status==='cancelled'){$('friendsMsg').textContent=t('friendJoinCancelled');return;}
   if(js.status==='declined'){
+    if(js.canSpectate&&js.code&&!inActiveGame()){
+      try{ if(await promptSpectateStarted(js.code,'',js.privateRoom))return; }catch(e){}
+    }
     $('friendsMsg').textContent=t('friendJoinDeclined');
     $('lobbyMsg').textContent=t('friendJoinDeclined'); return;
   }
@@ -1347,51 +1651,87 @@ $('friendAddBtn').onclick=async()=>{
   }catch(e){$('friendsMsg').textContent=friendlyError(e.message);}
   finally{$('friendAddBtn').disabled=false;}
 };
-$('friendsBox').addEventListener('click',async e=>{
+$('friendsMoreBtn').onclick=()=>openFriendsPage(profileFriendsTab);
+document.querySelectorAll('[data-profile-friends-tab]').forEach(b=>b.onclick=()=>{profileFriendsTab=b.dataset.profileFriendsTab;renderFriends();});
+$('friendsBackBtn').onclick=closeFriendsPage;
+document.querySelectorAll('[data-friends-tab]').forEach(b=>b.onclick=()=>{friendsTab=b.dataset.friendsTab;profileFriendsTab=friendsTab;renderFriends();});
+async function friendsClick(e){
+  const more=e.target.closest('[data-friends-more]');
+  if(more){friendsShown[more.dataset.friendsMore]=(friendsShown[more.dataset.friendsMore]||5)+10;renderFriends();return;}
+  const addId=e.target.closest('[data-friend-add-id]');
+  if(addId){addId.disabled=true;
+    try{friendsData=await api('/api/friends/request',{accountId:addId.dataset.friendAddId});
+      renderFriends();$('friendsPageMsg').textContent=t('friendRequestSent');}
+    catch(err){$('friendsPageMsg').textContent=friendlyError(err.message);addId.disabled=false;}
+    return;}
   const acc=e.target.closest('[data-friend-accept]');
   const dec=e.target.closest('[data-friend-decline]');
   const rem=e.target.closest('[data-friend-remove]');
+  const cancelReq=e.target.closest('[data-friend-cancel]');
   const join=e.target.closest('[data-friend-join]');
+  const joinCancel=e.target.closest('[data-friend-join-cancel]');
   const spectate=e.target.closest('[data-friend-spectate]');
   const rejoin=e.target.closest('[data-friend-rejoin]');
   try{
     if(acc||dec){
+      (acc||dec).disabled=true;
       friendsData=await api('/api/friends/respond',
         {fromId:(acc||dec).dataset.friendAccept||(acc||dec).dataset.friendDecline,accept:!!acc});
       renderFriends();
-      if(acc)$('friendsMsg').textContent=t('friendNowFriends');
+      friendsMsgEl().textContent=t(friendsData.alreadyFriends?'friendRaceAccepted'
+        :friendsData.alreadyHandled?'friendRequestAlreadyHandled'
+        :acc?'friendNowFriends':'friendRequestDeclined');
+    }else if(cancelReq){
+      cancelReq.disabled=true;
+      friendsData=await api('/api/friends/cancel',{toId:cancelReq.dataset.friendCancel});
+      renderFriends();
+      friendsMsgEl().textContent=t(friendsData.alreadyFriends?'friendRaceAccepted'
+        :friendsData.alreadyHandled?'friendRequestAlreadyHandled':'friendRequestCancelled');
     }else if(rem){
       if(window.confirmFriendRemove&&!await confirmFriendRemove(rem.dataset.friendRemove))return;
       friendsData=await api('/api/friends/remove',{id:rem.dataset.friendRemove});
-      renderFriends(); $('friendsMsg').textContent=t('friendRemoved');
+      renderFriends(); friendsMsgEl().textContent=t('friendRemoved');
+    }else if(joinCancel){
+      joinCancel.disabled=true;
+      const d=await api(`/api/rooms/${joinCancel.dataset.friendJoinCancel}/join-request-cancel`,{});
+      await loadFriends(true);
+      friendsMsgEl().textContent=t(d.alreadyApproved?'friendJoinPending':'friendJoinCancelled');
     }else if(join){
       const roomPassword=join.dataset.private?await hexPrompt(t('roomPasswordPrompt')):null;
       if(join.dataset.private&&roomPassword===null)return;
       join.disabled=true;
       await api(`/api/rooms/${join.dataset.friendJoin}/join-request`,{roomPassword:roomPassword||''});
-      $('friendsMsg').textContent=t('friendJoinPending');
-      loadFriends(true);
+      await loadFriends(true);
+      friendsMsgEl().textContent=t('friendJoinPending');
     }else if(rejoin){
       rejoin.disabled=true;
       const d=await api(`/api/rooms/${rejoin.dataset.friendRejoin}/join`,{deviceId});
       enterGame(d);
     }else if(spectate&&spectate.dataset.friendSpectate){
-      const roomPassword=spectate.dataset.private?await hexPrompt(t('roomPasswordPrompt')):null;
-      if(spectate.dataset.private&&roomPassword===null)return;
       spectate.disabled=true;
-      const d=await api(`/api/rooms/${spectate.dataset.friendSpectate}/spectate`,{roomPassword:roomPassword||''});
+      const d=await spectateWithPassword(spectate.dataset.friendSpectate,'',
+        !!spectate.dataset.private);
+      if(!d){spectate.disabled=false;return;}
       enterGame(d);
     }
   }catch(err){
+    if(err.message==='room_started'&&join&&err.data&&err.data.canSpectate){
+      join.disabled=false;
+      try{ await promptSpectateStarted(err.data.code||join.dataset.friendJoin,'',err.data.privateRoom); }
+      catch(e2){ friendsMsgEl().textContent=friendlyError(e2.message); }
+      loadFriends(true); return;
+    }
     if(err.message==='out_of_energy'&&join){
       join.disabled=false;
       try{ if(await offerTicketRefill(async()=>{join.click();}))return; }
       catch(e2){ $('friendsMsg').textContent=friendlyError(e2.message); return; }
     }
-    $('friendsMsg').textContent=friendlyError(err.message);
+    friendsMsgEl().textContent=friendlyError(err.message);
     if(join)join.disabled=false;
     if(spectate)spectate.disabled=false;}
-});
+}
+$('friendsBox').addEventListener('click',friendsClick);
+$('friendsPage').addEventListener('click',friendsClick);
 // v158 abandonment banner: opponent left; after 10 minutes the
 // remaining player chooses forfeit win or cancel+refund. The server
 // never auto-judges, and the banner says so in plain words.
