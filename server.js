@@ -214,8 +214,8 @@ function normalizeAccount(a){
   a.email = a.email || null;
   a.createdAt = a.createdAt || Date.now();
   a.lastLoginAt = a.lastLoginAt || a.createdAt;
-  a.xp = a.xp || 0; a.tokens = a.tokens ?? STARTER_TOKENS;
-  a.energy = a.energy ?? ENERGY_CAP;
+  a.xp = Number.isFinite(a.xp)?a.xp:0; a.tokens = Number.isFinite(a.tokens)?a.tokens:STARTER_TOKENS;
+  a.energy = Number.isFinite(a.energy)?a.energy:ENERGY_CAP;
   a.energyUpdatedAt = a.energyUpdatedAt || Date.now();
   a.wins = a.wins || 0; a.losses = a.losses || 0; a.draws = a.draws || 0;
   a.ledger = a.ledger || []; a.history = a.history || [];
@@ -236,7 +236,20 @@ function normalizeAccount(a){
   a.friends = [...new Set(Array.isArray(a.friends)?a.friends:[])];
   a.friendReqIn = [...new Set(Array.isArray(a.friendReqIn)?a.friendReqIn:[])];
   a.passUntil = a.passUntil || null;
-  a.pendingNotices = Array.isArray(a.pendingNotices) ? a.pendingNotices : [];
+  // v203: drop malformed/unknown stored notices so no popup can ever
+  // render Lv.undefined / +NaN / a raw type again (legacy data included).
+  a.pendingNotices = (Array.isArray(a.pendingNotices) ? a.pendingNotices : [])
+    .filter(n=>n && (n.type==='room_refund' ||
+      ((n.type==='level_up'||n.type==='level_comp') &&
+       n.level!=null && n.level!=='' && Number.isFinite(Number(n.level)) && Number(n.level)>0)))
+    .map(n=>n.type==='room_refund'
+      ? {...n, code:String(n.code||'')}
+      : {...n, level:Number(n.level),
+         coins:Number.isFinite(Number(n.coins))?Number(n.coins):0,
+         unlocks:(Array.isArray(n.unlocks)?n.unlocks:[])
+           .filter(u=>u && SPECIAL_POOL.some(sp=>sp.id===u.id) &&
+             Number.isFinite(Number(u.level)) && Number(u.level)>0)
+           .map(u=>({id:u.id,level:Number(u.level)}))});
   a.paidRooms = Array.isArray(a.paidRooms) ? a.paidRooms : [];
   // v150 level rewards: levelRewardThrough = highest level already paid
   // (undefined on pre-v150 accounts -> one-time compensation on next login).
