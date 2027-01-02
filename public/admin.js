@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=ts=>ts?new Date(ts).toLocaleString('zh-Hant'):'—';
+const fmt=ts=>ts&&!isNaN(new Date(ts))?new Date(ts).toLocaleString('zh-Hant'):'—';
 const roleName={owner:'Owner（主管理員）',admin:'Admin',customer_service:'客戶服務'};
 const offerTypeName={token_grant:'送金幣',energy_grant:'送可玩局數',discount_coupon:'折扣券',
   free_reveal:'免費公開手牌',special_unlock:'解鎖特別牌'};
@@ -69,7 +69,7 @@ $('adminTabs').addEventListener('click',e=>{
 
 
 // ---- orders / products ----
-const money=(minor,cur)=>cur==='twd'?'NT$'+((minor||0)/100).toFixed(0):'HK$'+((minor||0)/100).toFixed(2);
+const money=(minor,cur)=>{const n=Number.isFinite(Number(minor))?Number(minor):0;return cur==='twd'?'NT$'+(n/100).toFixed(0):'HK$'+(n/100).toFixed(2);};
 async function loadOrders(){
   const q=encodeURIComponent($('orderQ').value.trim());
   const status=encodeURIComponent($('orderStatus').value);
@@ -117,7 +117,7 @@ async function loadProducts(){
     :'Stripe 未設定：商店會顯示「即將推出」，填好 Render Environment 嘅 Stripe keys 先開放付款。';
   $('productList').innerHTML=products.map(pr=>`
     <button class="player-card" type="button" data-product="${esc(pr.id)}">
-      <b>${esc(pr.name)}</b>　${pr.active?'上架':'下架'}　HK$${((pr.prices.hkd||0)/100).toFixed(2)} / NT$${((pr.prices.twd||0)/100).toFixed(0)}
+      <b>${esc(pr.name)}</b>　${pr.active?'上架':'下架'}　HK$${(((pr.prices&&pr.prices.hkd)||0)/100).toFixed(2)} / NT$${(((pr.prices&&pr.prices.twd)||0)/100).toFixed(0)}
       <div class="meta">${esc(pr.id)}｜${esc(pr.description||'')}</div>
     </button>`).join('')||'<p>未有產品。</p>';
 }

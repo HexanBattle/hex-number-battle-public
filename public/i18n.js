@@ -54,11 +54,15 @@ function i18nDetect(candidates){
   return 'en';
 }
 function translate(key,vars){
+  // v203: a missing field must never surface as "undefined"/"null"/"NaN",
+  // a raw i18n key, or a leftover {placeholder} in any popup/label.
   let s=(I18N_DICT[currentLang]&&I18N_DICT[currentLang][key])||
-    I18N_DICT['zh-HK'][key]||key;
-  if(vars)for(const k of Object.keys(vars))
-    s=s.split('{'+k+'}').join(String(vars[k]));
-  return s;
+    I18N_DICT['zh-HK'][key]||'';
+  if(vars)for(const k of Object.keys(vars)){
+    const v=vars[k];
+    s=s.split('{'+k+'}').join(v==null||(typeof v==='number'&&!Number.isFinite(v))?'':String(v));
+  }
+  return s.replace(/\{[A-Za-z0-9_]+\}/g,'');
 }
 // Accurate story diagrams: irregular finite boards, mixed red/blue/empty
 // cells, unique number cards (1–10 short, 1–18 medium, 1–25 long; specials replace the highest numbers) only, special icons occupying cells. Generated

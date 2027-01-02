@@ -71,6 +71,7 @@ const FLOW_ROWS={
  enterRoom:['進入','進入','Enter','入る','입장','进入','Entrar','Entrar','Entrer','Betreten','เข้า','Vào','Masuk'],
  watchRoom:['觀戰','觀戰','Watch','観戦','관전','观战','Ver','Assistir','Regarder','Zuschauen','ชม','Xem','Tonton'],
  roomClosedMsg:['呢間房已經關閉：玩家都離開咗，唔可以再入返。','這間房已經關閉：玩家都離開了，不能再進入。','This room is closed: the players have left, so it cannot be rejoined.','このルームは閉じました：プレイヤーが退出したため再入できません。','이 방은 닫혔습니다: 플레이어가 모두 나가 다시 들어갈 수 없습니다.','这间房已经关闭：玩家都离开了，不能再进入。','Esta sala está cerrada: los jugadores se han ido y no se puede volver a entrar.','Esta sala está fechada: os jogadores saíram e não é possível voltar.','Ce salon est fermé : les joueurs sont partis, impossible d’y revenir.','Dieser Raum ist geschlossen: Die Spieler sind gegangen, ein Wiedereintritt ist nicht möglich.','ห้องนี้ปิดแล้ว: ผู้เล่นออกไปแล้ว กลับเข้าไม่ได้','Phòng này đã đóng: người chơi đã rời đi, không thể vào lại.','Ruang ini sudah ditutup: pemain telah pergi dan tidak bisa masuk lagi.'],
+ roomRefundNotice:['房間 {code} 已經關閉，未完成對局嘅可玩局數已退返俾你。','房間 {code} 已經關閉，未完成對局的可玩局數已退回給你。','Room {code} has closed. The game count for the unfinished match has been refunded.','ルーム {code} は閉じました。未完了の対戦回数は返却されました。','방 {code}이(가) 닫혔습니다. 끝나지 않은 대전 횟수가 반환됐습니다.','房间 {code} 已经关闭，未完成对局的可玩局数已退回给你。','La sala {code} se ha cerrado. Se te ha devuelto la partida sin terminar.','A sala {code} fechou. O jogo da partida inacabada foi devolvido.','Le salon {code} est fermé. La partie inachevée vous a été remboursée.','Raum {code} ist geschlossen. Das unvollendete Spiel wurde zurückerstattet.','ห้อง {code} ปิดแล้ว คืนจำนวนเกมของแมตช์ที่ยังไม่จบให้คุณแล้ว','Phòng {code} đã đóng. Lượt chơi của trận chưa hoàn thành đã được hoàn lại.','Ruang {code} telah ditutup. Jatah permainan pertandingan yang belum selesai telah dikembalikan.'],
  oppLeftWait:['對手已經離開。等滿 10 分鐘，你可以揀判對手棄局勝出，或者取消對局退返可玩局數。','對手已經離開。等滿 10 分鐘，你可以選判對手棄局勝出，或取消對局退回可玩局數。','Your opponent has left. After 10 minutes you can claim a forfeit win, or cancel the match and get your game count back.','相手が退出しました。10分経つと、棄権勝ちにするか、対戦を取消して回数を戻すか選べます。','상대가 나갔습니다. 10분이 지나면 기권승을 선언하거나 대전을 취소해 횟수를 돌려받을 수 있습니다.','对手已经离开。等满 10 分钟，你可以选判对手弃局胜出，或取消对局退回可玩局数。','Tu rival se ha ido. Tras 10 minutos puedes reclamar la victoria por abandono o cancelar y recuperar tu partida.','O rival saiu. Após 10 minutos podes reclamar vitória por desistência ou cancelar e recuperar o jogo.','Votre adversaire est parti. Après 10 minutes, vous pouvez réclamer la victoire par forfait ou annuler et récupérer votre partie.','Dein Gegner ist gegangen. Nach 10 Minuten kannst du einen Aufgabe-Sieg beanspruchen oder abbrechen und dein Spiel zurückbekommen.','คู่ต่อสู้ออกไปแล้ว หลัง 10 นาที คุณสามารถชนะเพราะอีกฝ่ายสละสิทธิ์ หรือยกเลิกและรับจำนวนเกมคืน','Đối thủ đã rời đi. Sau 10 phút bạn có thể nhận thắng do bỏ cuộc, hoặc hủy trận và nhận lại lượt chơi.','Lawan telah pergi. Setelah 10 menit kamu bisa mengklaim menang WO, atau membatalkan dan mendapatkan kembali jatah permainan.'],
  forfeitChoice:['對手離開超過 10 分鐘。揀判對手棄局勝出（正常計分結算），定取消對局（雙方退返可玩局數）？','對手離開超過 10 分鐘。選判對手棄局勝出（正常計分結算），還是取消對局（雙方退回可玩局數）？','Your opponent has been gone over 10 minutes. Claim a forfeit win (normal settlement), or cancel the match (both game counts refunded)?','相手が10分以上不在です。棄権勝ち（通常精算）か、取消（双方の回数を返却）か選んでください。','상대가 10분 넘게 없습니다. 기권승(정상 정산)과 취소(양쪽 횟수 환불) 중 선택하세요.','对手离开超过 10 分钟。选判对手弃局胜出（正常计分结算），还是取消对局（双方退回可玩局数）？','Tu rival lleva más de 10 minutos fuera. ¿Victoria por abandono (liquidación normal) o cancelar (se devuelve la partida a ambos)?','O rival está fora há mais de 10 minutos. Vitória por desistência (acerto normal) ou cancelar (ambos recuperam o jogo)?','Votre adversaire est absent depuis plus de 10 minutes. Victoire par forfait (règlement normal) ou annulation (parties remboursées aux deux) ?','Dein Gegner ist seit über 10 Minuten weg. Aufgabe-Sieg (normale Abrechnung) oder Abbruch (beide Spiele zurück)?','คู่ต่อสู้หายไปเกิน 10 นาที ชนะเพราะสละสิทธิ์ (คิดคะแนนปกติ) หรือยกเลิก (คืนจำนวนเกมทั้งสองฝ่าย)?','Đối thủ vắng hơn 10 phút. Thắng do bỏ cuộc (kết toán bình thường) hay hủy trận (hoàn lượt cho cả hai)?','Lawan pergi lebih dari 10 menit. Menang WO (penyelesaian normal) atau batal (jatah kedua pemain dikembalikan)?'],
  forfeitWinBtn:['判對手棄局，我勝出','判對手棄局，我勝出','Claim forfeit win','棄権勝ちにする','기권승 선언','判对手弃局，我胜出','Reclamar victoria','Reclamar vitória','Réclamer la victoire','Aufgabe-Sieg','ชนะเพราะสละสิทธิ์','Nhận thắng bỏ cuộc','Klaim menang WO'],
@@ -114,10 +115,13 @@ const FLOW_ROWS={
  deleteAsk:['確定要刪除好友「{name}」？刪除後要重新發送邀請先可以加返。','確定要刪除好友「{name}」？刪除後要重新發送邀請才能加回。','Remove friend “{name}”? You will need a new invitation to add them again.','友達「{name}」を削除しますか？再度追加するには招待が必要です。','친구 “{name}”을(를) 삭제할까요? 다시 추가하려면 새 초대가 필요합니다.','确定要删除好友“{name}”？删除后要重新发送邀请才能加回。','¿Eliminar a “{name}”? Necesitarás una nueva invitación para añadirle.','Remover “{name}”? Será preciso um novo convite para adicionar de novo.','Supprimer « {name} » ? Une nouvelle invitation sera nécessaire.','Freund „{name}“ entfernen? Zum erneuten Hinzufügen ist eine Einladung nötig.','ลบเพื่อน “{name}” หรือไม่? ต้องเชิญใหม่จึงจะเพิ่มกลับได้','Xóa bạn “{name}”? Cần lời mời mới để thêm lại.','Hapus teman “{name}”? Perlu undangan baru untuk menambah lagi.']
 };
 function flowText(key,vars){
-  const row=FLOW_ROWS[key]; if(!row)return key;
-  let s=row[Math.max(0,FLOW_LANGS.indexOf(window.I18N?.lang||'zh-HK'))]||row[0];
-  if(vars)for(const k of Object.keys(vars))s=s.split('{'+k+'}').join(String(vars[k]));
-  return s;
+  const row=FLOW_ROWS[key]; if(!row)return '';
+  let s=row[Math.max(0,FLOW_LANGS.indexOf(window.I18N?.lang||'zh-HK'))]||row[0]||'';
+  if(vars)for(const k of Object.keys(vars)){
+    const v=vars[k];
+    s=s.split('{'+k+'}').join(v==null||(typeof v==='number'&&!Number.isFinite(v))?'':String(v));
+  }
+  return s.replace(/\{[A-Za-z0-9_]+\}/g,'');
 }
 function applyFlowLang(){
   q('[data-flow]').forEach(e=>{if(e.id!=='roomMainLabel')e.textContent=flowText(e.dataset.flow);});
@@ -313,8 +317,8 @@ function mark(){
     b.setAttribute('aria-pressed',String(on));
   });
   const u=(typeof currentUser!=='undefined'&&currentUser)||{};
-  set('vLv',u.level??1); set('vCoin',(u.tokens??300).toLocaleString()); set('vEn',(u.energy??5)+'/5');
-  set('vMax',flowText('max',{n:({short:3,medium:6,long:8})[$('size').value]}));
+  set('vLv',Number.isFinite(u.level)?u.level:1); set('vCoin',(Number.isFinite(u.tokens)?u.tokens:300).toLocaleString()); set('vEn',(Number.isFinite(u.energy)?u.energy:5)+'/5');
+  set('vMax',flowText('max',{n:({short:3,medium:6,long:8})[$('size').value]??''}));
   $('roomEntries').hidden=true; // home GO opens dual-tab setup; no overlay entries covering GO
   const roomSetup=setup&&mode==='room'&&document.body.dataset.view==='home'&&!document.body.classList.contains('in-game')&&!document.body.classList.contains('in-tutorial');
   $('joinRow').hidden=!roomSetup||roomTab!=='create';
@@ -342,7 +346,7 @@ function mark(){
   q('[data-flow="full"]').forEach(e=>{e.style.visibility='hidden';}); // v139: full = blank, no text
   // v108: lobby art has five lit pips baked in; overlay live pips so the
   // lights always match the numeric battle count (4/5 = four lit).
-  const energyLit=Math.max(0,Math.min(5,Math.round(u.energy??5)));
+  const energyLit=Math.max(0,Math.min(5,Math.round(Number.isFinite(u.energy)?u.energy:5)));
   // v137: countdown to next +1 (mm:ss) in the empty slot right of the
   // five pips; only while not full. Server nextEnergyAt is the source.
   const nextAt=(u.energy??5)<5?Number(u.nextEnergyAt||0):0;
@@ -393,9 +397,9 @@ function mark(){
         `<clipPath id="lvlClip${bi}-${i}"><polygon points="${pts}"></polygon></clipPath>`+
         `<mask id="lvlMask${bi}-${i}" maskUnits="userSpaceOnUse" x="38" y="30" width="234" height="252">`+
         `<path class="level-progress-mask-seg" data-start="${start}" d="${d}"></path></mask>`).join('')+'</defs>'+
-        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270103v201" x="38" y="30" width="234" height="252"></image>'+
+        '<image class="level-frame-silver" href="/img/level-frame-silver.webp?v=20270103v203" x="38" y="30" width="234" height="252"></image>'+
         levelSegs.map((_,i)=>
-        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270103v201" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
+        `<image class="level-frame-gold" href="/img/level-frame-gold.webp?v=20270103v203" x="38" y="30" width="234" height="252" clip-path="url(#lvlClip${bi}-${i})" mask="url(#lvlMask${bi}-${i})"></image>`).join('')+'</svg>';
       st.appendChild(badge);}
     const target=xpPct*levelHalfLen;
     badge.querySelectorAll('.level-progress-mask-seg').forEach(segEl=>{
@@ -527,7 +531,7 @@ function renderOnlineList(){
     // Status decides the action: open room -> request to join, match in
     // progress -> spectate, merely online -> no button at all.
     const btn=(wait||watch)?`<button type="button" class="online-act${watch&&!f.viewerIsPlayer?' watch':''}" data-online-act="${f.viewerIsPlayer?'rejoin':pending?'join-cancel':wait?'join':'spectate'}" data-code="${escHtml(code)}" data-private="${f.viewerIsPlayer||pending?'':priv?'1':''}">${f.viewerIsPlayer||pending||wait?flowText(f.viewerIsPlayer?'rejoinRoom':pending?'joinCancel':'onlineJoin'):'<img class="btn-eye-icon" src="/img/icon-spectate.png" alt="" aria-hidden="true"><span>'+escHtml(flowText('watchRoom'))+'</span>'}</button>`:'';
-    return `<div class="online-row"><span class="online-dot on" aria-hidden="true"></span><span class="online-main"><span class="online-name">${escHtml(f.name)}</span><span class="online-sub">Lv ${f.level??1} · ${flowText(wait?'onlineWaiting':watch?'onlinePlaying':'onlineNow')}${priv?' · '+flowText('privateTag'):''}</span></span>${btn}</div>`;
+    return `<div class="online-row"><span class="online-dot on" aria-hidden="true"></span><span class="online-main"><span class="online-name">${escHtml(f.name)}</span><span class="online-sub">Lv ${Number.isFinite(f.level)?f.level:1} · ${flowText(wait?'onlineWaiting':watch?'onlinePlaying':'onlineNow')}${priv?' · '+flowText('privateTag'):''}</span></span>${btn}</div>`;
   }).join('')
     :`<p class="online-empty">${flowText('onlineEmpty')}</p>`;
   $('onlineTitle').textContent=flowText('online')+'：'+list.length;

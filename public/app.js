@@ -15,11 +15,12 @@ const sfx=(n,d)=>{try{window.HexSfx&&window.HexSfx.play(n,d);}catch(e){}};
 const HEX_DIALOG_LABELS={cancel:['取消','取消','Cancel','キャンセル','취소','取消','Cancelar','Cancelar','Annuler','Abbrechen','ยกเลิก','Hủy','Batal'],
  ok:['確定','確定','Confirm','確定','확인','确定','Confirmar','Confirmar','Confirmer','Bestätigen','ยืนยัน','Xác nhận','Konfirmasi']};
 const HEX_DIALOG_LANGS=['zh-HK','zh-TW','en','ja','ko','zh-CN','es','pt','fr','de','th','vi','id'];
-function hexDialog(msg,{input=false,danger=false,okLabel=null,cancelLabel=null}={}){
+function hexDialog(msg,{input=false,danger=false,okLabel=null,cancelLabel=null,hideCancel=false}={}){
   return new Promise(done=>{
     const d=$('hexDialog'),inp=$('hexDialogInput');
     const li=Math.max(0,HEX_DIALOG_LANGS.indexOf(window.I18N?.lang||'zh-HK'));
-    $('hexDialogMsg').textContent=msg;
+    $('hexDialogMsg').textContent=msg==null?'':String(msg).replace(/\bundefined\b|\bNaN\b/g,'').replace(/\{[A-Za-z0-9_]+\}/g,'');
+    $('hexDialogCancel').hidden=hideCancel;
     $('hexDialogCancel').textContent=cancelLabel||HEX_DIALOG_LABELS.cancel[li];
     const ok=$('hexDialogOk');ok.textContent=okLabel||HEX_DIALOG_LABELS.ok[li];
     ok.className='hex-btn '+(danger?'danger':'primary');
@@ -77,7 +78,7 @@ if(typeof setTimeout==='function')setTimeout(checkNewVersion,8000);
 const UNLOCK_IDS=['lock','bomb','reverse','seal','boost','weaken','wild','extra','swap','copy','repair'];
 function showUnlockPopup(u){
   return new Promise(done=>{
-    const d=$('unlockDialog'); if(!d||!UNLOCK_IDS.includes(u.id)){done();return;}
+    const d=$('unlockDialog'); if(!d||!u||!UNLOCK_IDS.includes(u.id)||!Number.isFinite(Number(u.level))||Number(u.level)<=0){done();return;}
     const cap=u.id.replace(/^./,c=>c.toUpperCase());
     $('unlockDialogTitle').textContent=t('unlockTitle');
     $('unlockDialogSub').textContent=t('unlockSub',{level:u.level});
@@ -102,13 +103,24 @@ async function showLevelNotices(user){
   levelNoticeShowing=true;
   try{
     for(const n of notices){
+      // v202: room_refund is NOT a level-up. Both players leaving an
+      // unfinished room queues it (energy refunded); routing it into
+      // the level dialog showed "Lv.undefined / +0 coins". Show the
+      // refund message instead. Unknown notice types are acked
+      // silently below, never rendered as a level-up.
+      if(n.type==='room_refund'){
+        const msg=window.flowText?window.flowText('roomRefundNotice',{code:n.code||''})
+          :'Room '+(n.code||'')+' closed — game count refunded.';
+        await hexDialog(msg,{hideCancel:true});
+      }else if((n.type==='level_up'||n.type==='level_comp')&&
+               n.level!=null&&n.level!==''&&Number.isFinite(Number(n.level))&&Number(n.level)>0){
       await new Promise(done=>{
         const d=$('levelDialog');
         $('levelDialogTitle').textContent=n.type==='level_comp'?t('lvlCompTitle'):t('lvlUpTitle',{level:n.level});
         const sub=$('levelDialogSub');
         sub.hidden=n.type!=='level_comp'; sub.textContent=t('lvlCompSub');
         $('levelDialogNum').textContent=n.level;
-        $('levelDialogCoins').textContent='+'+Number(n.coins||0).toLocaleString()+' '+t('tokens');
+        $('levelDialogCoins').textContent='+'+(Number.isFinite(Number(n.coins))?Number(n.coins):0).toLocaleString()+' '+t('tokens');
         const li=Math.max(0,HEX_DIALOG_LANGS.indexOf(window.I18N?.lang||'zh-HK'));
         $('levelDialogOk').textContent=HEX_DIALOG_LABELS.ok[li];
         let settled=false;
@@ -120,6 +132,7 @@ async function showLevelNotices(user){
       });
       for(const u of (Array.isArray(n.unlocks)?n.unlocks:[]))
         await showUnlockPopup(u);
+      }
       try{ const r=await api('/api/notices/ack',{ids:[n.id]});
         if(r.user)currentUser=r.user; }catch(e){}
     }
@@ -183,7 +196,7 @@ function rulesDemo(){
   atk.classList.remove('hex-drop-in');pulse.classList.remove('pulse-ring');
   atk.setAttribute('opacity','0');pulse.setAttribute('opacity','0');
   flips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270103v201');});
+    g.querySelector('.rflip-img').setAttribute('href','/img/tile-red.webp?v=20270103v203');});
   keeps.forEach(g=>g.classList.remove('keep-pulse'));
   fb.concat(kb).forEach(g=>g.setAttribute('opacity','0'));
   if(stage){stage.textContent=t('rStagePlace');stage.setAttribute('fill','#bae6fd');}
@@ -191,7 +204,7 @@ function rulesDemo(){
   const cells=[...document.querySelectorAll('.rscore-cell')];
   const scoreFlips=[...document.querySelectorAll('.rscore-flip')];
   scoreFlips.forEach(g=>{g.classList.remove('flip-anim');
-    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270103v201');});
+    g.querySelector('.rscore-flip-img').setAttribute('href','/img/tile-'+g.dataset.start+'.webp?v=20270103v203');});
   const moves=[...document.querySelectorAll('.rmove-cell')].sort((a,b)=>a.dataset.move-b.dataset.move);
   const empties=[...document.querySelectorAll('.rscore-empty')];
   const rings=[...document.querySelectorAll('.rcount-ring')];
@@ -218,7 +231,7 @@ function rulesDemo(){
         void g.getBBox;g.classList.add('flip-anim');
         const ring=rings[cells.indexOf(g)];if(ring)ring.classList.add('on');
         rulesTimers.push(setTimeout(()=>{g.querySelector('.rscore-flip-img')
-          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270103v201');},325));
+          .setAttribute('href','/img/tile-'+cell.dataset.owner+'.webp?v=20270103v203');},325));
       });
       if(scap)scap.textContent=t('rScoreFlipCap',{name:cell.dataset.owner==='blue'?'Blu':'Rex',
         val:cell.dataset.val,flip:cell.dataset.flip,gain:cell.dataset.gain,
@@ -241,7 +254,7 @@ function rulesDemo(){
     if(stage){stage.textContent=t('rStageFlip');stage.setAttribute('fill','#7eeeff');}
     flips.forEach((g,i)=>rulesTimers.push(setTimeout(()=>{
       void g.getBBox;g.classList.add('flip-anim');
-      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270103v201');
+      setTimeout(()=>{g.querySelector('.rflip-img').setAttribute('href','/img/tile-blue.webp?v=20270103v203');
         if(fb[i])fb[i].setAttribute('opacity','1');},325);
     },i*220)));
   },1900));
@@ -496,7 +509,7 @@ function renderAuth(){
     updateFriendsUi();
     return;
   }
-  $('authStatus').textContent=t(u.guestOnly?'guestPlaying':'loggedIn')+'：'+u.name+
+  $('authStatus').textContent=t(u.guestOnly?'guestPlaying':'loggedIn')+'：'+(u.name||t('player'))+
     (u.email?'（'+u.email+'）':'')+
     (u.guestOnly?t(ui.anyFormal?'guestBindNote':'guestLaterNote'):'');
   $('boundBox').innerHTML=u.providers.filter(p=>p!=='guest').map(p=>
@@ -506,20 +519,20 @@ function renderAuth(){
   if(histShownFor!==u.id){histShownFor=u.id;histShown=3;}
   const hist=histAll.slice(0,histShown).map(h=>{
     const d=new Date(h.at), date=isNaN(d)?'':d.toLocaleDateString(window.I18N.lang);
-    const res=t(h.result==='win'?'win':h.result==='draw'?'drawWord':'loss');
+    const res=h.result==='win'||h.result==='draw'||h.result==='loss'?t(h.result==='win'?'win':h.result==='draw'?'drawWord':'loss'):'';
     const opp=h.opponentType==='ai'?t('computer'):h.opponentType==='local'?t('localOpponent'):esc(h.opponentName||t('player'));
-    return `<li>${date} · ${res} ${h.scoreFor}:${h.scoreAgainst} ${t('vs')} ${opp} (${t(h.boardSize===50?'long':h.boardSize===36?'medium':'short')}) · +${h.xpEarned} XP${h.tokensEarned?' · +'+h.tokensEarned+' '+t('tokens'):''}</li>`;
+    return `<li>${date} · ${res} ${Number.isFinite(h.scoreFor)?h.scoreFor:0}:${Number.isFinite(h.scoreAgainst)?h.scoreAgainst:0} ${t('vs')} ${opp} (${t(h.boardSize===50?'long':h.boardSize===36?'medium':'short')}) · +${Number.isFinite(h.xpEarned)?h.xpEarned:0} XP${h.tokensEarned?' · +'+h.tokensEarned+' '+t('tokens'):''}</li>`;
   }).join('');
   $('profileBox').innerHTML=
-    `<div>Lv ${u.level} · ${u.xp} XP${u.xpForNextLevel?t('levelProgress',{n:u.xpForNextLevel-u.xpIntoLevel}):t('maxLevel')}</div>`+
+    `<div>Lv ${Number.isFinite(u.level)?u.level:1} · ${Number.isFinite(u.xp)?u.xp:0} XP${u.xpForNextLevel?t('levelProgress',{n:u.xpForNextLevel-(u.xpIntoLevel||0)}):t('maxLevel')}</div>`+
     `<div class="xpbar"><i style="width:${pct}%"></i></div>`+
-    `<div>${t('record',{w:u.wins,l:u.losses,d:u.draws})}</div>`+
+    `<div>${t('record',{w:u.wins||0,l:u.losses||0,d:u.draws||0})}</div>`+
     (hist?`<div class="historyhead"><span>${t('recent')}</span>${histAll.length>3?`<button type="button" id="histToggle" class="histbtn" aria-expanded="${histShown>3}" aria-label="${t(histShown>3?'collapseHistory':'expandHistory')}">${histShown>3?'▲':'▼'}</button>`:''}</div><ul class="history">${hist}</ul>${histShown>=10&&histShown<histAll.length?`<button type="button" id="histMore" class="histmore">${t('showMore')}</button>`:''}`:'<div>'+t('noHistory')+'</div>');
   const ht=$('histToggle'); if(ht)ht.onclick=()=>{histShown=histShown>3?3:10;renderAuth();};
   const hm=$('histMore'); if(hm)hm.onclick=()=>{histShown+=10;renderAuth();};
   $('playerName').textContent=u.name||t('player');
   $('playerStatus').textContent=t(u.guestOnly?'guest':'loggedIn');
-  $('wallet').textContent=`Lv ${u.level} · 🎟️${u.energy}/${u.energyCap} · 🪙${u.tokens}`+
+  $('wallet').textContent=`Lv ${Number.isFinite(u.level)?u.level:1} · 🎟️${Number.isFinite(u.energy)?u.energy:0}/${Number.isFinite(u.energyCap)?u.energyCap:5} · 🪙${Number.isFinite(u.tokens)?u.tokens:0}`+
     (u.revealCredits?' · '+t('revealCredits',{n:u.revealCredits}):'');
   loadOffers(); loadShop();
   updateFriendsUi();
@@ -530,7 +543,7 @@ function renderAuth(){
 const offerLabel=type=>t({token_grant:'offerToken',energy_grant:'offerEnergy',discount_coupon:'offerDiscount',free_reveal:'offerReveal',special_unlock:'offerSpecial'}[type]||'offerToken');
 
 let shopCurrency='hkd', shopData=null;
-const fmtPrice=(minor,cur)=>cur==='hkd'?'HK$'+(minor/100).toFixed(2):'NT$'+(minor/100).toFixed(0);
+const fmtPrice=(minor,cur)=>{const n=Number.isFinite(Number(minor))?Number(minor):0;return cur==='hkd'?'HK$'+(n/100).toFixed(2):'NT$'+(n/100).toFixed(0);};
 const SHOP_OPEN=false; // Online build: shop page coming-soon only; bottom nav stays 商店.
 window.HEX_SHOP_OPEN=SHOP_OPEN;
 function applyShopLabels(){if(SHOP_OPEN)return;const soon=t('comingSoonBtn');document.querySelectorAll('[data-i18n="shopTitle"]').forEach(e=>e.textContent='🛒 '+soon);document.querySelectorAll('[data-i18n="shopHeading"]').forEach(e=>e.textContent=soon);}
@@ -552,7 +565,7 @@ async function loadShop(){
       $('shopNote').textContent=t('shopGuest');
     } else {
       $('shopNote').textContent=t('shopBuyNote')+
-        (currentUser.passActive?t('passUntil',{date:new Date(currentUser.passUntil).toLocaleDateString(window.I18N.lang)}):'');
+        (currentUser.passActive&&!isNaN(new Date(currentUser.passUntil))?t('passUntil',{date:new Date(currentUser.passUntil).toLocaleDateString(window.I18N.lang)}):'');
     }
     const productText=pr=>{
       const known={pack_small:['productPackSmall','productPackSmallDesc'],
@@ -578,7 +591,7 @@ async function loadShop(){
       try{ const od=await api('/api/shop/orders');
         $('myOrders').innerHTML=(od.orders||[]).length
           ?'<div><b>'+t('myOrders')+'</b></div>'+od.orders.map(o=>
-            `<div class="wallet">${new Date(o.createdAt).toLocaleDateString(window.I18N.lang)} · ${esc(o.productName||o.productId)} · ${esc(t({pending:'orderPending',paid:'orderPaid',cancelled:'orderCancelled',refunded:'orderRefunded',checkout_failed:'orderFailed'}[o.status]||'orderPending'))} · ${fmtPrice(o.amountTotal||0,o.currency||'hkd')}</div>`).join('')
+            `<div class="wallet">${isNaN(new Date(o.createdAt))?'':new Date(o.createdAt).toLocaleDateString(window.I18N.lang)} · ${esc(o.productName||o.productId)} · ${esc(t({pending:'orderPending',paid:'orderPaid',cancelled:'orderCancelled',refunded:'orderRefunded',checkout_failed:'orderFailed'}[o.status]||'orderPending'))} · ${fmtPrice(o.amountTotal||0,o.currency||'hkd')}</div>`).join('')
           :'';
       }catch(e){}
     } else $('myOrders').innerHTML='';
@@ -613,9 +626,9 @@ async function loadOffers(){
     const d=await api('/api/offers');
     const rows=(d.offers||[]).map(o=>{
       const detail=o.type==='discount_coupon'
-        ?(o.discountType==='percent'?t('discountPercent',{n:o.discountValue}):t('discountOff',{n:o.discountValue}))
-        :o.type==='special_unlock'?esc(t('special'+String(o.specialId||'').replace(/^./,c=>c.toUpperCase()))):o.amount;
-      const end=o.endsAt?t('expires',{date:new Date(o.endsAt).toLocaleDateString(window.I18N.lang)}):'';
+        ?(o.discountType==='percent'?t('discountPercent',{n:o.discountValue||0}):t('discountOff',{n:o.discountValue||0}))
+        :o.type==='special_unlock'?(UNLOCK_IDS.includes(o.specialId)?esc(t('special'+o.specialId.replace(/^./,c=>c.toUpperCase()))):''):(Number.isFinite(o.amount)?o.amount:'');
+      const end=o.endsAt&&!isNaN(new Date(o.endsAt))?t('expires',{date:new Date(o.endsAt).toLocaleDateString(window.I18N.lang)}):'';
       if(o.claimed) return `<div class="wallet">${esc(o.name)} (${offerLabel(o.type)} ${detail}) — ${t('claimed')}${o.coupon?t('couponLabel',{code:esc(o.coupon.code)}):''}</div>`;
       return `<div class="wallet"><b>${esc(o.name)}</b> (${offerLabel(o.type)} ${detail})${end}
         ${o.hasPromoCode?`<input data-promo="${o.id}" placeholder="${t('promoPlaceholder')}" style="margin-top:6px">`:''}
@@ -943,8 +956,8 @@ function render(){
     const l=document.createElement('span');l.className='plevel';l.textContent=lv||'\u00a0';
     el.appendChild(n);el.appendChild(l);
   }
-  $('blueScore').textContent=state.scores.blue;
-  $('redScore').textContent=state.scores.red;
+  $('blueScore').textContent=Number.isFinite(state.scores?.blue)?state.scores.blue:0;
+  $('redScore').textContent=Number.isFinite(state.scores?.red)?state.scores.red:0;
   const spec=isSpectator();
   if(spec&&!tutorial)$('roomInfo').innerHTML='<img class="btn-eye-icon battle-eye-icon" src="/img/icon-spectate.png" alt="" aria-hidden="true"><span>'+esc(t('spectating'))+'</span>';
   else $('roomInfo').textContent=tutorial?t('tutTitle')
@@ -961,9 +974,10 @@ function render(){
   const specOverlay=document.getElementById('spectatorListOverlay');
   if(specOverlay&&!specOverlay.hidden)showSpectatorList();
   const mine=myColor();
-  const deckText=t('deck',{blue:(state.deckCounts.blue+state.hands.blue.length)+'('+state.deckCounts.blue+')',red:(state.deckCounts.red+state.hands.red.length)+'('+state.deckCounts.red+')'});
+  const dc=c=>Number.isFinite(state.deckCounts?.[c])?state.deckCounts[c]:0, hc=c=>Array.isArray(state.hands?.[c])?state.hands[c].length:0;
+  const deckText=t('deck',{blue:(dc('blue')+hc('blue'))+'('+dc('blue')+')',red:(dc('red')+hc('red'))+'('+dc('red')+')'});
   $('turnInfo').textContent=tutorial?t('tutFree'):state.gameStatus==='finished'
-    ?t(state.winner==='draw'?'draw':state.winner==='blue'?'blueWins':'redWins')
+    ?t(state.winner==='blue'?'blueWins':state.winner==='red'?'redWins':'draw')
     :state.status==='waiting'?t('waitingJoin')
     :spec?t('spectatorTurn',{name:(state.players[state.turn]?.name||t(state.turn))})+' · '+deckText
     :t(state.turn===mine?'yourTurn':'oppTurn')+' · '+deckText;
@@ -1055,7 +1069,7 @@ function render(){
     const tileKey=c.owner==='blue'||c.owner==='red'?c.owner
       :c.owner==='neutral'?'bombed-'+(c.prevOwner||'blue'):'empty';
     const tw=Math.sqrt(3)*size*0.98, th=size*2*0.98;
-    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270103v201" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
+    const tile=c.owner==='special'?'':`<image class="tile-img" href="/img/${TILE_IMG[tileKey]}.webp?v=20270103v203" x="${(x-tw/2).toFixed(1)}" y="${(y-th/2).toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"></image>`;
     const icon=c.owner==='special'
       ?ICONS.svg(c.copiedSpecial||c.special,{x:(x-tw/2).toFixed(1),y:(y-th/2).toFixed(1),
         width:tw.toFixed(1),height:th.toFixed(1),className:'board-special-icon',faction:c.specialOwner}):'';
@@ -1412,7 +1426,7 @@ function friendStatusText(f){
 function friendRowHtml(f,actions){
   return `<div class="friend-row"><span class="online-dot${f.online?' on':''}" aria-hidden="true"></span>
    <span class="friend-main"><span class="friend-name">${esc(f.name)}</span>
-   <span class="friend-sub">Lv ${f.level} · ${friendStatusText(f)}</span></span>${actions||''}</div>`;
+   <span class="friend-sub">Lv ${Number.isFinite(f.level)?f.level:1} · ${friendStatusText(f)}</span></span>${actions||''}</div>`;
 }
 function friendActionsHtml(f,includeRemove=true){
   const joinPending=f.waitingRoom&&friendsData.joinStatus&&friendsData.joinStatus.status==='pending'
@@ -1587,7 +1601,7 @@ async function maybeShowFriendRequests(){
   try{
     const accept=await new Promise(done=>{
       const d=$('friendDialog'); if(!d){done(null);return;}
-      $('friendDialogMsg').textContent=t('friendRequestPopup',{name:req.name,level:req.level});
+      $('friendDialogMsg').textContent=t('friendRequestPopup',{name:req.name||t('player'),level:Number.isFinite(req.level)?req.level:1});
       $('friendDialogAccept').textContent=t('friendAccept');
       $('friendDialogDecline').textContent=t('friendDecline');
       let settled=false;
@@ -1802,7 +1816,7 @@ function renderJoinRequests(){
   const reqs=(state&&state.joinRequests)||[];
   banner.classList.toggle('hidden',!reqs.length);
   banner.innerHTML=reqs.map(r=>
-    `<div class="friend-row"><span class="friend-main">${esc(t('joinRequestFrom',{name:r.name}))}</span>
+    `<div class="friend-row"><span class="friend-main">${esc(t('joinRequestFrom',{name:r.name||t('player')}))}</span>
      <button class="friend-btn primary" type="button" data-join-approve="${esc(r.accountId)}">${t('joinApprove')}</button>
      <button class="friend-btn danger" type="button" data-join-decline="${esc(r.accountId)}">${t('joinDecline')}</button></div>`).join('');
 }
