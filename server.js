@@ -498,6 +498,10 @@ class PersistentStore {
       if (a.deviceId === deviceId || (a.providers.guest && a.providers.guest.sub === deviceId)) return a;
     return null;
   }
+  findAccountsByDevice(deviceId){
+    return [...this.accounts.values()].filter(a =>
+      a.deviceId === deviceId || (a.providers.guest && a.providers.guest.sub === deviceId));
+  }
   findAccountByProvider(provider, sub){
     for (const a of this.accounts.values())
       if (a.providers[provider] && a.providers[provider].sub === sub) return a;
@@ -524,9 +528,10 @@ function createAccount({ name, email, deviceId } = {}){
   return a;
 }
 function getOrCreateGuestAccount(name, deviceId){
-  let a = deviceId ? store.findAccountByDevice(deviceId) : null;
   // A deviceId alone must never impersonate a bound (real-login) account.
-  if (a && !isGuestOnly(a)) a = null;
+  const candidates = (deviceId ? store.findAccountsByDevice(deviceId) : [])
+    .filter(a => isGuestOnly(a));
+  let a = candidates[0] || null;
   if (!a) a = createAccount({ name, deviceId });
   if (name) a.name = [...String(name)].slice(0,12).join('');
   store.save();
@@ -722,7 +727,8 @@ function grantBindingReward(acct, provider){
  */
 function guestAccountByDevice(deviceId){
   if (!deviceId) return null;
-  const a = store.findAccountByDevice(String(deviceId).slice(0,80));
+  const a = store.findAccountsByDevice(String(deviceId).slice(0,80))
+    .find(x=>isGuestOnly(x)) || null;
   return a && isGuestOnly(a) ? a : null;
 }
 function resolveProviderLogin({ provider, sub, email, name, currentAccount }){
@@ -2035,6 +2041,7 @@ function friendSummary(a,viewerId){
   const spectateRoom=waitingRoom?null:activeRoomOf(a.id);
   const online=isOnline(a.id);
   return { id:a.id, name:a.name, level:levelFromXp(a.xp), online,
+    lastPlayedAt:a.lastPlayedAt||a.lastLoginAt||0,
     waitingRoom, spectateRoom,
     waitingRoomPrivate:!!(waitingRoom&&roomHasPassword(store.getRoom(waitingRoom))),
     spectateRoomPrivate:!!(spectateRoom&&roomHasPassword(store.getRoom(spectateRoom))),
@@ -2042,7 +2049,7 @@ function friendSummary(a,viewerId){
       [store.getRoom(waitingRoom).players.blue,store.getRoom(waitingRoom).players.red].some(pl=>pl&&pl.accountId===viewerId))||
       (spectateRoom&&store.getRoom(spectateRoom)&&
       [store.getRoom(spectateRoom).players.blue,store.getRoom(spectateRoom).players.red].some(pl=>pl&&pl.accountId===viewerId)))),
-    status:waitingRoom?'waiting':spectateRoom?'in_game':online?'online':'offline' };
+    status:waitingRoom?'waiting':spectateRoom?'in_game':(online?'online':'offline') };
 }
 function friendsPayload(me){
   sweepRooms();
@@ -2050,13 +2057,37 @@ function friendsPayload(me){
   const out = joinOutcomes.get(me.id);
   if (out && Date.now()-out.at > 5*60*1000) joinOutcomes.delete(me.id);
   const friendList=(me.friends||[]).map(id=>store.getAccount(id))
-    .filter(a=>a && !isGuestOnly(a)).map(a=>friendSummary(a,me.id));
+    .filter(a=>a && !isGuestOnly(a)).map(a=>friendSummary(a,me.id))
+    .sort((x,y)=>(y.online-x.online)||((y.lastPlayedAt||0)-(x.lastPlayedAt||0)));
   return {
     friends:friendList,
     onlineCount:friendList.filter(f=>f.online).length,
     requestsIn:(me.friendReqIn||[]).map(id=>store.getAccount(id))
       .filter(a=>a && !isGuestOnly(a))
-      .map(a=>({ id:a.id, name:a.name, level:levelFromXp(a.xp) })),
+      .map(a=>({ id:a.id, name:a.name, level:levelFromXp(a.xp),
+        online:isOnline(a.id),
+        status:(isOnline(a.id)?'online':'offline'),
+        lastPlayedAt:a.lastPlayedAt||a.lastLoginAt||0 })),
+    // Outgoing pending: derived from targets' friendReqIn (no migration).
+    requestsOut:[...store.accounts.values()]
+      .filter(a=>a.id!==me.id && !isGuestOnly(a) && (a.friendReqIn||[]).includes(me.id))
+      .map(a=>({ id:a.id, name:a.name, level:levelFromXp(a.xp),
+        online:isOnline(a.id),
+        status:(isOnline(a.id)?'online':'offline'),
+        lastPlayedAt:a.lastPlayedAt||a.lastLoginAt||0 })),
+    recentOpponents:(()=>{const seen=new Set(),out=[];
+      for(const h of me.history||[]){
+        if(!h.opponentId||h.opponentId===me.id||seen.has(h.opponentId))continue;
+        seen.add(h.opponentId);
+        const a=store.getAccount(h.opponentId); if(!a||isGuestOnly(a))continue;
+        const s=friendSummary(a,me.id);
+        out.push({...s,at:h.at,result:h.result||null,
+          relation:(me.friends||[]).includes(a.id)?'friend'
+            :(me.friendReqIn||[]).includes(a.id)?'requested_in'
+            :(a.friendReqIn||[]).includes(me.id)?'requested_out'
+            :'can_add'});
+        if(out.length>=100)break;
+      } return out;})(),
     joinStatus: joinOutcomes.get(me.id) || null,
   };
 }
@@ -2251,10 +2282,12 @@ function awardIfFinished(room){
       at:new Date().toISOString(), mode:room.mode, sizeKey:g.sizeKey, boardSize:g.size,
       opponentType: room.mode==='ai' ? 'ai' : room.mode==='local' ? 'local' : 'player',
       opponentName: room.players[oppColor] ? playerDisplayName(room.players[oppColor]) : '對手',
+      opponentId: room.players[oppColor] ? (room.players[oppColor].accountId||null) : null,
       color, result: won?'win':draw?'draw':'loss',
       scoreFor:s[color], scoreAgainst:s[oppColor],
       xpEarned, xpBreakdown:xpInfo, tokensEarned, levelAfter, levelUpCoins });
     acct.history = acct.history.slice(0,200);
+    acct.lastPlayedAt = Date.now();
   }
   store.save();
 }
@@ -2922,7 +2955,7 @@ const server = http.createServer(async (req,res)=>{
     if (p==='/api/auth/guest' && req.method==='POST'){
       if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
       const b=await readBody(req);
-      const acct = me || getOrCreateGuestAccount(b.name, b.deviceId);
+      const acct = me ? me : getOrCreateGuestAccount(b.name, b.deviceId);
       acct.lastLoginAt=Date.now(); store.save();
       createSession(res, req, acct);
       return send(res,200,{ user:publicAccount(acct,true) });
@@ -3115,18 +3148,53 @@ const server = http.createServer(async (req,res)=>{
       if (!requireFormal(res,me)) return;
       const b=await readBody(req);
       const from=store.getAccount(String(b.fromId||''));
-      normalizeAccount(me);
-      if (!from || !me.friendReqIn.includes(from.id))
-        return send(res,404,{error:'request_not_found'});
+      if (!from) return send(res,404,{error:'player_not_found'});
+      normalizeAccount(me); normalizeAccount(from);
+      // Race: the other side already accepted (stale tab / double tap), or
+      // the sender cancelled while this popup/list was open. Both are a
+      // normal outcome, not an error: reply with the fresh payload + flag.
+      if (me.friends.includes(from.id) || from.friends.includes(me.id)){
+        if (!me.friends.includes(from.id)) me.friends.push(from.id);
+        if (!from.friends.includes(me.id)) from.friends.push(me.id);
+        me.friendReqIn=me.friendReqIn.filter(id=>id!==from.id);
+        from.friendReqIn=from.friendReqIn.filter(id=>id!==me.id);
+        store.save();
+        return send(res,200,{ok:true,alreadyFriends:true,race:'accepted',...friendsPayload(me)});
+      }
+      if (!me.friendReqIn.includes(from.id))
+        return send(res,200,{ok:true,alreadyHandled:true,race:'gone',...friendsPayload(me)});
       me.friendReqIn=me.friendReqIn.filter(id=>id!==from.id);
       if (b.accept && !isGuestOnly(from)){
-        normalizeAccount(from);
         if (!me.friends.includes(from.id)) me.friends.push(from.id);
         if (!from.friends.includes(me.id)) from.friends.push(me.id);
         from.friendReqIn=from.friendReqIn.filter(id=>id!==me.id);
       }
       store.save();
-      return send(res,200,{ok:true,...friendsPayload(me)});
+      return send(res,200,{ok:true,accepted:!!b.accept,declined:!b.accept,...friendsPayload(me)});
+    }
+    if (p==='/api/friends/cancel' && req.method==='POST'){
+      if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
+      if (!requireFormal(res,me)) return;
+      const b=await readBody(req);
+      const target=store.getAccount(String(b.toId||''));
+      if (!target) return send(res,404,{error:'player_not_found'});
+      normalizeAccount(me); normalizeAccount(target);
+      // Race: they accepted just before the cancel landed -> already
+      // friends, cancel must not undo it. Or the request is already gone
+      // (declined / cancelled in another tab / double tap) -> idempotent.
+      if (me.friends.includes(target.id) || target.friends.includes(me.id)){
+        if (!me.friends.includes(target.id)) me.friends.push(target.id);
+        if (!target.friends.includes(me.id)) target.friends.push(me.id);
+        me.friendReqIn=me.friendReqIn.filter(id=>id!==target.id);
+        target.friendReqIn=target.friendReqIn.filter(id=>id!==me.id);
+        store.save();
+        return send(res,200,{ok:true,alreadyFriends:true,race:'accepted',...friendsPayload(me)});
+      }
+      if (!target.friendReqIn.includes(me.id))
+        return send(res,200,{ok:true,alreadyHandled:true,race:'gone',...friendsPayload(me)});
+      target.friendReqIn=target.friendReqIn.filter(id=>id!==me.id);
+      store.save();
+      return send(res,200,{ok:true,cancelled:true,...friendsPayload(me)});
     }
     if (p==='/api/friends/remove' && req.method==='POST'){
       if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
@@ -3248,7 +3316,7 @@ const server = http.createServer(async (req,res)=>{
       await store.flush();
       return roomSession(room,acct,b.deviceId,200);
     }
-    const m = p.match(/^\/api\/rooms\/([A-Z0-9]{6})(\/(join|move|rematch|reveal|join-request|join-decision|chat|spectate|spectate-leave|leave|forfeit|idle-continue))?$/);
+    const m = p.match(/^\/api\/rooms\/([A-Z0-9]{6})(\/(join|move|rematch|reveal|join-request-cancel|join-request|join-decision|chat|spectate|spectate-leave|leave|forfeit|idle-continue))?$/);
     if (m){
       let room=store.getRoom(m[1]);
       // A player arriving now still counts as returning only if the
@@ -3338,7 +3406,7 @@ const server = http.createServer(async (req,res)=>{
         room.status='playing';
         for (const other of room.joinRequests||[])
           if (other.accountId!==acct.id)
-            joinOutcomes.set(other.accountId,{status:'declined',code:room.code,
+            joinOutcomes.set(other.accountId,{status:'declined',code:room.code,canSpectate:true,privateRoom:roomHasPassword(room),
               hostName:playerDisplayName(room.players.blue),at:Date.now()});
         room.joinRequests=[];
         recordPaidRoom(acct,room);
@@ -3348,6 +3416,14 @@ const server = http.createServer(async (req,res)=>{
       }
       if (action==='join-request'){
         if (!requireFormal(res,me)) return;
+        if (room.mode==='room'&&room.status==='playing'&&room.players.blue&&room.players.red){
+          const playerIds=[room.players.blue.accountId,room.players.red.accountId];
+          normalizeAccount(me);
+          if (!playerIds.includes(me.id)&&playerIds.some(id=>id&&me.friends.includes(id)))
+            return send(res,409,{error:'room_started',canSpectate:true,code:room.code,
+              privateRoom:roomHasPassword(room)});
+          return send(res,409,{error:'room_not_waiting'});
+        }
         if (room.mode!=='room'||room.status!=='waiting'||room.players.red)
           return send(res,409,{error:'room_not_waiting'});
         const hostId=room.players.blue&&room.players.blue.accountId;
@@ -3369,6 +3445,30 @@ const server = http.createServer(async (req,res)=>{
         touchPresence(me);
         store.setRoom(room.code,room); await store.flush();
         return send(res,200,{ok:true,pending:true});
+      }
+      if (action==='join-request-cancel'){
+        if (!requireFormal(res,me)) return;
+        // Applicant withdraws: remove only their pending entry. The room
+        // stays waiting with the red seat empty, so another friend can
+        // apply straight away. Idempotent; an already-approved seat is
+        // never cancelled by this endpoint (race with host approval).
+        if (room.players.red && room.players.red.accountId===me.id)
+          return send(res,200,{ok:true,alreadyApproved:true,roomWaiting:false,
+            joinStatus:joinOutcomes.get(me.id)||null});
+        room.joinRequests=room.joinRequests||[];
+        const before=room.joinRequests.length;
+        room.joinRequests=room.joinRequests.filter(r=>r.accountId!==me.id);
+        const cancelled=room.joinRequests.length<before;
+        const prev=joinOutcomes.get(me.id);
+        if (cancelled || (prev&&prev.status==='pending'&&prev.code===room.code))
+          joinOutcomes.set(me.id,{status:'cancelled',code:room.code,
+            hostName:playerDisplayName(room.players.blue),at:Date.now()});
+        touchPresence(me);
+        store.setRoom(room.code,room); await store.flush();
+        return send(res,200,{ok:true,cancelled,alreadyHandled:!cancelled,
+          roomWaiting:room.status==='waiting'&&!room.players.red,
+          pendingCount:room.joinRequests.length,
+          joinStatus:joinOutcomes.get(me.id)||null});
       }
       if (action==='spectate'){
         if (!requireFormal(res,me)) return;
@@ -3504,7 +3604,7 @@ const server = http.createServer(async (req,res)=>{
           firstPlayer:room.game.firstPlayer,unlockedSpecials:room.poolUnlocked,cells:room.game.cells});
         room.status='playing';
         for (const other of room.joinRequests)
-          joinOutcomes.set(other.accountId,{status:'declined',code:room.code,
+          joinOutcomes.set(other.accountId,{status:'declined',code:room.code,canSpectate:true,privateRoom:roomHasPassword(room),
             hostName:playerDisplayName(room.players.blue),at:Date.now()});
         room.joinRequests=[];
         recordPaidRoom(acct,room);
