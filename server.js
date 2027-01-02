@@ -32,6 +32,13 @@ const CHAT_RETENTION_MS = 7*24*60*60*1000; // defined early: store load may prun
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
+// v168: deployed version, read from the index.html meta (single source) so
+// clients still on an old build can detect a new deploy via /api/health.
+const APP_VERSION = (()=>{ try{
+  const m=fs.readFileSync(path.join(PUBLIC_DIR,'index.html'),'utf8')
+    .match(/<meta name="hex-version" content="([^"]+)">/);
+  return m?m[1]:'';
+}catch(e){ return ''; } })();
 const IS_PROD = process.env.NODE_ENV === 'production';
 const SESSION_COOKIE = 'hex_session';
 const ADMIN_COOKIE = 'hex_admin_session';
@@ -69,6 +76,29 @@ const STARTER_TOKENS = 300, WIN_TOKENS = 100, REVEAL_COST = 200;
 const TICKET_TOKEN_COST = 500; // 500 tokens refill 1 battle count (對戰次數)
 const BINDING_REWARD_TOKENS = 100; // one-time, first formal provider binding
 const XP_WIN = 100, XP_DRAW = 50, XP_LOSS = 30, XP_PER_LEVEL = 500, MAX_LEVEL = 99;
+// v164 XP: board base win 80/100/130 (20/36/50), draw 50%, loss 30%.
+// AI difficulty scales that base x0.7/x1/x1.3 (easy/medium/hard, so medium
+// 36-cell stays 100/50/30). Winner-only bonuses stack ADDITIVELY on the
+// (difficulty-scaled) base: margin tier + PvP underdog, then round once.
+// Margin: 20: >=10 +5%, >=20 +10%; 36: >=20 +10%, >=40 +20%;
+//         50: >=30 +10%, >=60 +20%, >=90 +30%.
+// Underdog (PvP win only): +10% per full 10 levels below opponent, cap +50%.
+// Forfeit/idle wins get no margin bonus (game not played out).
+const XP_BOARD_WIN={20:80,36:100,50:130};
+const XP_MARGIN={20:[[20,10],[10,5]],36:[[40,20],[20,10]],50:[[90,30],[60,20],[30,10]]};
+function xpBreakdown({size=36,result='win',mode='room',aiDifficulty='medium',margin=0,levelGap=0,forfeit=false}={}){
+  const boardWin=XP_BOARD_WIN[size]||100;
+  const base0=result==='win'?boardWin:result==='draw'?boardWin*0.5:boardWin*0.3;
+  const diffFactor=mode==='ai'?({easy:0.7,medium:1,hard:1.3}[aiDifficulty]??1):1;
+  const base=base0*diffFactor;
+  let marginPct=0;
+  if(result==='win'&&!forfeit) for(const [need,pct] of (XP_MARGIN[size]||XP_MARGIN[36]))
+    if(margin>=need){marginPct=pct;break;}
+  const underdogPct=(mode==='room'&&result==='win'&&levelGap>0)
+    ?Math.min(50,Math.floor(levelGap/10)*10):0;
+  const total=Math.round(base*(1+(marginPct+underdogPct)/100));
+  return {boardWin,base:Math.round(base*100)/100,diffFactor,marginPct,underdogPct,total};
+}
 // v152: Lv1-10 need 500 XP each; from Lv11 the need compounds per level:
 // Lv11-19 x101%, 20-29 x102%, ... 90-99 x109%, rounded each level.
 const XP_TABLE=(()=>{const t={};let need=XP_PER_LEVEL;
@@ -278,6 +308,10 @@ function playerDisplayName(player){
   const acct = player.accountId ? store.getAccount(player.accountId) : null;
   return accountDisplayName(acct, player.name);
 }
+function playerLevel(player){
+  const acct = player && player.accountId ? store.getAccount(player.accountId) : null;
+  return acct ? levelFromXp(acct.xp) : null;
+}
 function refreshEnergy(acct){
   const now = Date.now();
   while (acct.energy < ENERGY_CAP && acct.energyUpdatedAt + ENERGY_REGEN_MS <= now){
@@ -480,7 +514,7 @@ const roomCode = () => {
 // ---------------------------------------------------------------- account operations
 function createAccount({ name, email, deviceId } = {}){
   const a = normalizeAccount({ id:uid(), deviceId:deviceId || uid(),
-    name:(name || '玩家').slice(0,24), email:email || null,
+    name:[...(name || '玩家')].slice(0,12).join(''), email:email || null,
     createdAt:Date.now(), lastLoginAt:Date.now(), xp:0,
     energy:ENERGY_CAP, energyUpdatedAt:Date.now(), tokens:STARTER_TOKENS,
     wins:0, losses:0, draws:0, history:[], bindingRewardClaimed:false,
@@ -494,7 +528,7 @@ function getOrCreateGuestAccount(name, deviceId){
   // A deviceId alone must never impersonate a bound (real-login) account.
   if (a && !isGuestOnly(a)) a = null;
   if (!a) a = createAccount({ name, deviceId });
-  if (name) a.name = String(name).slice(0,24);
+  if (name) a.name = [...String(name)].slice(0,12).join('');
   store.save();
   return a;
 }
@@ -629,7 +663,12 @@ function addTokens(acct, amount, type){
 }
 // v150: pay 1000 coins + full energy refill for every level in (from,to],
 // queue a popup notice. Returns coins paid.
-function payLevelRewards(acct, fromLevel, toLevel, noticeType){
+// v165: unlockFrom = level before this actual level-up; specials whose
+// unlock level falls in (unlockFrom,toLevel] ride along on the notice so
+// the client can intro each new card after the level-up popup. Cards the
+// account already has (manual grant / pre-v152 retained) never re-announce.
+// Compensation passes unlockFrom=level: old players get no unlock popups.
+function payLevelRewards(acct, fromLevel, toLevel, noticeType, unlockFrom=fromLevel){
   const levels = Math.max(0, toLevel - fromLevel);
   if (!levels) return 0;
   const coins = levels * LEVEL_UP_COINS;
@@ -637,7 +676,11 @@ function payLevelRewards(acct, fromLevel, toLevel, noticeType){
   acct.energy = ENERGY_CAP; acct.energyUpdatedAt = Date.now();
   acct.levelRewardThrough = Math.max(acct.levelRewardThrough||1, toLevel);
   acct.pendingNotices = acct.pendingNotices || [];
-  acct.pendingNotices.push({ id:uid(), type:noticeType, level:toLevel, levels, coins, at:Date.now() });
+  const unlocks = SPECIAL_POOL
+    .filter(sp=>sp.unlock>unlockFrom && sp.unlock<=toLevel &&
+      !(acct.unlockedSpecials||[]).includes(sp.id))
+    .map(sp=>({ id:sp.id, level:sp.unlock }));
+  acct.pendingNotices.push({ id:uid(), type:noticeType, level:toLevel, levels, coins, unlocks, at:Date.now() });
   return coins;
 }
 // One-time compensation for pre-v150 accounts: (level-1)*1000 + refill.
@@ -646,7 +689,7 @@ function grantLevelCompensation(acct){
   if (!acct || acct.levelRewardThrough !== undefined && acct.levelRewardThrough !== null) return 0;
   const level = levelFromXp(acct.xp);
   acct.levelRewardThrough = 1;
-  return payLevelRewards(acct, 1, level, 'level_comp');
+  return payLevelRewards(acct, 1, level, 'level_comp', level);
 }
 // One-time +100 token reward the first time an account gets a formal
 // provider (Google/Apple/email): guest binding, or a brand-new formal
@@ -723,7 +766,7 @@ function resolveProviderLogin({ provider, sub, email, name, currentAccount }){
   if (bound && bound.sub !== sub) return { error:'provider_already_bound' };
   target.providers[provider] = { sub, email:email || null, linkedAt:Date.now() };
   if (email && !target.email) target.email = email;
-  if (name && (target.name === '玩家' || !target.name)) target.name = String(name).slice(0,24);
+  if (name && (target.name === '玩家' || !target.name)) target.name = [...String(name)].slice(0,12).join('');
   target.lastLoginAt = Date.now();
   // Guest -> first formal binding, adding a provider to an account that
   // has not claimed yet, and brand-new formal account creation all land
@@ -1660,6 +1703,25 @@ function genBoard(size, rng){
   }
   return [...cells.values()].map(c=>({ ...c, owner:null, value:null, locked:false, special:null, specialOwner:null, prevOwner:null }));
 }
+// v163: opening hand (first 4 cards) holds at most 1 special card, so a
+// player never starts with a hand full of specials and no numbers to play.
+// Excess specials in the first 4 are swapped with number cards drawn at
+// random from the rest of the deck: card contents are unchanged, and draws
+// after the opening hand have no restriction. Always possible because
+// every deck keeps at least 4 number cards (specialCount <= perPlayer-4).
+function limitOpeningSpecials(cards, rng){
+  const a = cards.slice();
+  const opening = Math.min(4, a.length);
+  const excess = [];
+  let seen = 0;
+  for (let i=0;i<opening;i++)
+    if (a[i].type==='special' && ++seen>1) excess.push(i);
+  if (!excess.length) return a;
+  const numberAt = shuffle(
+    a.map((c,i)=>i).filter(i=>i>=opening && a[i].type==='num'), rng);
+  excess.forEach((pos,k)=>{ const j=numberAt[k]; [a[pos],a[j]]=[a[j],a[pos]]; });
+  return a;
+}
 function buildDecks(size, specialMode, level, rng, unlockedSpecials, dealOrder){
   dealOrder = dealOrder==='same' ? 'same' : 'random';
   const perPlayer = size/2;
@@ -1680,16 +1742,20 @@ function buildDecks(size, specialMode, level, rng, unlockedSpecials, dealOrder){
   const template = shuffle(
     [...values.map(v=>({type:'num',value:v})), ...specials.map(s=>({type:'special',special:s}))],
     rng);
-  // Deal order (host setting): 'same' (default) = identical draw order;
-  // 'random' = identical card set (same numbers + specials), each side
-  // shuffled independently so only the order differs.
+  // Deal order (host setting): 'same' = identical draw order;
+  // 'random' (default) = identical card set (same numbers + specials), each
+  // side shuffled independently so only the order differs. Either way both
+  // sides hold the same contents and each opening hand is capped at
+  // 1 special (v163); in 'same' mode the cap is applied once to the shared
+  // order so both sides stay identical.
   const mk = (color, cards) => cards.map((c,i)=>({ id:color+'-'+i, ...c }));
   if (dealOrder==='random')
-    return { blue: mk('blue', shuffle(template, rng)),
-             red: mk('red', shuffle(template, rng)) };
-  return { blue: mk('blue', template), red: mk('red', template) };
+    return { blue: mk('blue', limitOpeningSpecials(shuffle(template, rng), rng)),
+             red: mk('red', limitOpeningSpecials(shuffle(template, rng), rng)) };
+  const ordered = limitOpeningSpecials(template, rng);
+  return { blue: mk('blue', ordered), red: mk('red', ordered) };
 }
-function newGame({ sizeKey='short', specialMode='random', level=1, firstPlayer='blue', unlockedSpecials, dealOrder='random', aiDifficulty='medium', aiProfile=null }){
+function newGame({ sizeKey='short', specialMode='random', level=1, firstPlayer='blue', unlockedSpecials, dealOrder='random', aiDifficulty='medium', aiProfile=null, cells=null }){
   dealOrder = dealOrder==='same' ? 'same' : 'random';
   const size = BOARD_SIZES[sizeKey] || 20;
   const rng = mulberry(crypto.randomInt(2**31));
@@ -1697,7 +1763,8 @@ function newGame({ sizeKey='short', specialMode='random', level=1, firstPlayer='
   const game = {
     size, sizeKey, specialMode, dealOrder, level, firstPlayer, turn:firstPlayer,
     aiDifficulty:sanitizeAiDifficulty(aiDifficulty), aiProfile:sanitizeAiProfile(aiProfile),
-    cells: genBoard(size, rng),
+    // v167: joining rebuilds decks for agreed pool but preserves host board shape.
+    cells: (Array.isArray(cells)&&cells.length===size?cells.map(c=>({q:c.q,r:c.r,owner:null,value:null,locked:false,special:null,specialOwner:null,prevOwner:null})):genBoard(size, rng)),
     hands: { blue:[], red:[] }, decks,
     status:'playing', winner:null, moveNo:0, lastMove:null, awarded:false, gameId:uid(),
   };
@@ -2104,14 +2171,14 @@ function publicState(room, viewerColor){
     : g.hands[color].map(()=>({ hidden:true }));
   return {
     code:room.code, mode:room.mode, status:room.status, privateRoom:roomHasPassword(room),
-    players:{ blue:room.players.blue?{name:playerDisplayName(room.players.blue),present:!effectiveLeftAt(room.players.blue),leftAt:effectiveLeftAt(room.players.blue)}:null,
-              red:room.players.red?{name:playerDisplayName(room.players.red),present:!effectiveLeftAt(room.players.red),leftAt:effectiveLeftAt(room.players.red)}:null },
+    players:{ blue:room.players.blue?{name:playerDisplayName(room.players.blue),level:playerLevel(room.players.blue),present:!effectiveLeftAt(room.players.blue),leftAt:effectiveLeftAt(room.players.blue)}:null,
+              red:room.players.red?{name:playerDisplayName(room.players.red),level:playerLevel(room.players.red),present:!effectiveLeftAt(room.players.red),leftAt:effectiveLeftAt(room.players.red)}:null },
     abandonment:abandonmentState(room,viewerColor),
     idle:idleState(room),
     you:viewerColor, spectator,
     spectators:(room.spectators||[]).map(sp=>({name:sp.name})),
     firstPlayer:g.firstPlayer, turn:g.turn, moveNo:g.moveNo, gameId:g.gameId||null,
-    size:g.size, sizeKey:g.sizeKey, specialMode:g.specialMode, dealOrder:g.dealOrder||'random', level:g.level,
+    size:g.size, sizeKey:g.sizeKey, specialMode:g.specialMode, dealOrder:g.dealOrder||'random', level:g.level, aiDifficulty:g.aiDifficulty||'medium',
     cells:g.cells, scores:scores(g), winner:g.winner, gameStatus:g.status,
     hands:{ blue:handFor('blue'), red:handFor('red') },
     deckCounts:{ blue:g.decks.blue.length, red:g.decks.red.length },
@@ -2159,16 +2226,14 @@ function awardIfFinished(room){
     const acct=store.getAccount(p.accountId); if(!acct) continue;
     const oppColor = color==='blue'?'red':'blue';
     const won=g.winner===color, draw=g.winner==='draw';
-    let xpEarned = won?XP_WIN:draw?XP_DRAW:XP_LOSS;
-    if (room.mode==='ai'){
-      const table={easy:[70,35,20],medium:[100,50,30],hard:[130,65,40]}[g.aiDifficulty]||[100,50,30];
-      xpEarned = won?table[0]:draw?table[1]:table[2];
-    } else if (room.mode==='room' && won){
-      const oppAcct=room.players[oppColor]&&room.players[oppColor].accountId
-        ? store.getAccount(room.players[oppColor].accountId) : null;
-      const gap=oppAcct ? levelFromXp(oppAcct.xp)-levelFromXp(acct.xp) : 0;
-      if (gap>0) xpEarned=Math.round(XP_WIN*(1+Math.min(50,Math.floor(gap/10)*10)/100));
-    }
+    const oppAcct=room.players[oppColor]&&room.players[oppColor].accountId
+      ? store.getAccount(room.players[oppColor].accountId) : null;
+    const xpInfo=xpBreakdown({size:g.size,result:won?'win':draw?'draw':'loss',
+      mode:room.mode,aiDifficulty:g.aiDifficulty,
+      margin:Math.abs(s.blue-s.red),
+      levelGap:oppAcct?levelFromXp(oppAcct.xp)-levelFromXp(acct.xp):0,
+      forfeit:!!g.forfeit});
+    const xpEarned=xpInfo.total;
     const tokensEarned = won?WIN_TOKENS:0;
     if (won){ acct.wins++; addTokens(acct, WIN_TOKENS, 'win'); }
     else if (draw) acct.draws++; else acct.losses++;
@@ -2180,7 +2245,7 @@ function awardIfFinished(room){
     const paidFrom = Math.min(levelBefore, acct.levelRewardThrough ?? 1);
     const levelUpCoins = levelAfter>paidFrom
       ? payLevelRewards(acct, paidFrom, levelAfter,
-          paidFrom<levelBefore ? 'level_comp' : 'level_up')
+          paidFrom<levelBefore ? 'level_comp' : 'level_up', levelBefore)
       : 0;
     acct.history.unshift({
       at:new Date().toISOString(), mode:room.mode, sizeKey:g.sizeKey, boardSize:g.size,
@@ -2188,7 +2253,7 @@ function awardIfFinished(room){
       opponentName: room.players[oppColor] ? playerDisplayName(room.players[oppColor]) : '對手',
       color, result: won?'win':draw?'draw':'loss',
       scoreFor:s[color], scoreAgainst:s[oppColor],
-      xpEarned, tokensEarned, levelAfter, levelUpCoins });
+      xpEarned, xpBreakdown:xpInfo, tokensEarned, levelAfter, levelUpCoins });
     acct.history = acct.history.slice(0,200);
   }
   store.save();
@@ -2243,9 +2308,9 @@ const server = http.createServer(async (req,res)=>{
   try{
     await store.ready;
     const me = sessionAccount(req);
-    if (p==='/api/health') return send(res,200,{ ok:true, service:'hex-number-battle',
+    if (p==='/api/health') return send(res,200,{ ok:true, service:'hex-number-battle', version:APP_VERSION,
       rooms:store.rooms.size, persistence:store.mode, auth:providerConfig() });
-    if (p==='/api/config') return send(res,200,{
+    if (p==='/api/config') return send(res,200,{ version:APP_VERSION,
       chargingEnabled:stripeConfig().configured, stripe:stripeConfig(),
       energyCap:ENERGY_CAP, energyRegenMinutes:12, winTokens:WIN_TOKENS,
       bindingRewardTokens:BINDING_REWARD_TOKENS,
@@ -2840,7 +2905,7 @@ const server = http.createServer(async (req,res)=>{
       if (!sameOriginOk(req)) return send(res,403,{error:'bad_origin'});
       if (!me) return send(res,401,{error:'login_required'});
       const b=await readBody(req);
-      const name=String(b.name||'').trim().slice(0,24);
+      const name=[...String(b.name||'').trim()].slice(0,12).join('');
       if (name) me.name=name;
       store.save();
       return send(res,200,{ok:true,user:publicAccount(me,true)});
@@ -3122,7 +3187,7 @@ const server = http.createServer(async (req,res)=>{
     // ---- rooms ----
     const playerAccount = b => {
       const acct = me || getOrCreateGuestAccount(b.name, b.deviceId);
-      if (b.name) acct.name=String(b.name).slice(0,24);
+      if (b.name) acct.name=[...String(b.name)].slice(0,12).join('');
       // Starting a game as a guest must still leave a persistent session
       // cookie, so closing/reopening the page keeps the same guest account
       // (and its XP/history) instead of relying only on localStorage.
@@ -3269,7 +3334,7 @@ const server = http.createServer(async (req,res)=>{
           ...(acct.unlockedSpecials||[])])];
         room.game=newGame({sizeKey:room.game.sizeKey,
           specialMode:room.game.specialMode,dealOrder:room.game.dealOrder,level:room.poolLevel,
-          firstPlayer:room.game.firstPlayer,unlockedSpecials:room.poolUnlocked});
+          firstPlayer:room.game.firstPlayer,unlockedSpecials:room.poolUnlocked,cells:room.game.cells});
         room.status='playing';
         for (const other of room.joinRequests||[])
           if (other.accountId!==acct.id)
@@ -3436,7 +3501,7 @@ const server = http.createServer(async (req,res)=>{
           ...(acct.unlockedSpecials||[])])];
         room.game=newGame({sizeKey:room.game.sizeKey,
           specialMode:room.game.specialMode,dealOrder:room.game.dealOrder,level:room.poolLevel,
-          firstPlayer:room.game.firstPlayer,unlockedSpecials:room.poolUnlocked});
+          firstPlayer:room.game.firstPlayer,unlockedSpecials:room.poolUnlocked,cells:room.game.cells});
         room.status='playing';
         for (const other of room.joinRequests)
           joinOutcomes.set(other.accountId,{status:'declined',code:room.code,
@@ -3593,4 +3658,4 @@ module.exports={ server, store, PersistentStore, newGame, applyMove, scores, aiM
     presence, joinOutcomes, friendsPayload, normalizeAccount, accountDisplayName, playerDisplayName, publicState,
     chatPairKey, pruneChatHistory, CHAT_RETENTION_MS, CHAT_PERMANENT_COST,
     effectiveLeftAt, roomShouldClose, evaluateRoom, sweepRooms, abandonmentState,
-    DISCONNECT_GRACE_MS, FORFEIT_AFTER_MS, IDLE_LIMIT_MS, IDLE_WARN_MS, IDLE_EXTEND_MS, idleState, evaluateIdle, resetIdle } };
+    xpBreakdown, DISCONNECT_GRACE_MS, FORFEIT_AFTER_MS, IDLE_LIMIT_MS, IDLE_WARN_MS, IDLE_EXTEND_MS, idleState, evaluateIdle, resetIdle } };
